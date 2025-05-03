@@ -30,6 +30,6 @@ namespace Data.Mongo.Entities
         [BsonElement("sentAt")]
         public DateTime SentAt { get; set; }
 
-        public DateTime GetSentAtVietnamTime() => TimeUtils.ConvertToVietnamTime(SentAt);
+        public DateTime GetSentAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(SentAt);
     }
 }

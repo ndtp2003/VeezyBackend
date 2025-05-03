@@ -9,7 +9,7 @@ namespace Data.Mongo.Entities
     {
         [BsonId]
         [BsonRepresentation(BsonType.String)]
-        public Guid wishListId { get; set; }
+        public Guid WishListId { get; set; }
 
         [BsonElement("userId")]
         public string UserId { get; set; } = null!;
@@ -20,6 +20,6 @@ namespace Data.Mongo.Entities
         [BsonElement("createAt")]
         public DateTime CreateAt { get; set; }
 
-        public DateTime GetCreateAtVietnamTime() => TimeUtils.ConvertToVietnamTime(CreateAt);
+        public DateTime GetCreateAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(CreateAt);
     }
 }

@@ -24,9 +24,9 @@ namespace Data.Mongo.Entities
         [BsonElement("reason")]
         public string Reason { get; set; } = null!;
 
-        [BsonElement("status")]
+        [BsonElement("reportStatus")]
         [BsonRepresentation(BsonType.String)]
-        public ReportStatus Status { get; set; }
+        public ReportStatus ReportStatus { get; set; }
 
         [BsonElement("handledBy")]
         [BsonIgnoreIfNull]
@@ -39,7 +39,7 @@ namespace Data.Mongo.Entities
         public DateTime UpdatedAt { get; set; }
 
         public DateTime GetCreatedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(CreatedAt);
-        public DateTime GetUpdatedAtVietnamTime() => TimeUtils.ConvertToVietnamTime(UpdatedAt);
+        public DateTime GetUpdatedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(UpdatedAt);
 
     }
 }

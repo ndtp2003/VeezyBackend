@@ -1,6 +1,6 @@
 ﻿namespace SharedPref.Enums
 {
-    public enum CheckinMethod
+    public enum CheckInMethod
     {
         QRCode = 0,
         FaceRecognition = 1,

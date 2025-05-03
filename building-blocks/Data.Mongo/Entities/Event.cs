@@ -11,17 +11,17 @@ namespace Data.Mongo.Entities
         [BsonRepresentation(BsonType.String)]
         public Guid EventId { get; set; }
 
-        [BsonElement("name")]
-        public string Name { get; set; } = null!;
+        [BsonElement("eventName")]
+        public string EventName { get; set; } = null!;
 
-        [BsonElement("description")]
-        public string Description { get; set; } = null!;
+        [BsonElement("eventDescription")]
+        public string EventDescription { get; set; } = null!;
 
-        [BsonElement("coverImageUrl")]
-        public string CoverImageUrl { get; set; } = null!;
+        [BsonElement("eventCoverImageUrl")]
+        public string EventCoverImageUrl { get; set; } = null!;
 
-        [BsonElement("location")]
-        public string Location { get; set; } = null!;
+        [BsonElement("eventLocation")]
+        public string EventLocation { get; set; } = null!;
 
         // Lưu thời gian theo UTC
         [BsonElement("startAt")]
@@ -35,7 +35,7 @@ namespace Data.Mongo.Entities
         public List<string> Tags { get; set; } = new();
 
         [BsonElement("categoryId")]
-        public string CategoryId { get; set; } = null!;
+        public List<string> CategoryIds { get; set; } = new();
 
         [BsonElement("isApproved")]
         public bool IsApproved { get; set; }

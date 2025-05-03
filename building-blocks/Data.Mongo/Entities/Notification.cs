@@ -14,15 +14,15 @@ namespace Data.Mongo.Entities
         [BsonElement("userId")]
         public string UserId { get; set; } = null!;
 
-        [BsonElement("title")]
-        public string Title { get; set; } = null!;
+        [BsonElement("notificationTitle")]
+        public string NotificationTitle { get; set; } = null!;
 
-        [BsonElement("message")]
-        public string Message { get; set; } = null!;
+        [BsonElement("notificationMessage")]
+        public string NotificationMessage { get; set; } = null!;
 
-        [BsonElement("type")]
+        [BsonElement("notificationType")]
         [BsonRepresentation(BsonType.String)]
-        public NotificationType Type { get; set; }
+        public NotificationType NotificationType { get; set; }
 
         [BsonElement("isRead")]
         public bool IsRead { get; set; }
@@ -34,6 +34,6 @@ namespace Data.Mongo.Entities
         [BsonElement("createdAt")]
         public DateTime CreatedAt { get; set; }
 
-        public DateTime GetCreatedAtVietnamTime() => TimeUtils.ConvertToVietnamTime(CreatedAt);
+        public DateTime GetCreatedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(CreatedAt);
     }
 }

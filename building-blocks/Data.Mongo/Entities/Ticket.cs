@@ -9,20 +9,20 @@ namespace Data.Mongo.Entities
     {
         [BsonId]
         [BsonRepresentation(BsonType.String)]
-        public string TicketId { get; set; } = null!;
+        public Guid TicketId { get; set; }
 
         [BsonElement("eventId")]
         public string EventId { get; set; } = null!;
 
-        [BsonElement("name")]
-        public string Name { get; set; } = null!;
+        [BsonElement("ticketName")]
+        public string TicketName { get; set; } = null!;
 
-        [BsonElement("description")]
-        public string Description { get; set; } = null!;
+        [BsonElement("ticketDescription")]
+        public string TicketDescription { get; set; } = null!;
 
-        [BsonElement("price")]
+        [BsonElement("ticketPrice")]
         [BsonRepresentation(BsonType.Decimal128)]
-        public decimal Price { get; set; }
+        public decimal TicketPrice { get; set; }
 
         [BsonElement("quantityAvailable")]
         public int QuantityAvailable { get; set; }

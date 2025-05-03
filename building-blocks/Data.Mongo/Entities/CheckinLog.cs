@@ -5,7 +5,7 @@ using SharedPref.Utils;
 
 namespace Data.Mongo.Entities
 {
-    public class CheckinLog
+    public class CheckInLog
     {
         [BsonId]
         [BsonRepresentation(BsonType.String)]
@@ -14,9 +14,9 @@ namespace Data.Mongo.Entities
         [BsonElement("ticketIssuedId")]
         public string TicketIssuedId { get; set; } = null!;
 
-        [BsonElement("method")]
+        [BsonElement("checkInMethod")]
         [BsonRepresentation(BsonType.String)]
-        public CheckinMethod Method { get; set; }  // Enum
+        public CheckInMethod CheckInMethod { get; set; }  // Enum
 
         [BsonElement("checkinAt")]
         public DateTime CheckinAt { get; set; }

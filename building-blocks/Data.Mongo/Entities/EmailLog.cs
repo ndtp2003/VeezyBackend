@@ -23,8 +23,8 @@ namespace Data.Mongo.Entities
         [BsonElement("relatedId")]
         public string? RelatedId { get; set; }
 
-        [BsonElement("status")]
-        public bool Status { get; set; }
+        [BsonElement("emailStatus")]
+        public bool EmailStatus { get; set; }
 
 
         [BsonElement("sentAt")]
@@ -34,7 +34,7 @@ namespace Data.Mongo.Entities
         [BsonElement("createdAt")]
         public DateTime CreatedAt { get; set; }
 
-        public DateTime GetCreatedAtVietnamTime() => TimeUtils.ConvertToVietnamTime(CreatedAt);
-        public DateTime? GetSentAtVietnamTime() => SentAt.HasValue ? TimeUtils.ConvertToVietnamTime(SentAt.Value) : null;
+        public DateTime GetCreatedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(CreatedAt);
+        public DateTime? GetSentAtInVietnamTime() => SentAt.HasValue ? TimeUtils.ConvertToVietnamTime(SentAt.Value) : null;
     }
 }

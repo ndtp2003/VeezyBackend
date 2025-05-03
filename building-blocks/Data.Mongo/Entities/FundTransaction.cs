@@ -11,16 +11,16 @@ namespace Data.Mongo.Entities
         [BsonRepresentation(BsonType.String)]
         public Guid TransactionId { get; set; }
 
-        [BsonElement("type")]
+        [BsonElement("transactionType")]
         [BsonRepresentation(BsonType.String)]
-        public TransactionType Type { get; set; }
+        public TransactionType TransactionType { get; set; }
 
         [BsonElement("amount")]
         [BsonRepresentation(BsonType.Decimal128)]
         public decimal Amount { get; set; }
 
-        [BsonElement("description")]
-        public string Description { get; set; } = null!;
+        [BsonElement("transactionDescription")]
+        public string TransactionDescription { get; set; } = null!;
 
         [BsonElement("relatedEntityType")]
         [BsonRepresentation(BsonType.String)]

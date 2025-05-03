@@ -1,5 +1,6 @@
 ﻿using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
+using SharedPref.Enums;
 using SharedPref.Utils;
 
 namespace Data.Mongo.Entities
@@ -14,10 +15,12 @@ namespace Data.Mongo.Entities
         public string UserId { get; set; } = null!;
 
         [BsonElement("language")]
-        public string Language { get; set; } = null!;
+        [BsonRepresentation(BsonType.String)]
+        public Language Language { get; set; }
 
         [BsonElement("theme")]
-        public string Theme { get; set; } = null!;
+        [BsonRepresentation(BsonType.String)]
+        public Theme Theme { get; set; }
 
         [BsonElement("receiveEmail")]
         public bool ReceiveEmail { get; set; }

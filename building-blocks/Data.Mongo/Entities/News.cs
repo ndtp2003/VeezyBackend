@@ -13,14 +13,14 @@ namespace Data.Mongo.Entities
         [BsonElement("eventId")]
         public string EventId { get; set; } = null!;
 
-        [BsonElement("description")]
-        public string Description { get; set; } = null!;
+        [BsonElement("newsDescription")]
+        public string NewsDescription { get; set; } = null!;
 
-        [BsonElement("title")]
-        public string Title { get; set; } = null!;
+        [BsonElement("newsTitle")]
+        public string NewsTitle { get; set; } = null!;
 
-        [BsonElement("content")]
-        public string Content { get; set; } = null!;
+        [BsonElement("newscontent")]
+        public string NewsContent { get; set; } = null!;
 
         [BsonElement("authorId")]
         public string AuthorId { get; set; } = null!;
@@ -31,7 +31,7 @@ namespace Data.Mongo.Entities
         [BsonElement("updatedAt")]
         public DateTime UpdatedAt { get; set; }
 
-        public DateTime GetCreatedAtVietnamTime() => TimeUtils.ConvertToVietnamTime(CreatedAt);
-        public DateTime GetUpdatedAtVietnamTime() => TimeUtils.ConvertToVietnamTime(UpdatedAt);
+        public DateTime GetCreatedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(CreatedAt);
+        public DateTime GetUpdatedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(UpdatedAt);
     }
 }

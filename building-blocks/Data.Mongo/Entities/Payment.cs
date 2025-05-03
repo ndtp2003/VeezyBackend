@@ -16,15 +16,15 @@ namespace Data.Mongo.Entities
 
         [BsonElement("amount")]
         [BsonRepresentation(BsonType.Decimal128)]
-        public decimal amount { get; set; }
+        public decimal Amount { get; set; }
 
-        [BsonElement("method")]
+        [BsonElement("paymentMethod")]
         [BsonRepresentation(BsonType.String)]
-        public PaymentMethod Method { get; set; } // enum
+        public PaymentMethod PaymentMethod { get; set; } // enum
 
-        [BsonElement("status")]
+        [BsonElement("paymentStatus")]
         [BsonRepresentation(BsonType.String)]
-        public PaymentStatus Status { get; set; } // enum
+        public PaymentStatus PaymentStatus { get; set; } // enum
 
         [BsonElement("transactionCode")]
         public string TransactionCode { get; set; } = null!;

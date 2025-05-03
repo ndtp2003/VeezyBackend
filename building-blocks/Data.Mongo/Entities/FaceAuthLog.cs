@@ -27,6 +27,6 @@ namespace Data.Mongo.Entities
         [BsonRepresentation(BsonType.String)]
         public FaceAuthType Type { get; set; }
 
-        public DateTime GetVerifiedAtVietnamTime() => TimeUtils.ConvertToVietnamTime(VerifiedAt);
+        public DateTime GetVerifiedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(VerifiedAt);
     }
 }

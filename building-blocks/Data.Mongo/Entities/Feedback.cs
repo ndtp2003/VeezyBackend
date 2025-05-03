@@ -5,7 +5,7 @@ using SharedPref.Utils;
 
 namespace Data.Mongo.Entities
 {
-    public class FeedBack
+    public class Feedback
     {
         [BsonId]
         [BsonRepresentation(BsonType.String)]

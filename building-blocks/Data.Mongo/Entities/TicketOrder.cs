@@ -31,9 +31,9 @@ namespace Data.Mongo.Entities
         [BsonRepresentation(BsonType.Decimal128)]
         public decimal TotalAmount { get; set; }
 
-        [BsonElement("status")]
+        [BsonElement("orderStatus")]
         [BsonRepresentation(BsonType.String)]
-        public TicketOrderStatus Status { get; set; }  // Enum
+        public TicketOrderStatus OrderStatus { get; set; }  // Enum
 
         [BsonElement("paidAt")]
         [BsonIgnoreIfNull]

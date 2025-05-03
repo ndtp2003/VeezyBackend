@@ -29,7 +29,7 @@ namespace Data.Mongo.Entities
         [BsonIgnoreIfNull]
         public DateTime? CheckedInAt { get; set; }
 
-        public DateTime? GetJoinedAtVietnamTime() => JoinedAt.HasValue ? TimeUtils.ConvertToVietnamTime(JoinedAt.Value) : null;
-        public DateTime? GetCheckedInAtVietnamTime() => CheckedInAt.HasValue ? TimeUtils.ConvertToVietnamTime(CheckedInAt.Value) : null;
+        public DateTime? GetJoinedAtInVietnamTime() => JoinedAt.HasValue ? TimeUtils.ConvertToVietnamTime(JoinedAt.Value) : null;
+        public DateTime? GetCheckedInAtInVietnamTime() => CheckedInAt.HasValue ? TimeUtils.ConvertToVietnamTime(CheckedInAt.Value) : null;
     }
 }

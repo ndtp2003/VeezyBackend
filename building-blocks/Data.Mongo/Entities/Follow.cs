@@ -22,7 +22,7 @@ namespace Data.Mongo.Entities
 
 
         // Phương thức lấy thời gian theo giờ Việt Nam (UTC+7)
-        public DateTime GetCreatedAtVietnamTime()
+        public DateTime GetCreatedAtInVietnamTime()
         {
             return TimeUtils.ConvertToVietnamTime(CreatedAt);
         }
