@@ -74,6 +74,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Data.Mongo", "building-bloc
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Data.Postgre", "building-blocks\Data.Postgre\Data.Postgre.csproj", "{71A23241-CA46-4F06-87A2-60C6A5427640}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SharedPref", "building-blocks\SharedPref\SharedPref.csproj", "{81AE6654-DB09-474A-BE25-8C503F56E6A7}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -184,6 +186,10 @@ Global
 		{71A23241-CA46-4F06-87A2-60C6A5427640}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{71A23241-CA46-4F06-87A2-60C6A5427640}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{71A23241-CA46-4F06-87A2-60C6A5427640}.Release|Any CPU.Build.0 = Release|Any CPU
+		{81AE6654-DB09-474A-BE25-8C503F56E6A7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{81AE6654-DB09-474A-BE25-8C503F56E6A7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{81AE6654-DB09-474A-BE25-8C503F56E6A7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{81AE6654-DB09-474A-BE25-8C503F56E6A7}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -221,6 +227,7 @@ Global
 		{F14120FB-695E-4ECD-8B62-96806DEB3824} = {AE1C047D-F2D8-4CDD-AF8A-F0296BAE4B47}
 		{314E61DE-F908-4567-80B2-4BCDBCBD06AA} = {426E1AE3-B95F-4289-AF32-45986BCB006E}
 		{71A23241-CA46-4F06-87A2-60C6A5427640} = {426E1AE3-B95F-4289-AF32-45986BCB006E}
+		{81AE6654-DB09-474A-BE25-8C503F56E6A7} = {426E1AE3-B95F-4289-AF32-45986BCB006E}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {61BDACF4-E47A-499E-B60C-0DEEEF091C5C}
