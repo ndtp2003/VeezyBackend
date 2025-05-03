@@ -1,6 +1,6 @@
 ﻿namespace SharedPref.Enums
 {
-    public enum TicketStatus
+    public enum TicketOrderStatus
     {
         Pending = 0,
         Paid = 1,

@@ -1,12 +1,33 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿using MongoDB.Bson;
+using MongoDB.Bson.Serialization.Attributes;
+using SharedPref.Enums;
+using SharedPref.Utils;
 
 namespace Data.Mongo.Entities
 {
-    internal class EventCollaborator
+    public class EventCollaborator
     {
+        [BsonId]
+        [BsonRepresentation(BsonType.String)]
+        public Guid ECId { get; set; }
+
+        [BsonElement("eventId")]
+        public string EventId { get; set; } = null!;
+
+        [BsonElement("userId")]
+        public string UserId { get; set; } = null!;
+
+        [BsonElement("addedBy")]
+        public string AddedBy { get; set; } = null!;
+
+        [BsonElement("addedAt")]
+        public DateTime AddedAt { get; set; }
+
+
+        // Phương thức lấy thời gian theo giờ Việt Nam (UTC+7)
+        public DateTime GetAddedAtVietnamTime()
+        {
+            return TimeUtils.ConvertToVietnamTime(AddedAt);
+        }
     }
 }
