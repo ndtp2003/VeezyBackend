@@ -1,4 +1,4 @@
-﻿using Data.Mongo;
+using Data.Mongo;
 using Data.Postgre;
 using Microsoft.Extensions.Options;
 

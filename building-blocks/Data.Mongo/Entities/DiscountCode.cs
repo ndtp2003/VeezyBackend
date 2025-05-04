@@ -5,7 +5,7 @@ using SharedPref.Utils;
 
 namespace Data.Mongo.Entities
 {
-    public class DisscountCode
+    public class DiscountCode
     {
         [BsonId]
         [BsonRepresentation(BsonType.String)]
