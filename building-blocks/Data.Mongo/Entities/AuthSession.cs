@@ -8,17 +8,14 @@ public class AuthSession
 {
     [BsonId]
     [BsonRepresentation(BsonType.String)]
-    public Guid AuthId { get; set; }
+    public Guid SessionId { get; set; }
 
     [BsonElement("accountId")]
-    public string AccountId { get; set; } = null!;
+    [BsonRepresentation(BsonType.String)]
+    public Guid AccountId { get; set; }
 
-    [BsonElement("accessTokenHash")]
-    public string AccessTokenHash { get; set; } = null!;
-
-    [BsonElement("refreshTokenHash")]
-    [BsonIgnoreIfNull]
-    public string? RefreshTokenHash { get; set; }
+    [BsonElement("refreshToken")]
+    public string RefreshToken { get; set; } = null!;
 
     [BsonElement("deviceInfo")]
     public string DeviceInfo { get; set; } = null!;
@@ -27,44 +24,23 @@ public class AuthSession
     [BsonIgnoreIfNull]
     public string? IpAddress { get; set; }
 
-    [BsonElement("isRevoked")]
-    public bool IsRevoked { get; set; }
+    [BsonElement("location")]
+    [BsonIgnoreIfNull]
+    public string? Location { get; set; }
 
-    [BsonElement("issuedAt")]
-    public DateTime IssuedAt { get; set; }
+    [BsonElement("isActive")]
+    public bool IsActive { get; set; }
 
-    [BsonElement("expiredAt")]
-    public DateTime ExpiredAt { get; set; }
+    [BsonElement("expiresAt")]
+    public DateTime ExpiresAt { get; set; }
+
+    [BsonElement("createdAt")]
+    public DateTime CreatedAt { get; set; }
 
     [BsonElement("lastUsedAt")]
     public DateTime LastUsedAt { get; set; }
 
-    [BsonElement("revokedAt")]
-    [BsonIgnoreIfNull]
-    public DateTime? RevokedAt { get; set; }
-
-    [BsonElement("revokedBy")]
-    [BsonIgnoreIfNull]
-    public string? RevokedBy { get; set; }
-
-    // Phương thức lấy giờ theo múi giờ Việt Nam (UTC+7)
-    public DateTime GetIssuedAtInVietnamTime()
-    {
-        return TimeUtils.ConvertToVietnamTime(IssuedAt);
-    }
-
-    // Phương thức lấy giờ theo múi giờ Việt Nam (UTC+7)
-    public DateTime GetExpiredAtInVietnamTime()
-    {
-        return TimeUtils.ConvertToVietnamTime(ExpiredAt);
-    }
-
-    // Phương thức lấy giờ theo múi giờ Việt Nam (UTC+7)
-    public DateTime GetLastUsedAtInVietnamTime()
-    {
-        return TimeUtils.ConvertToVietnamTime(LastUsedAt);
-    }
-
-    // Phương thức lấy giờ theo múi giờ Việt Nam (UTC+7)
-    public DateTime? GetRevokedAtInVietnamTime() => RevokedAt.HasValue ? TimeUtils.ConvertToVietnamTime(RevokedAt.Value) : null;
+    public DateTime GetCreatedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(CreatedAt);
+    public DateTime GetLastUsedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(LastUsedAt);
+    public DateTime GetExpiresAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(ExpiresAt);
 }

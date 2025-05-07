@@ -1,0 +1,277 @@
+using IdentityService.Application.DTOs;
+using IdentityService.Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
+
+namespace IdentityService.API.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    public class AccountController : ControllerBase
+    {
+        private readonly IAccountService _accountService;
+
+        public AccountController(IAccountService accountService)
+        {
+            _accountService = accountService;
+        }
+
+        [HttpPost("register")]
+        public async Task<ActionResult<Messenger>> Register(RegisterAccountDto registerDto)
+        {
+            try
+            {
+                var result = await _accountService.RegisterAsync(registerDto);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [HttpPost("create-admin")]
+        //[Authorize(Roles = "Admin")]
+        public async Task<ActionResult<AuthResponseDto>> CreateAdmin(RegisterAccountDto registerDto)
+        {
+            try
+            {
+                var result = await _accountService.CreateAdminAsync(registerDto);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [HttpGet]
+        [Authorize]
+        public async Task<ActionResult<IEnumerable<AccountResponseDto>>> GetAllAccounts()
+        {
+            try
+            {
+                var result = await _accountService.GetAllAccountsAsync();
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [HttpGet("admins")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<IEnumerable<AccountResponseDto>>> GetAllAdmins()
+        {
+            try
+            {
+                var result = await _accountService.GetAllAdminsAsync();
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [HttpGet("{accountId}")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<AccountResponseDto>> GetAccountById(Guid accountId)
+        {
+            try
+            {
+                var result = await _accountService.GetAccountByIdAsync(accountId);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [HttpPost("login")]
+        public async Task<ActionResult<AuthResponseDto>> Login(LoginAccountDto loginDto)
+        {
+            try
+            {
+                var result = await _accountService.LoginAsync(loginDto);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [HttpGet("profile")]
+        [Authorize]
+        public async Task<IActionResult> GetProfile()
+        {
+            try
+            {
+                var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(subClaim))
+                {
+                    return BadRequest(new Messenger
+                    {
+                        Code = 400,
+                        Flag = false,
+                        Status = "Invalid token: missing sub claim"
+                    });
+                }
+
+                if (!Guid.TryParse(subClaim, out Guid accountId))
+                {
+                    return BadRequest(new Messenger
+                    {
+                        Code = 400,
+                        Flag = false,
+                        Status = "Invalid token: sub claim is not a valid GUID"
+                    });
+                }
+
+                var account = await _accountService.GetAccountByIdAsync(accountId);
+                return Ok(new Messenger
+                {
+                    Code = 200,
+                    Flag = true,
+                    Status = "Get profile successfully",
+                    Data = account
+                });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new Messenger
+                {
+                    Code = 400,
+                    Flag = false,
+                    Status = ex.Message
+                });
+            }
+        }
+
+        [Authorize]
+        [HttpPut("profile")]
+        public async Task<ActionResult<AccountResponseDto>> UpdateProfile(RegisterAccountDto updateDto)
+        {
+            try
+            {
+                var accountId = Guid.Parse(User.FindFirst("sub")?.Value!);
+                var result = await _accountService.UpdateAccountAsync(accountId, updateDto);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [Authorize]
+        [HttpPost("change-password")]
+        public async Task<ActionResult> ChangePassword(ChangePasswordDto changePasswordDto)
+        {
+            try
+            {
+                var accountId = Guid.Parse(User.FindFirst("sub")?.Value!);
+                var result = await _accountService.ChangePasswordAsync(accountId, changePasswordDto);
+                return Ok(new { message = "Password changed successfully" });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [Authorize]
+        [HttpPost("logout")]
+        public async Task<ActionResult> Logout()
+        {
+            try
+            {
+                var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(subClaim))
+                {
+                    return BadRequest(new Messenger
+                    {
+                        Code = 400,
+                        Flag = false,
+                        Status = "Invalid token: missing sub claim"
+                    });
+                }
+
+                if (!Guid.TryParse(subClaim, out Guid accountId))
+                {
+                    return BadRequest(new Messenger
+                    {
+                        Code = 400,
+                        Flag = false,
+                        Status = "Invalid token: sub claim is not a valid GUID"
+                    });
+                }
+
+                var result = await _accountService.LogoutAsync(accountId);
+                return Ok(new Messenger
+                {
+                    Code = 200,
+                    Flag = true,
+                    Status = "Logged out successfully"
+                });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new Messenger
+                {
+                    Code = 400,
+                    Flag = false,
+                    Status = ex.Message
+                });
+            }
+        }
+
+        [HttpPost("refresh-token")]
+        public async Task<ActionResult<AuthResponseDto>> RefreshToken([FromBody] string refreshToken)
+        {
+            try
+            {
+                var result = await _accountService.RefreshTokenAsync(refreshToken);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpPost("{accountId}/deactivate")]
+        public async Task<ActionResult> DeactivateAccount(Guid accountId)
+        {
+            try
+            {
+                var result = await _accountService.DeactivateAccountAsync(accountId);
+                return Ok(new { message = "Account deactivated successfully" });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpPost("{accountId}/activate")]
+        public async Task<ActionResult> ActivateAccount(Guid accountId)
+        {
+            try
+            {
+                var result = await _accountService.ActivateAccountAsync(accountId);
+                return Ok(new { message = "Account activated successfully" });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+    }
+} 

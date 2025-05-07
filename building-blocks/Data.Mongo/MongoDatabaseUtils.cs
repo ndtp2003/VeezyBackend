@@ -18,8 +18,11 @@ namespace Data.Mongo
         /// </summary>
         public static List<Type> GetAllEntityTypes()
         {
-            return Assembly.GetAssembly(typeof(Account))
-                .GetTypes()
+            var assembly = Assembly.GetAssembly(typeof(Account));
+            if (assembly == null)
+                throw new InvalidOperationException("Could not find assembly containing Account type");
+
+            return assembly.GetTypes()
                 .Where(t => t.Namespace == "Data.Mongo.Entities" && !t.IsAbstract && t.IsClass)
                 .ToList();
         }

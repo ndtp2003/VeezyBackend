@@ -18,7 +18,7 @@ namespace Data.Mongo.Entities
         public string FullName { get; set; } = null!;
 
         [BsonElement("phone")]
-        public string Phone { get; set; } = null!;
+        public string? Phone { get; set; }
 
         [BsonElement("email")]
         public string Email { get; set; } = null!;

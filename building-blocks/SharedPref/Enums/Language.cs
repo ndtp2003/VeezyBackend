@@ -2,7 +2,8 @@
 {
     public enum Language
     {
-        Eng = 0,
+        Default = 0,
+        Eng = 2,
         Vie = 1,
     }
 }

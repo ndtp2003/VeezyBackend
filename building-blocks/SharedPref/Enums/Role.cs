@@ -3,9 +3,9 @@
     public enum Role
     {
         Admin = 0,
-        EventManager = 1,
-        Collaborator = 2,
-        Customer = 3,
-        Other = 4
+        Customer = 1,
+        EventManager = 2,
+        Collaborator = 3,
+        Other = 4,
     }
 }
