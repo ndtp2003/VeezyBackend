@@ -222,6 +222,9 @@ namespace IdentityService.Infrastructure.Services
             // Get active session
             var activeSession = await _mongoDbContext.AuthSessions.Find(s => s.AccountId == accountId && s.IsActive).FirstOrDefaultAsync();
 
+            // Get user categories
+            var userCategories = user?.Categories ?? new List<Category>();
+
             return new AccountResponseDto
             {
                 AccountId = account.AccountId,
@@ -254,7 +257,8 @@ namespace IdentityService.Infrastructure.Services
                     Location = activeSession.Location,
                     LastUsedAt = activeSession.LastUsedAt,
                     ExpiresAt = activeSession.ExpiresAt
-                } : null
+                } : null,
+                Categories = userCategories
             };
         }
 

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using SharedPref.Enums;
+using Data.Mongo.Entities;
 
 namespace IdentityService.Application.DTOs
 {
@@ -61,6 +62,7 @@ namespace IdentityService.Application.DTOs
         public string? LastLoginLocation { get; set; }
         public UserConfigDto? UserConfig { get; set; }
         public AuthSessionDto? CurrentSession { get; set; }
+        public List<Category> Categories { get; set; } = new List<Category>();
     }
 
     public class AuthResponseDto
@@ -100,5 +102,11 @@ namespace IdentityService.Application.DTOs
         public string Location { get; set; } = null!;
         public DateTime LastUsedAt { get; set; }
         public DateTime ExpiresAt { get; set; }
+    }
+
+    public class UserCategoryDto
+    {
+        public Guid CategoryId { get; set; }
+        public string CategoryName { get; set; } = null!;
     }
 } 
