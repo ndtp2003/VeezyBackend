@@ -53,27 +53,11 @@ namespace IdentityService.Infrastructure.Services
                     Status = "Invalid role"
                 };
 
-            var userId = Guid.NewGuid();
-
-            // Create User entity first
-            var user = new User
-            {
-                UserId = userId,
-                AccountId = userId.ToString(),
-                FullName = registerDto.Username, // Default to username initially
-                Email = registerDto.Email,
-                Phone = registerDto.Phone, // Optional field
-                Gender = registerDto.Gender,
-                AvatarUrl = GetDefaultAvatar(registerDto.Gender),
-                CreatedAt = DateTime.UtcNow
-            };
-
-            await _mongoDbContext.Users.InsertOneAsync(user);
-
-            // Create Account entity
+            // Create Account entity first
+            var accountId = Guid.NewGuid();
             var account = new Account
             {
-                AccountId = userId,
+                AccountId = accountId,
                 Username = registerDto.Username,
                 Email = registerDto.Email,
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(registerDto.Password),
@@ -86,13 +70,30 @@ namespace IdentityService.Infrastructure.Services
 
             await _accountRepository.CreateAsync(account);
 
+            // Create User entity with a different ID
+            var userId = Guid.NewGuid();
+            var user = new User
+            {
+                UserId = userId,
+                AccountId = accountId.ToString(),
+                FullName = registerDto.FullName,
+                Email = registerDto.Email,
+                Phone = registerDto.Phone,
+                Gender = registerDto.Gender,
+                Dob = registerDto.DateOfBirth,
+                AvatarUrl = GetDefaultAvatar(registerDto.Gender),
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _mongoDbContext.Users.InsertOneAsync(user);
+
             // Create default user config
             var userConfig = new UserConfig
             {
                 UserConfigId = Guid.NewGuid(),
-                UserId = account.AccountId.ToString(),
+                UserId = userId.ToString(), // Use userId instead of accountId
                 Language = Language.Default,
-                Theme = Theme.Defaut,
+                Theme = Theme.Default,
                 ReceiveEmail = true,
                 ReceiveNotify = true,
                 UpdatedAt = DateTime.UtcNow
@@ -213,11 +214,13 @@ namespace IdentityService.Infrastructure.Services
             if (account == null)
                 throw new Exception("Account not found");
 
-            // Get user info
+            // Get user info using AccountId
             var user = await _mongoDbContext.Users.Find(u => u.AccountId == accountId.ToString()).FirstOrDefaultAsync();
             
-            // Get user config
-            var userConfig = await _mongoDbContext.UserConfigs.Find(c => c.UserId == accountId.ToString()).FirstOrDefaultAsync();
+            // Get user config using UserId
+            var userConfig = user != null ? 
+                await _mongoDbContext.UserConfigs.Find(c => c.UserId == user.UserId.ToString()).FirstOrDefaultAsync() : 
+                null;
             
             // Get active session
             var activeSession = await _mongoDbContext.AuthSessions.Find(s => s.AccountId == accountId && s.IsActive).FirstOrDefaultAsync();
@@ -379,27 +382,11 @@ namespace IdentityService.Infrastructure.Services
                     Status = "Username or email already exists"
                 };
 
-            var userId = Guid.NewGuid();
-
-            // Create User entity first
-            var user = new User
-            {
-                UserId = userId,
-                AccountId = userId.ToString(),
-                FullName = registerDto.Username, // Default to username initially
-                Email = registerDto.Email,
-                Phone = registerDto?.Phone, // Empty initially
-                Gender = registerDto.Gender,
-                AvatarUrl = GetDefaultAvatar(registerDto.Gender),
-                CreatedAt = DateTime.UtcNow
-            };
-
-            await _mongoDbContext.Users.InsertOneAsync(user);
-
-            // Create Account entity
+            // Create Account entity first
+            var accountId = Guid.NewGuid();
             var account = new Account
             {
-                AccountId = userId,
+                AccountId = accountId,
                 Username = registerDto.Username,
                 Email = registerDto.Email,
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(registerDto.Password),
@@ -412,13 +399,29 @@ namespace IdentityService.Infrastructure.Services
 
             await _accountRepository.CreateAsync(account);
 
+            // Create User entity with a different ID
+            var userId = Guid.NewGuid();
+            var user = new User
+            {
+                UserId = userId,
+                AccountId = accountId.ToString(),
+                FullName = registerDto.FullName,
+                Email = registerDto.Email,
+                Phone = registerDto?.Phone,
+                Gender = registerDto.Gender,
+                AvatarUrl = GetDefaultAvatar(registerDto.Gender),
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _mongoDbContext.Users.InsertOneAsync(user);
+
             // Create default user config
             var userConfig = new UserConfig
             {
                 UserConfigId = Guid.NewGuid(),
-                UserId = account.AccountId.ToString(),
+                UserId = userId.ToString(), // Use userId instead of accountId
                 Language = Language.Default,
-                Theme = Theme.Defaut,
+                Theme = Theme.Default,
                 ReceiveEmail = true,
                 ReceiveNotify = true,
                 UpdatedAt = DateTime.UtcNow
@@ -455,36 +458,168 @@ namespace IdentityService.Infrastructure.Services
             };
         }
 
-        public async Task<IEnumerable<AccountResponseDto>> GetAllAccountsAsync()
+        private async Task<PaginatedResponseDto<AccountResponseDto>> GetPaginatedAccountsAsync(
+            IMongoCollection<Account> collection,
+            FilterDefinition<Account> filter,
+            int page,
+            int pageSize)
         {
-            var accounts = await _mongoDbContext.Accounts.Find(_ => true).ToListAsync();
-            return accounts.Select(account => new AccountResponseDto
+            var totalItems = await collection.CountDocumentsAsync(filter);
+            var totalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
+            var skip = (page - 1) * pageSize;
+
+            var accounts = await collection
+                .Find(filter)
+                .Skip(skip)
+                .Limit(pageSize)
+                .ToListAsync();
+
+            var accountDtos = new List<AccountResponseDto>();
+            foreach (var account in accounts)
             {
-                AccountId = account.AccountId,
-                Username = account.Username,
-                Email = account.Email,
-                Role = account.Role,
-                IsActive = account.IsActive,
-                IsEmailVerified = account.IsEmailVerified,
-                CreatedAt = account.CreatedAt,
-                LastLogin = account.LastLogin
-            });
+                // Get user info using AccountId
+                var user = await _mongoDbContext.Users.Find(u => u.AccountId == account.AccountId.ToString()).FirstOrDefaultAsync();
+                
+                // Get user config using UserId
+                var userConfig = user != null ? 
+                    await _mongoDbContext.UserConfigs.Find(c => c.UserId == user.UserId.ToString()).FirstOrDefaultAsync() : 
+                    null;
+                
+                // Get active session
+                var activeSession = await _mongoDbContext.AuthSessions.Find(s => s.AccountId == account.AccountId && s.IsActive).FirstOrDefaultAsync();
+
+                accountDtos.Add(new AccountResponseDto
+                {
+                    AccountId = account.AccountId,
+                    Username = account.Username,
+                    Email = account.Email,
+                    Phone = user?.Phone,
+                    Role = account.Role,
+                    Gender = user?.Gender ?? Gender.Male,
+                    Avatar = user?.AvatarUrl,
+                    IsActive = account.IsActive,
+                    IsEmailVerified = account.IsEmailVerified,
+                    CreatedAt = account.CreatedAt,
+                    LastLogin = account.LastLogin,
+                    IsOnline = account.IsOnline,
+                    LastActiveAt = account.LastActiveAt,
+                    LastLoginDevice = account.LastLoginDevice,
+                    LastLoginIP = account.LastLoginIP,
+                    LastLoginLocation = account.LastLoginLocation,
+                    UserConfig = userConfig != null ? new UserConfigDto
+                    {
+                        Language = userConfig.Language,
+                        Theme = userConfig.Theme,
+                        ReceiveEmail = userConfig.ReceiveEmail,
+                        ReceiveNotify = userConfig.ReceiveNotify
+                    } : null,
+                    CurrentSession = activeSession != null ? new AuthSessionDto
+                    {
+                        DeviceInfo = activeSession.DeviceInfo,
+                        IpAddress = activeSession.IpAddress,
+                        Location = activeSession.Location,
+                        LastUsedAt = activeSession.LastUsedAt,
+                        ExpiresAt = activeSession.ExpiresAt
+                    } : null,
+                    Categories = user?.Categories ?? new List<Category>()
+                });
+            }
+
+            return new PaginatedResponseDto<AccountResponseDto>
+            {
+                Items = accountDtos,
+                TotalItems = (int)totalItems,
+                TotalPages = totalPages,
+                CurrentPage = page,
+                HasNextPage = page < totalPages,
+                HasPreviousPage = page > 1
+            };
         }
 
-        public async Task<IEnumerable<AccountResponseDto>> GetAllAdminsAsync()
+        public async Task<PaginatedResponseDto<AccountResponseDto>> GetAllAccountsAsync(int page, int pageSize)
         {
-            var admins = await _mongoDbContext.Accounts.Find(x => x.Role == Role.Admin).ToListAsync();
-            return admins.Select(account => new AccountResponseDto
+            return await GetPaginatedAccountsAsync(_mongoDbContext.Accounts, Builders<Account>.Filter.Empty, page, pageSize);
+        }
+
+        public async Task<PaginatedResponseDto<AccountResponseDto>> GetAllAdminsAsync(int page, int pageSize)
+        {
+            var filter = Builders<Account>.Filter.Eq(a => a.Role, Role.Admin);
+            return await GetPaginatedAccountsAsync(_mongoDbContext.Accounts, filter, page, pageSize);
+        }
+
+        public async Task<PaginatedResponseDto<AccountResponseDto>> GetAllUsersAsync(int page, int pageSize)
+        {
+            var filter = Builders<Account>.Filter.Eq(a => a.Role, Role.Customer);
+            return await GetPaginatedAccountsAsync(_mongoDbContext.Accounts, filter, page, pageSize);
+        }
+
+        public async Task<PaginatedResponseDto<AccountResponseDto>> GetAllEventManagersAsync(int page, int pageSize)
+        {
+            var filter = Builders<Account>.Filter.Eq(a => a.Role, Role.EventManager);
+            return await GetPaginatedAccountsAsync(_mongoDbContext.Accounts, filter, page, pageSize);
+        }
+
+        public async Task<PaginatedResponseDto<AccountResponseDto>> GetAllCollaboratorsAsync(int page, int pageSize)
+        {
+            var filter = Builders<Account>.Filter.Eq(a => a.Role, Role.Collaborator);
+            return await GetPaginatedAccountsAsync(_mongoDbContext.Accounts, filter, page, pageSize);
+        }
+
+        public async Task<PaginatedResponseDto<AccountResponseDto>> GetAllBlockedUsersAsync(int page, int pageSize)
+        {
+            var filter = Builders<Account>.Filter.Eq(a => a.IsActive, false);
+            return await GetPaginatedAccountsAsync(_mongoDbContext.Accounts, filter, page, pageSize);
+        }
+
+        public async Task<PaginatedResponseDto<AccountResponseDto>> GetAllInactiveAccountsAsync(int page, int pageSize)
+        {
+            var filter = Builders<Account>.Filter.Eq(a => a.IsActive, false);
+            return await GetPaginatedAccountsAsync(_mongoDbContext.Accounts, filter, page, pageSize);
+        }
+
+        public async Task<PaginatedResponseDto<AccountResponseDto>> GetAllOnlineAccountsAsync(int page, int pageSize)
+        {
+            var filter = Builders<Account>.Filter.Eq(a => a.IsOnline, true);
+            return await GetPaginatedAccountsAsync(_mongoDbContext.Accounts, filter, page, pageSize);
+        }
+
+        public async Task<PaginatedResponseDto<AccountResponseDto>> GetAllOfflineAccountsAsync(int page, int pageSize)
+        {
+            var filter = Builders<Account>.Filter.Eq(a => a.IsOnline, false);
+            return await GetPaginatedAccountsAsync(_mongoDbContext.Accounts, filter, page, pageSize);
+        }
+
+        public async Task<UserConfigDto> GetUserConfigAsync(Guid accountId)
+        {
+            var userConfig = await _mongoDbContext.UserConfigs
+                .Find(c => c.UserId == accountId.ToString())
+                .FirstOrDefaultAsync();
+
+            if (userConfig == null)
+                throw new Exception("User config not found");
+
+            return new UserConfigDto
             {
-                AccountId = account.AccountId,
-                Username = account.Username,
-                Email = account.Email,
-                Role = account.Role,
-                IsActive = account.IsActive,
-                IsEmailVerified = account.IsEmailVerified,
-                CreatedAt = account.CreatedAt,
-                LastLogin = account.LastLogin
-            });
+                Language = userConfig.Language,
+                Theme = userConfig.Theme,
+                ReceiveEmail = userConfig.ReceiveEmail,
+                ReceiveNotify = userConfig.ReceiveNotify
+            };
+        }
+
+        public async Task<bool> UpdateUserConfigAsync(Guid accountId, UserConfigDto configDto)
+        {
+            var update = Builders<UserConfig>.Update
+                .Set(c => c.Language, configDto.Language)
+                .Set(c => c.Theme, configDto.Theme)
+                .Set(c => c.ReceiveEmail, configDto.ReceiveEmail)
+                .Set(c => c.ReceiveNotify, configDto.ReceiveNotify)
+                .Set(c => c.UpdatedAt, DateTime.UtcNow);
+
+            var result = await _mongoDbContext.UserConfigs
+                .UpdateOneAsync(c => c.UserId == accountId.ToString(), update);
+
+            return result.ModifiedCount > 0;
         }
     }
 } 

@@ -47,32 +47,42 @@ namespace IdentityService.API.Controllers
         }
 
         [HttpGet]
-        [Authorize]
-        public async Task<ActionResult<IEnumerable<AccountResponseDto>>> GetAllAccounts()
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<PaginatedResponseDto<AccountResponseDto>>> GetAllAccounts([FromQuery] PaginationRequestDto request)
         {
             try
             {
-                var result = await _accountService.GetAllAccountsAsync();
+                var result = await _accountService.GetAllAccountsAsync(request.Page, request.PageSize);
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(new Messenger
+                {
+                    Code = 400,
+                    Flag = false,
+                    Status = ex.Message
+                });
             }
         }
 
         [HttpGet("admins")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<IEnumerable<AccountResponseDto>>> GetAllAdmins()
+        public async Task<ActionResult<PaginatedResponseDto<AccountResponseDto>>> GetAllAdmins([FromQuery] PaginationRequestDto request)
         {
             try
             {
-                var result = await _accountService.GetAllAdminsAsync();
+                var result = await _accountService.GetAllAdminsAsync(request.Page, request.PageSize);
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(new Messenger
+                {
+                    Code = 400,
+                    Flag = false,
+                    Status = ex.Message
+                });
             }
         }
 
@@ -271,6 +281,106 @@ namespace IdentityService.API.Controllers
             catch (Exception ex)
             {
                 return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [HttpGet("blocked")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<PaginatedResponseDto<AccountResponseDto>>> GetAllBlockedUsers([FromQuery] PaginationRequestDto request)
+        {
+            try
+            {
+                var result = await _accountService.GetAllBlockedUsersAsync(request.Page, request.PageSize);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new Messenger
+                {
+                    Code = 400,
+                    Flag = false,
+                    Status = ex.Message
+                });
+            }
+        }
+
+        [HttpGet("inactive")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<PaginatedResponseDto<AccountResponseDto>>> GetAllInactiveAccounts([FromQuery] PaginationRequestDto request)
+        {
+            try
+            {
+                var result = await _accountService.GetAllInactiveAccountsAsync(request.Page, request.PageSize);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new Messenger
+                {
+                    Code = 400,
+                    Flag = false,
+                    Status = ex.Message
+                });
+            }
+        }
+
+        [HttpGet("online")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<PaginatedResponseDto<AccountResponseDto>>> GetAllOnlineAccounts([FromQuery] PaginationRequestDto request)
+        {
+            try
+            {
+                var result = await _accountService.GetAllOnlineAccountsAsync(request.Page, request.PageSize);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new Messenger
+                {
+                    Code = 400,
+                    Flag = false,
+                    Status = ex.Message
+                });
+            }
+        }
+
+        [HttpGet("offline")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<PaginatedResponseDto<AccountResponseDto>>> GetAllOfflineAccounts([FromQuery] PaginationRequestDto request)
+        {
+            try
+            {
+                var result = await _accountService.GetAllOfflineAccountsAsync(request.Page, request.PageSize);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new Messenger
+                {
+                    Code = 400,
+                    Flag = false,
+                    Status = ex.Message
+                });
+            }
+        }
+
+        [HttpPut("{accountId}")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<AccountResponseDto>> UpdateAccount(Guid accountId, RegisterAccountDto updateDto)
+        {
+            try
+            {
+                var result = await _accountService.UpdateAccountAsync(accountId, updateDto);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new Messenger
+                {
+                    Code = 400,
+                    Flag = false,
+                    Status = ex.Message
+                });
             }
         }
     }

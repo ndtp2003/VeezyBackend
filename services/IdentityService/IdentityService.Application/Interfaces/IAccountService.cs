@@ -16,7 +16,14 @@ namespace IdentityService.Application.Interfaces
         
         // New methods
         Task<Messenger> CreateAdminAsync(RegisterAccountDto registerDto);
-        Task<IEnumerable<AccountResponseDto>> GetAllAccountsAsync();
-        Task<IEnumerable<AccountResponseDto>> GetAllAdminsAsync();
+        Task<PaginatedResponseDto<AccountResponseDto>> GetAllAccountsAsync(int page, int pageSize);
+        Task<PaginatedResponseDto<AccountResponseDto>> GetAllAdminsAsync(int page, int pageSize);
+        Task<PaginatedResponseDto<AccountResponseDto>> GetAllUsersAsync(int page, int pageSize);
+        Task<PaginatedResponseDto<AccountResponseDto>> GetAllEventManagersAsync(int page, int pageSize);
+        Task<PaginatedResponseDto<AccountResponseDto>> GetAllCollaboratorsAsync(int page, int pageSize);
+        Task<PaginatedResponseDto<AccountResponseDto>> GetAllBlockedUsersAsync(int page, int pageSize);
+        Task<PaginatedResponseDto<AccountResponseDto>> GetAllInactiveAccountsAsync(int page, int pageSize);
+        Task<PaginatedResponseDto<AccountResponseDto>> GetAllOnlineAccountsAsync(int page, int pageSize);
+        Task<PaginatedResponseDto<AccountResponseDto>> GetAllOfflineAccountsAsync(int page, int pageSize);
     }
 } 

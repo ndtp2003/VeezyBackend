@@ -24,6 +24,12 @@ namespace IdentityService.Application.DTOs
         [Required]
         public Gender Gender { get; set; }
 
+        [Required]
+        public string FullName { get; set; } = null!;
+
+        [Required]
+        public DateOnly DateOfBirth { get; set; }
+
         public string? DeviceInfo { get; set; }
         public string? IpAddress { get; set; }
         public string? Location { get; set; }

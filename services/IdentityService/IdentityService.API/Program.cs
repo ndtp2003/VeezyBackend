@@ -49,11 +49,12 @@ builder.Services.AddScoped<IAccountRepository, AccountRepository>();
 
 // Đăng ký services
 builder.Services.AddScoped<IAccountService, AccountService>();
+builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IJwtService, JwtService>();
 
 // Đăng ký HttpClient và SupabaseStorageService
 builder.Services.AddHttpClient();
-builder.Services.AddScoped<SupabaseStorageService>();
+builder.Services.AddScoped<IdentityService.Infrastructure.Services.SupabaseStorageService>();
 
 // Configure Swagger with OAuth 2.0
 builder.Services.AddEndpointsApiExplorer();
