@@ -27,7 +27,12 @@ namespace IdentityService.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(new Messenger
+                {
+                    Code = 400,
+                    Flag = false,
+                    Status = ex.Message,
+                });
             }
         }
 
@@ -371,6 +376,82 @@ namespace IdentityService.API.Controllers
             try
             {
                 var result = await _accountService.UpdateAccountAsync(accountId, updateDto);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new Messenger
+                {
+                    Code = 400,
+                    Flag = false,
+                    Status = ex.Message
+                });
+            }
+        }
+
+        [HttpPost("resend-verification")]
+        public async Task<ActionResult<Messenger>> ResendVerification(ResendVerificationDto resendDto)
+        {
+            try
+            {
+                var result = await _accountService.ResendVerificationCodeAsync(resendDto);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new Messenger
+                {
+                    Code = 400,
+                    Flag = false,
+                    Status = ex.Message
+                });
+            }
+        }
+
+        [HttpPost("verify-email")]
+        public async Task<ActionResult<Messenger>> VerifyEmail(VerifyEmailDto verifyEmailDto)
+        {
+            try
+            {
+                var result = await _accountService.VerifyEmailAsync(verifyEmailDto);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new Messenger
+                {
+                    Code = 400,
+                    Flag = false,
+                    Status = ex.Message
+                });
+            }
+        }
+
+        [HttpPost("forgot-password")]
+        public async Task<ActionResult<Messenger>> ForgotPassword(ForgotPasswordDto forgotPasswordDto)
+        {
+            try
+            {
+                var result = await _accountService.ForgotPasswordAsync(forgotPasswordDto);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new Messenger
+                {
+                    Code = 400,
+                    Flag = false,
+                    Status = ex.Message
+                });
+            }
+        }
+
+        [HttpPost("reset-password")]
+        public async Task<ActionResult<Messenger>> ResetPassword(ResetPasswordDto resetPasswordDto)
+        {
+            try
+            {
+                var result = await _accountService.ResetPasswordAsync(resetPasswordDto);
                 return Ok(result);
             }
             catch (Exception ex)

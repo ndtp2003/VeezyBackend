@@ -115,4 +115,41 @@ namespace IdentityService.Application.DTOs
         public Guid CategoryId { get; set; }
         public string CategoryName { get; set; } = null!;
     }
+
+    public class VerifyEmailDto
+    {
+        [Required]
+        public string Email { get; set; } = null!;
+
+        [Required]
+        public string VerificationCode { get; set; } = null!;
+    }
+
+    public class ForgotPasswordDto
+    {
+        [Required]
+        [EmailAddress]
+        public string Email { get; set; } = null!;
+    }
+
+    public class ResetPasswordDto
+    {
+        [Required]
+        [EmailAddress]
+        public string Email { get; set; } = null!;
+
+        [Required]
+        public string VerificationCode { get; set; } = null!;
+
+        [Required]
+        [MinLength(6)]
+        public string NewPassword { get; set; } = null!;
+    }
+
+    public class ResendVerificationDto
+    {
+        [Required]
+        [EmailAddress]
+        public string Email { get; set; } = null!;
+    }
 } 
