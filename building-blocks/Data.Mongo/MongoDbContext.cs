@@ -43,7 +43,7 @@ public class MongoDbContext
         Follows = _database.GetCollection<Follow>("Follows");
         DiscountCodes = _database.GetCollection<DiscountCode>("DiscountCodes");
         Migrations = _database.GetCollection<Migration>("Migrations");
-        VerificationCodes = _database.GetCollection<VerificationCode>("verification_codes");
+        VerificationCodes = _database.GetCollection<VerificationCode>("VerificationCodes");
     }
 
     public IMongoCollection<Account> Accounts { get; }

@@ -51,6 +51,7 @@ namespace IdentityService.Application.DTOs
     public class AccountResponseDto
     {
         public Guid AccountId { get; set; }
+        public Guid UserId { get; set; }
         public string Username { get; set; } = null!;
         public string Email { get; set; } = null!;
         public string? Phone { get; set; }

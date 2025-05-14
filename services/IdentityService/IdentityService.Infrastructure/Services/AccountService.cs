@@ -374,6 +374,7 @@ namespace IdentityService.Infrastructure.Services
                 Account = new AccountResponseDto
                 {
                     AccountId = account.AccountId,
+                    UserId = user.UserId,
                     Username = account.Username,
                     Email = account.Email,
                     Phone = user?.Phone,
@@ -411,6 +412,7 @@ namespace IdentityService.Infrastructure.Services
             return new AccountResponseDto
             {
                 AccountId = account.AccountId,
+                UserId = user.UserId,
                 Username = account.Username,
                 Email = account.Email,
                 Phone = user?.Phone,
