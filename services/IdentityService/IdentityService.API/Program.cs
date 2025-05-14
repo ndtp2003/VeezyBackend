@@ -22,7 +22,8 @@ builder.Configuration.GetSection("Supabase"));
 
 // Đăng ký cấu hình JWT
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSettings"));
-var jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSettings>();
+var jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSettings>() 
+    ?? throw new InvalidOperationException("JWT Settings not configured");
 
 // Đăng ký JWT Authentication
 builder.Services.AddAuthentication(options =>
