@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using Data.Mongo;
-using Data.Postgre;
+using IdentityService.Infrastructure.Services;
 using System.Text;
 using System.Reflection;
 using Data.Mongo.Entities;
@@ -19,11 +19,15 @@ public class HealthCheckController : ControllerBase
 
     public HealthCheckController(MongoDbContext context, SupabaseStorageService supa)
     {
-        _context = context;
-        _supa = supa;
+        _context = context ?? throw new ArgumentNullException(nameof(context));
+        _supa = supa ?? throw new ArgumentNullException(nameof(supa));
+        
         // Get the MongoDB database from the context
-        var databaseField = typeof(MongoDbContext).GetField("_database", BindingFlags.NonPublic | BindingFlags.Instance);
-        _database = (IMongoDatabase)databaseField.GetValue(_context);
+        var databaseField = typeof(MongoDbContext).GetField("_database", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("Could not find _database field in MongoDbContext");
+            
+        _database = (IMongoDatabase)databaseField.GetValue(_context)
+            ?? throw new InvalidOperationException("Database instance is null in MongoDbContext");
     }
 
     #region MongoDB Operations
