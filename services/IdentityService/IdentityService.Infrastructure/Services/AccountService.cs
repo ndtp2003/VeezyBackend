@@ -66,8 +66,8 @@ namespace IdentityService.Infrastructure.Services
         {
             return gender switch
             {
-                Gender.Male => "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/sign/avatars/5e43d24c-7ff0-461b-808c-308a492ab4e5.jpg?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6InN0b3JhZ2UtdXJsLXNpZ25pbmcta2V5X2E3ZjdmMmIxLThmM2YtNDlhMy1iYWQ0LWRjNmY4ZDQyZDA0ZSJ9.eyJ1cmwiOiJhdmF0YXJzLzVlNDNkMjRjLTdmZjAtNDYxYi04MDhjLTMwOGE0OTJhYjRlNS5qcGciLCJpYXQiOjE3NDY1OTkzNDAsImV4cCI6MTc3ODEzNTM0MH0.h4VPisnWXq_sD1bev9sCjutvdnO2Zjp16pKwmrFs2N4",
-                Gender.Female => "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/sign/avatars/b244de4b-68a9-479e-b154-6def9ccec461.jpg?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6InN0b3JhZ2UtdXJsLXNpZ25pbmcta2V5X2E3ZjdmMmIxLThmM2YtNDlhMy1iYWQ0LWRjNmY4ZDQyZDA0ZSJ9.eyJ1cmwiOiJhdmF0YXJzL2IyNDRkZTRiLTY4YTktNDc5ZS1iMTU0LTZkZWY5Y2NlYzQ2MS5qcGciLCJpYXQiOjE3NDY1OTkzNTYsImV4cCI6MTc3ODEzNTM1Nn0.DlS4piKl5NzbwiQCx27dzOXee1Pzi2ibdU7BYcGhYDw",
+                Gender.Male => "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/public/avatars/70105f1a-a136-43dd-b847-6d6278b646db.png",
+                Gender.Female => "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/public/avatars/eb0aca1f-4f71-46d4-90ee-e2b86a4c819f.jpg",
                 _ => throw new ArgumentException("Invalid gender")
             };
         }
