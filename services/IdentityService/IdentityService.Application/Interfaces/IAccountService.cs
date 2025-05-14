@@ -14,7 +14,13 @@ namespace IdentityService.Application.Interfaces
         Task<bool> LogoutAsync(Guid accountId);
         Task<AuthResponseDto> RefreshTokenAsync(string refreshToken);
         
-        // New methods
+        // Email verification and password reset
+        Task<Messenger> VerifyEmailAsync(VerifyEmailDto verifyEmailDto);
+        Task<Messenger> ResendVerificationCodeAsync(ResendVerificationDto resendDto);
+        Task<Messenger> ForgotPasswordAsync(ForgotPasswordDto forgotPasswordDto);
+        Task<Messenger> ResetPasswordAsync(ResetPasswordDto resetPasswordDto);
+        
+        // Admin methods
         Task<Messenger> CreateAdminAsync(RegisterAccountDto registerDto);
         Task<PaginatedResponseDto<AccountResponseDto>> GetAllAccountsAsync(int page, int pageSize);
         Task<PaginatedResponseDto<AccountResponseDto>> GetAllAdminsAsync(int page, int pageSize);
