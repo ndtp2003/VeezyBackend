@@ -96,6 +96,28 @@ builder.Services.AddSwaggerGen(c =>
 // Swagger và Controller
 builder.Services.AddControllers();
 
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowLocalhost5173", builder =>
+    {
+        builder.WithOrigins("http://localhost:5173")
+               .AllowAnyHeader()
+               .AllowAnyMethod()
+               .AllowCredentials(); // nếu dùng cookie hoặc auth header
+    });
+});
+
+/*builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowAll", builder =>
+    {
+        builder.AllowAnyOrigin()   // Cho phép tất cả origin
+               .AllowAnyHeader()
+               .AllowAnyMethod();
+    });
+});*/
+
+
 var app = builder.Build();
 
 // Swagger UI
@@ -107,6 +129,10 @@ if (app.Environment.IsDevelopment())
 
 // Middleware
 app.UseHttpsRedirection();
+
+app.UseCors("AllowLocalhost5173");
+//app.UseCors("AllowAll");
+
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
