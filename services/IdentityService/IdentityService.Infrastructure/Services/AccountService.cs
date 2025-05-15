@@ -207,6 +207,14 @@ namespace IdentityService.Infrastructure.Services
                 v => v.VerificationId == verificationCode.VerificationId,
                 update);
 
+            // Get user details for welcome email
+            var user = await _mongoDbContext.Users.Find(u => u.AccountId == account.AccountId.ToString()).FirstOrDefaultAsync();
+            if (user != null)
+            {
+                // Send welcome email
+                await _emailService.SendWelcomeEmailAsync(account.Email, user.FullName);
+            }
+
             return new Messenger
             {
                 Code = 200,
@@ -305,6 +313,13 @@ namespace IdentityService.Infrastructure.Services
 
             // Invalidate all sessions
             await _mongoDbContext.AuthSessions.DeleteManyAsync(s => s.AccountId == account.AccountId);
+
+            // Send email notification
+            var user = await _mongoDbContext.Users.Find(u => u.AccountId == account.AccountId.ToString()).FirstOrDefaultAsync();
+            if (user != null)
+            {
+                await _emailService.SendPasswordChangeNotificationAsync(account.Email, user.FullName, true);
+            }
 
             return new Messenger
             {
@@ -481,10 +496,22 @@ namespace IdentityService.Infrastructure.Services
             if (!BCrypt.Net.BCrypt.Verify(changePasswordDto.CurrentPassword, account.PasswordHash))
                 throw new Exception("Current password is incorrect");
 
-            return await _accountRepository.UpdateAsync(accountId, acc =>
+            var result = await _accountRepository.UpdateAsync(accountId, acc =>
             {
                 acc.PasswordHash = BCrypt.Net.BCrypt.HashPassword(changePasswordDto.NewPassword);
             });
+
+            if (result)
+            {
+                // Get user details for email notification
+                var user = await _mongoDbContext.Users.Find(u => u.AccountId == accountId.ToString()).FirstOrDefaultAsync();
+                if (user != null)
+                {
+                    await _emailService.SendPasswordChangeNotificationAsync(account.Email, user.FullName, false);
+                }
+            }
+
+            return result;
         }
 
         public async Task<bool> DeactivateAccountAsync(Guid accountId)
