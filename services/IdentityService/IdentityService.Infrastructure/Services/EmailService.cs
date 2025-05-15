@@ -91,9 +91,9 @@ namespace IdentityService.Infrastructure.Services
                 <td align=""center"" style=""background-color: #f3f4f6;"">
                     <table class=""sm-w-full"" style=""width: 600px;"" cellpadding=""0"" cellspacing=""0"" role=""presentation"">
                         <tr>
-                            <td class=""sm-py-8 sm-px-6"" style=""padding: 48px; text-align: center;"">
+                            <td class=""sm-py-8 sm-px-6"" style=""padding: 32px 48px; text-align: center;"">
                                 <a>
-                                    <img src=""https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/sign/images/logo.png"" width=""70"" alt=""Veezy"" style=""border: 0; max-width: 100%; vertical-align: middle;"">
+                                    <img src=""https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/public/avatars/f2247cf7-105b-439d-a2a1-d7490fca53b1.jpg"" width=""100"" alt=""Veezy"" style=""border: 0; max-width: 100%; vertical-align: middle; height: auto;"">
                                 </a>
                             </td>
                         </tr>
@@ -222,6 +222,95 @@ namespace IdentityService.Infrastructure.Services
 
             var subject = "Veezy - Password Reset Request";
             var headerText = "Reset your Veezy account password";
+            await SendEmailAsync(email, subject, GetEmailTemplate(content, headerText));
+        }
+
+        public async Task SendWelcomeEmailAsync(string email, string fullName)
+        {
+            var content = @"<div style=""text-align: center;"">
+    <h1 style=""margin-bottom: 16px; font-size: 24px; font-weight: 600; color: #000000;"">
+        Welcome to Veezy! 🎉
+    </h1>
+    <p style=""margin: 0; margin-bottom: 24px; color: #374151;"">
+        Hi " + fullName + @",
+    </p>
+    <p style=""margin: 0; margin-bottom: 24px; color: #374151;"">
+        Thank you for verifying your email address. Your account is now fully activated and ready to use!
+    </p>
+</div>
+
+<div style=""margin: 32px 0; padding: 24px; background-color: #f8f9fa; border-radius: 4px;"">
+    <h2 style=""margin: 0; margin-bottom: 16px; font-size: 16px; font-weight: 600; color: #374151;"">
+        Get Started with Veezy:
+    </h2>
+    <ul style=""margin: 0; padding-left: 24px; color: #4b5563;"">
+        <li style=""margin-bottom: 8px;"">Complete your profile</li>
+        <li style=""margin-bottom: 8px;"">Explore upcoming events</li>
+        <li style=""margin-bottom: 8px;"">Connect with other members</li>
+        <li>Check out our featured content</li>
+    </ul>
+</div>
+
+
+<div style=""margin-top: 32px; padding-top: 32px; border-top: 1px solid #e5e7eb;"">
+    <p style=""margin: 0; font-size: 14px; color: #6b7280;"">
+        If you have any questions or need assistance, our support team is here to help!
+    </p>
+    <p style=""margin: 0; margin-top: 16px; font-size: 14px; color: #6b7280;"">
+        Best regards,<br>The Veezy Team
+    </p>
+</div>";
+
+            var subject = "Welcome to Veezy! 🎉";
+            var headerText = "Welcome to Veezy - Your account is now active";
+            await SendEmailAsync(email, subject, GetEmailTemplate(content, headerText));
+        }
+
+        public async Task SendPasswordChangeNotificationAsync(string email, string fullName, bool isReset)
+        {
+            var content = @"<div style=""text-align: center;"">
+    <h1 style=""margin-bottom: 16px; font-size: 24px; font-weight: 600; color: #000000;"">
+        Password Changed Successfully 🔐
+    </h1>
+    <p style=""margin: 0; margin-bottom: 24px; color: #374151;"">
+        Hi " + fullName + @",
+    </p>
+    <p style=""margin: 0; margin-bottom: 24px; color: #374151;"">" +
+        (isReset ? 
+            "Your password has been successfully reset. You can now log in with your new password." :
+            "Your password has been successfully changed as requested.") + @"
+    </p>
+</div>
+
+<div style=""margin: 32px 0; padding: 24px; background-color: #f8f9fa; border-radius: 4px;"">
+    <h2 style=""margin: 0; margin-bottom: 16px; font-size: 16px; font-weight: 600; color: #374151;"">
+        Security Tips:
+    </h2>
+    <ul style=""margin: 0; padding-left: 24px; color: #4b5563;"">
+        <li style=""margin-bottom: 8px;"">Never share your password with anyone</li>
+        <li style=""margin-bottom: 8px;"">Use a unique password for your Veezy account</li>
+        <li style=""margin-bottom: 8px;"">Enable two-factor authentication when available</li>
+        <li>Contact support immediately if you didn't make this change</li>
+    </ul>
+</div>
+
+<div style=""margin: 32px 0; padding: 16px; background-color: #fff3cd; border-radius: 4px; border-left: 4px solid #856404;"">
+    <p style=""margin: 0; font-size: 14px; color: #856404;"">
+        ⚠️ If you did not initiate this password change, please contact our support team immediately.
+    </p>
+</div>
+
+<div style=""margin-top: 32px; padding-top: 32px; border-top: 1px solid #e5e7eb;"">
+    <p style=""margin: 0; font-size: 14px; color: #6b7280;"">
+        For security reasons, you may need to log in again on your devices.
+    </p>
+    <p style=""margin: 0; margin-top: 16px; font-size: 14px; color: #6b7280;"">
+        Best regards,<br>The Veezy Team
+    </p>
+</div>";
+
+            var subject = "Veezy - Password Change Notification";
+            var headerText = "Your Veezy account password has been changed";
             await SendEmailAsync(email, subject, GetEmailTemplate(content, headerText));
         }
     }
