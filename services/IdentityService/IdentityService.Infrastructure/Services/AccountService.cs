@@ -381,6 +381,9 @@ namespace IdentityService.Infrastructure.Services
 
             // Get user info
             var user = await _mongoDbContext.Users.Find(u => u.AccountId == account.AccountId.ToString()).FirstOrDefaultAsync();
+            var userConfig = user != null ?
+                await _mongoDbContext.UserConfigs.Find(c => c.UserId == user.UserId.ToString()).FirstOrDefaultAsync() :
+                null;
 
             return new AuthResponseDto
             {
@@ -397,9 +400,30 @@ namespace IdentityService.Infrastructure.Services
                     Gender = user?.Gender ?? Gender.Male,
                     Avatar = user?.AvatarUrl,
                     IsActive = account.IsActive,
+                    IsOnline = account.IsOnline,
                     IsEmailVerified = account.IsEmailVerified,
                     CreatedAt = account.CreatedAt,
-                    LastLogin = account.LastLogin
+                    LastLogin = account.LastLogin,
+                    LastActiveAt =  account.LastActiveAt,
+                    LastLoginDevice =  account.LastLoginDevice,
+                    LastLoginIP = account.LastLoginIP,
+                    LastLoginLocation = account.LastLoginLocation,
+                    UserConfig = user != null ? new UserConfigDto
+                    {
+                        Language = userConfig.Language,
+                        Theme = userConfig.Theme,
+                        ReceiveEmail = userConfig.ReceiveEmail,
+                        ReceiveNotify = userConfig.ReceiveNotify
+                    } : null,
+                    CurrentSession = authSession != null ? new AuthSessionDto
+                    {
+                        DeviceInfo = authSession.DeviceInfo,
+                        IpAddress = authSession.IpAddress,
+                        Location = authSession.Location,
+                        LastUsedAt = authSession.LastUsedAt,
+                        ExpiresAt = authSession.ExpiresAt
+                    } : null,
+                    Categories = user?.Categories ?? new List<Category>(),
                 }
             };
         }
