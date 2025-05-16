@@ -76,7 +76,8 @@ namespace IdentityService.Infrastructure.Services
         {
             // Check if username or email already exists
             var existingAccount = await _accountRepository.GetByUsernameOrEmailAsync(registerDto.Username);
-            if (existingAccount != null)
+            var existingEmail = await _accountRepository.GetByUsernameOrEmailAsync(registerDto.Email);
+            if (existingAccount != null || existingEmail != null)
                 return new Messenger
                 {
                     Code = 400,
