@@ -2,6 +2,7 @@ using Data.Mongo.Entities;
 using EventService.Application.DTOs;
 using EventService.Application.Interfaces;
 using SharedPref.Utils;
+using MongoDB.Driver;
 
 namespace EventService.Infrastructure.Services
 {
@@ -16,117 +17,216 @@ namespace EventService.Infrastructure.Services
             _storageService = storageService;
         }
 
-        public async Task<EventResponseDto> CreateEventAsync(CreateEventDto createEventDto, string createdBy)
+        public async Task<ApiResponse<EventResponseDto>> CreateEventAsync(CreateEventDto createEventDto, string createdBy)
         {
-            var @event = new Event
+            try
             {
-                EventId = Guid.NewGuid(),
-                EventName = createEventDto.EventName,
-                EventDescription = createEventDto.EventDescription,
-                EventCoverImageUrl = createEventDto.EventCoverImageUrl,
-                EventLocation = createEventDto.EventLocation,
-                StartAt = TimeUtils.ConvertToUtc(createEventDto.StartAt),
-                EndAt = TimeUtils.ConvertToUtc(createEventDto.EndAt),
-                Tags = createEventDto.Tags.Select(t => t.ToLower()).ToList(),
-                CategoryIds = createEventDto.CategoryIds,
-                Contents = createEventDto.Contents.Select(c => new EventContent
+                var @event = new Event
                 {
-                    Position = c.Position,
-                    Description = c.Description,
-                    ImageUrl = c.ImageUrl
-                }).ToList(),
-                IsApproved = false,
-                IsActive = true,
-                IsCancelled = false,
-                CreatedBy = createdBy,
-                CreatedAt = DateTime.UtcNow,
-                BankAccount = createEventDto.BankAccount
-            };
+                    EventId = Guid.NewGuid(),
+                    EventName = createEventDto.EventName,
+                    EventDescription = createEventDto.EventDescription,
+                    EventCoverImageUrl = createEventDto.EventCoverImageUrl,
+                    EventLocation = createEventDto.EventLocation,
+                    StartAt = TimeUtils.ConvertToUtc(createEventDto.StartAt),
+                    EndAt = TimeUtils.ConvertToUtc(createEventDto.EndAt),
+                    Tags = createEventDto.Tags.Select(t => t.ToLower()).ToList(),
+                    CategoryIds = createEventDto.CategoryIds,
+                    Contents = createEventDto.Contents.Select(c => new EventContent
+                    {
+                        Position = c.Position,
+                        Description = c.Description,
+                        ImageUrl = c.ImageUrl
+                    }).ToList(),
+                    IsApproved = false,
+                    IsActive = true,
+                    IsCancelled = false,
+                    CreatedBy = createdBy,
+                    CreatedAt = DateTime.UtcNow,
+                    BankAccount = createEventDto.BankAccount
+                };
 
-            if (!@event.ValidateContents())
-            {
-                throw new ArgumentException("Invalid event contents. Maximum 5 sections allowed and positions must be unique between 1-5.");
+                if (!@event.ValidateContents())
+                {
+                    return ApiResponse<EventResponseDto>.Fail(400, "Invalid event contents. Maximum 5 sections allowed and positions must be unique between 1-5.");
+                }
+
+                var result = await _eventRepository.CreateEventAsync(@event);
+                return ApiResponse<EventResponseDto>.Success(MapToResponseDto(result));
             }
-
-            var result = await _eventRepository.CreateEventAsync(@event);
-            return MapToResponseDto(result);
+            catch (Exception ex)
+            {
+                return ApiResponse<EventResponseDto>.Fail(500, "An error occurred while creating the event.");
+            }
         }
 
-        public async Task<EventResponseDto> GetEventByIdAsync(Guid eventId)
+        public async Task<ApiResponse<EventResponseDto>> GetEventByIdAsync(Guid eventId)
         {
-            var @event = await _eventRepository.GetEventByIdAsync(eventId);
-            if (@event == null)
-                throw new KeyNotFoundException($"Event with ID {eventId} not found.");
+            try
+            {
+                var @event = await _eventRepository.GetEventByIdAsync(eventId);
+                if (@event == null)
+                    return ApiResponse<EventResponseDto>.Fail(404, $"Event with ID {eventId} not found.");
 
-            return MapToResponseDto(@event);
+                return ApiResponse<EventResponseDto>.Success(MapToResponseDto(@event));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<EventResponseDto>.Fail(500, "An error occurred while retrieving the event.");
+            }
         }
 
-        public async Task<List<EventResponseDto>> GetEventsByCreatorAsync(string creatorId)
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetEventsByCreatorAsync(string creatorId, PaginationRequestDto pagination)
         {
-            var events = await _eventRepository.GetEventsByCreatorAsync(creatorId);
-            return events.Select(MapToResponseDto).ToList();
+            try
+            {
+                var events = await _eventRepository.GetEventsByCreatorAsync(creatorId);
+                var paginatedEvents = PaginateEvents(events, pagination);
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while retrieving events by creator.");
+            }
         }
 
-        public async Task<List<EventResponseDto>> GetPendingEventsAsync()
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetPendingEventsAsync(PaginationRequestDto pagination)
         {
-            var events = await _eventRepository.GetPendingEventsAsync();
-            return events.Select(MapToResponseDto).ToList();
+            try
+            {
+                var events = await _eventRepository.GetPendingEventsAsync();
+                var paginatedEvents = PaginateEvents(events, pagination);
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while retrieving pending events.");
+            }
         }
 
-        public async Task<EventResponseDto> ApproveEventAsync(Guid eventId, ApproveEventDto approveEventDto, string adminId)
+        public async Task<ApiResponse<EventResponseDto>> ApproveEventAsync(Guid eventId, ApproveEventDto approveEventDto, string adminId)
         {
-            var @event = await _eventRepository.GetEventByIdAsync(eventId);
-            if (@event == null)
-                throw new KeyNotFoundException($"Event with ID {eventId} not found.");
+            try
+            {
+                var @event = await _eventRepository.GetEventByIdAsync(eventId);
+                if (@event == null)
+                    return ApiResponse<EventResponseDto>.Fail(404, $"Event with ID {eventId} not found.");
 
-            @event.IsApproved = approveEventDto.IsApproved;
-            @event.ApprovedBy = adminId;
-            @event.ApprovedAt = DateTime.UtcNow;
-            @event.RejectionReason = approveEventDto.IsApproved ? null : approveEventDto.RejectionReason;
+                @event.IsApproved = approveEventDto.IsApproved;
+                @event.ApprovedBy = adminId;
+                @event.ApprovedAt = DateTime.UtcNow;
+                @event.RejectionReason = approveEventDto.IsApproved ? null : approveEventDto.RejectionReason;
 
-            var result = await _eventRepository.UpdateEventAsync(@event);
-            return MapToResponseDto(result);
+                var result = await _eventRepository.UpdateEventAsync(@event);
+                return ApiResponse<EventResponseDto>.Success(MapToResponseDto(result));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<EventResponseDto>.Fail(500, "An error occurred while approving the event.");
+            }
         }
 
-        public async Task<bool> CancelEventAsync(Guid eventId, string userId)
+        public async Task<ApiResponse<bool>> CancelEventAsync(Guid eventId, string userId)
         {
-            var @event = await _eventRepository.GetEventByIdAsync(eventId);
-            if (@event == null)
-                throw new KeyNotFoundException($"Event with ID {eventId} not found.");
+            try
+            {
+                var @event = await _eventRepository.GetEventByIdAsync(eventId);
+                if (@event == null)
+                    return ApiResponse<bool>.Fail(404, $"Event with ID {eventId} not found.");
 
-            if (@event.CreatedBy != userId)
-                throw new UnauthorizedAccessException("Only the event creator can cancel the event.");
+                if (@event.CreatedBy != userId)
+                    return ApiResponse<bool>.Fail(403, "Only the event creator can cancel the event.");
 
-            @event.IsCancelled = true;
-            await _eventRepository.UpdateEventAsync(@event);
-            return true;
+                @event.IsCancelled = true;
+                await _eventRepository.UpdateEventAsync(@event);
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, "An error occurred while cancelling the event.");
+            }
         }
 
-        public async Task<List<EventResponseDto>> GetApprovedEventsAsync()
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetApprovedEventsAsync(PaginationRequestDto pagination)
         {
-            var events = await _eventRepository.GetApprovedEventsAsync();
-            return events.Select(MapToResponseDto).ToList();
+            try
+            {
+                var events = await _eventRepository.GetApprovedEventsAsync();
+                var paginatedEvents = PaginateEvents(events, pagination);
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while retrieving approved events.");
+            }
         }
 
-        public async Task<List<EventResponseDto>> GetRejectedEventsAsync()
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetRejectedEventsAsync(PaginationRequestDto pagination)
         {
-            var events = await _eventRepository.GetRejectedEventsAsync();
-            return events.Select(MapToResponseDto).ToList();
+            try
+            {
+                var events = await _eventRepository.GetRejectedEventsAsync();
+                var paginatedEvents = PaginateEvents(events, pagination);
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while retrieving rejected events.");
+            }
         }
 
-        public async Task<List<EventResponseDto>> GetEventsByCategoryAsync(string categoryId)
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetEventsByCategoryAsync(string categoryId, PaginationRequestDto pagination)
         {
-            var events = await _eventRepository.GetEventsByCategoryAsync(categoryId);
-            return events.Select(MapToResponseDto).ToList();
+            try
+            {
+                var events = await _eventRepository.GetEventsByCategoryAsync(categoryId);
+                var paginatedEvents = PaginateEvents(events, pagination);
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while retrieving events by category.");
+            }
         }
 
-        public async Task<List<EventResponseDto>> SearchEventsAsync(EventSearchCriteria criteria)
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> SearchEventsAsync(EventSearchCriteria criteria, PaginationRequestDto pagination)
         {
-            var events = await _eventRepository.SearchEventsAsync(criteria);
-            return events.Select(MapToResponseDto).ToList();
+            try
+            {
+                var events = await _eventRepository.SearchEventsAsync(criteria);
+                var paginatedEvents = PaginateEvents(events, pagination);
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while searching events.");
+            }
         }
 
-        private static EventResponseDto MapToResponseDto(Event @event)
+        private PaginatedResponseDto<EventResponseDto> PaginateEvents(List<Event> events, PaginationRequestDto pagination)
+        {
+            var totalItems = events.Count;
+            var totalPages = (int)Math.Ceiling(totalItems / (double)pagination.PageSize);
+            var currentPage = pagination.Page;
+            
+            var paginatedItems = events
+                .Skip((currentPage - 1) * pagination.PageSize)
+                .Take(pagination.PageSize)
+                .Select(MapToResponseDto)
+                .ToList();
+
+            return new PaginatedResponseDto<EventResponseDto>
+            {
+                Items = paginatedItems,
+                TotalItems = totalItems,
+                TotalPages = totalPages,
+                CurrentPage = currentPage,
+                HasNextPage = currentPage < totalPages,
+                HasPreviousPage = currentPage > 1
+            };
+        }
+
+        private EventResponseDto MapToResponseDto(Event @event)
         {
             return new EventResponseDto
             {

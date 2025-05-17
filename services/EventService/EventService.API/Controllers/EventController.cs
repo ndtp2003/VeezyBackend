@@ -22,182 +22,111 @@ namespace EventService.API.Controllers
 
         [HttpPost]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<EventResponseDto>> CreateEvent(CreateEventDto createEventDto)
+        public async Task<ActionResult<ApiResponse<EventResponseDto>>> CreateEvent(CreateEventDto createEventDto)
         {
-            try
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(userId))
             {
-                var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-                if (string.IsNullOrEmpty(userId))
-                {
-                    return BadRequest(new { message = "Invalid token: missing user id" });
-                }
+                return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "Invalid token: missing user id"));
+            }
 
-                var result = await _eventService.CreateEventAsync(createEventDto, userId);
-                return Ok(result);
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new { message = "An error occurred while creating the event", error = ex.Message });
-            }
+            var result = await _eventService.CreateEventAsync(createEventDto, userId);
+            return Ok(result);
         }
 
         [HttpGet("{eventId}")]
-        public async Task<ActionResult<EventResponseDto>> GetEvent(Guid eventId)
+        public async Task<ActionResult<ApiResponse<EventResponseDto>>> GetEvent(Guid eventId)
         {
-            try
+            var result = await _eventService.GetEventByIdAsync(eventId);
+            if (!result.Flag)
             {
-                var result = await _eventService.GetEventByIdAsync(eventId);
-                return Ok(result);
+                return StatusCode(result.Code, result);
             }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new { message = "An error occurred while retrieving the event", error = ex.Message });
-            }
+            return Ok(result);
         }
 
         [HttpGet("creator")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<List<EventResponseDto>>> GetEventsByCreator()
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetEventsByCreator([FromQuery] PaginationRequestDto pagination)
         {
-            try
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(userId))
             {
-                var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-                if (string.IsNullOrEmpty(userId))
-                {
-                    return BadRequest(new { message = "Invalid token: missing user id" });
-                }
+                return BadRequest(ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(400, "Invalid token: missing user id"));
+            }
 
-                var events = await _eventService.GetEventsByCreatorAsync(userId);
-                return Ok(events);
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new { message = "An error occurred while retrieving events", error = ex.Message });
-            }
+            var result = await _eventService.GetEventsByCreatorAsync(userId, pagination);
+            return Ok(result);
         }
 
         [HttpGet("pending")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<List<EventResponseDto>>> GetPendingEvents()
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetPendingEvents([FromQuery] PaginationRequestDto pagination)
         {
-            try
-            {
-                var events = await _eventService.GetPendingEventsAsync();
-                return Ok(events);
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new { message = "An error occurred while retrieving pending events", error = ex.Message });
-            }
+            var result = await _eventService.GetPendingEventsAsync(pagination);
+            return Ok(result);
         }
 
         [HttpPost("{eventId}/approve")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<EventResponseDto>> ApproveEvent(Guid eventId, ApproveEventDto approveEventDto)
+        public async Task<ActionResult<ApiResponse<EventResponseDto>>> ApproveEvent(Guid eventId, ApproveEventDto approveEventDto)
         {
-            try
+            var adminId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(adminId))
             {
-                var adminId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-                if (string.IsNullOrEmpty(adminId))
-                {
-                    return BadRequest(new { message = "Invalid token: missing admin id" });
-                }
+                return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "Invalid token: missing admin id"));
+            }
 
-                var result = await _eventService.ApproveEventAsync(eventId, approveEventDto, adminId);
-                return Ok(result);
-            }
-            catch (KeyNotFoundException ex)
+            var result = await _eventService.ApproveEventAsync(eventId, approveEventDto, adminId);
+            if (!result.Flag)
             {
-                return NotFound(new { message = ex.Message });
+                return StatusCode(result.Code, result);
             }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new { message = "An error occurred while approving the event", error = ex.Message });
-            }
+            return Ok(result);
         }
 
         [HttpPost("{eventId}/cancel")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult> CancelEvent(Guid eventId)
+        public async Task<ActionResult<ApiResponse<bool>>> CancelEvent(Guid eventId)
         {
-            try
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(userId))
             {
-                var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-                if (string.IsNullOrEmpty(userId))
-                {
-                    return BadRequest(new { message = "Invalid token: missing user id" });
-                }
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
+            }
 
-                await _eventService.CancelEventAsync(eventId, userId);
-                return Ok(new { message = "Event cancelled successfully" });
-            }
-            catch (KeyNotFoundException ex)
+            var result = await _eventService.CancelEventAsync(eventId, userId);
+            if (!result.Flag)
             {
-                return NotFound(new { message = ex.Message });
+                return StatusCode(result.Code, result);
             }
-            catch (UnauthorizedAccessException ex)
-            {
-                return Unauthorized(new { message = ex.Message });
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new { message = "An error occurred while cancelling the event", error = ex.Message });
-            }
+            return Ok(result);
         }
 
         [HttpGet("approved")]
-        public async Task<ActionResult<List<EventResponseDto>>> GetApprovedEvents()
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetApprovedEvents([FromQuery] PaginationRequestDto pagination)
         {
-            try
-            {
-                var events = await _eventService.GetApprovedEventsAsync();
-                return Ok(events);
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new { message = "An error occurred while retrieving approved events", error = ex.Message });
-            }
+            var result = await _eventService.GetApprovedEventsAsync(pagination);
+            return Ok(result);
         }
 
         [HttpGet("rejected")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<List<EventResponseDto>>> GetRejectedEvents()
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetRejectedEvents([FromQuery] PaginationRequestDto pagination)
         {
-            try
-            {
-                var events = await _eventService.GetRejectedEventsAsync();
-                return Ok(events);
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new { message = "An error occurred while retrieving rejected events", error = ex.Message });
-            }
+            var result = await _eventService.GetRejectedEventsAsync(pagination);
+            return Ok(result);
         }
 
         [HttpGet("category/{categoryId}")]
-        public async Task<ActionResult<List<EventResponseDto>>> GetEventsByCategory(string categoryId)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetEventsByCategory(string categoryId, [FromQuery] PaginationRequestDto pagination)
         {
-            try
-            {
-                var events = await _eventService.GetEventsByCategoryAsync(categoryId);
-                return Ok(events);
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new { message = "An error occurred while retrieving events by category", error = ex.Message });
-            }
+            var result = await _eventService.GetEventsByCategoryAsync(categoryId, pagination);
+            return Ok(result);
         }
 
         [HttpGet("search")]
-        public async Task<ActionResult<List<EventResponseDto>>> SearchEvents(
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> SearchEvents(
             [FromQuery] string? searchTerm,
             [FromQuery] List<string>? tags,
             [FromQuery] string? location,
@@ -206,48 +135,43 @@ namespace EventService.API.Controllers
             [FromQuery] List<string>? categoryIds,
             [FromQuery] bool? isApproved,
             [FromQuery] bool? isActive,
-            [FromQuery] bool onlyUpcoming = true)
+            [FromQuery] bool onlyUpcoming = true,
+            [FromQuery] PaginationRequestDto pagination = null)
         {
-            try
+            var criteria = new EventSearchCriteria
             {
-                var criteria = new EventSearchCriteria
-                {
-                    SearchTerm = searchTerm,
-                    Tags = tags,
-                    Location = location,
-                    StartFrom = startFrom,
-                    StartTo = startTo,
-                    CategoryIds = categoryIds,
-                    IsApproved = isApproved,
-                    IsActive = isActive,
-                    OnlyUpcoming = onlyUpcoming
-                };
+                SearchTerm = searchTerm,
+                Tags = tags,
+                Location = location,
+                StartFrom = startFrom,
+                StartTo = startTo,
+                CategoryIds = categoryIds,
+                IsApproved = isApproved,
+                IsActive = isActive,
+                OnlyUpcoming = onlyUpcoming
+            };
 
-                var events = await _eventService.SearchEventsAsync(criteria);
-                return Ok(events);
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new { message = "An error occurred while searching events", error = ex.Message });
-            }
+            pagination ??= new PaginationRequestDto();
+            var result = await _eventService.SearchEventsAsync(criteria, pagination);
+            return Ok(result);
         }
 
         [HttpPost("upload-image")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<string>> UploadImage(IFormFile file)
+        public async Task<ActionResult<ApiResponse<string>>> UploadImage(IFormFile file)
         {
             try
             {
                 if (file == null || file.Length == 0)
                 {
-                    return BadRequest(new { message = "No file was uploaded" });
+                    return BadRequest(ApiResponse<string>.Fail(400, "No file was uploaded"));
                 }
 
                 // Kiểm tra định dạng file
                 var extension = Path.GetExtension(file.FileName).ToLower();
                 if (!new[] { ".jpg", ".jpeg", ".png", ".gif" }.Contains(extension))
                 {
-                    return BadRequest(new { message = "Invalid file format. Only jpg, jpeg, png, and gif are allowed." });
+                    return BadRequest(ApiResponse<string>.Fail(400, "Invalid file format. Only jpg, jpeg, png, and gif are allowed."));
                 }
 
                 // Đọc file thành mảng byte
@@ -264,30 +188,30 @@ namespace EventService.API.Controllers
                 var fileName = $"{Guid.NewGuid()}{extension}";
                 var imageUrl = await _storageService.UploadEventImageAsync(base64FileData, fileName);
 
-                return Ok(new { url = imageUrl });
+                return Ok(ApiResponse<string>.Success(imageUrl));
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = "An error occurred while uploading the file", error = ex.Message });
+                return StatusCode(500, ApiResponse<string>.Fail(500, "An error occurred while uploading the file"));
             }
         }
 
         [HttpDelete("delete-image")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult> DeleteImage([FromQuery] string imageUrl)
+        public async Task<ActionResult<ApiResponse<bool>>> DeleteImage([FromQuery] string imageUrl)
         {
             try
             {
                 var success = await _storageService.DeleteImageAsync(imageUrl);
                 if (success)
                 {
-                    return Ok(new { message = "Image deleted successfully" });
+                    return Ok(ApiResponse<bool>.Success(true));
                 }
-                return NotFound(new { message = "Image not found" });
+                return NotFound(ApiResponse<bool>.Fail(404, "Image not found"));
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = "An error occurred while deleting the image", error = ex.Message });
+                return StatusCode(500, ApiResponse<bool>.Fail(500, "An error occurred while deleting the image"));
             }
         }
     }

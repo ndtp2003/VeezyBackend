@@ -5,15 +5,15 @@ namespace EventService.Application.Interfaces
 {
     public interface IEventService
     {
-        Task<EventResponseDto> CreateEventAsync(CreateEventDto createEventDto, string createdBy);
-        Task<EventResponseDto> GetEventByIdAsync(Guid eventId);
-        Task<List<EventResponseDto>> GetEventsByCreatorAsync(string creatorId);
-        Task<List<EventResponseDto>> GetPendingEventsAsync();
-        Task<EventResponseDto> ApproveEventAsync(Guid eventId, ApproveEventDto approveEventDto, string adminId);
-        Task<bool> CancelEventAsync(Guid eventId, string userId);
-        Task<List<EventResponseDto>> GetApprovedEventsAsync();
-        Task<List<EventResponseDto>> GetRejectedEventsAsync();
-        Task<List<EventResponseDto>> GetEventsByCategoryAsync(string categoryId);
-        Task<List<EventResponseDto>> SearchEventsAsync(EventSearchCriteria criteria);
+        Task<ApiResponse<EventResponseDto>> CreateEventAsync(CreateEventDto createEventDto, string createdBy);
+        Task<ApiResponse<EventResponseDto>> GetEventByIdAsync(Guid eventId);
+        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetEventsByCreatorAsync(string creatorId, PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetPendingEventsAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<EventResponseDto>> ApproveEventAsync(Guid eventId, ApproveEventDto approveEventDto, string adminId);
+        Task<ApiResponse<bool>> CancelEventAsync(Guid eventId, string userId);
+        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetApprovedEventsAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetRejectedEventsAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetEventsByCategoryAsync(string categoryId, PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> SearchEventsAsync(EventSearchCriteria criteria, PaginationRequestDto pagination);
     }
 } 

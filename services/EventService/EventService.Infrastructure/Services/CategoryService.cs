@@ -13,64 +13,103 @@ namespace EventService.Infrastructure.Services
             _categoryRepository = categoryRepository;
         }
 
-        public async Task<CategoryResponseDto> CreateCategoryAsync(CategoryDto categoryDto)
+        public async Task<ApiResponse<CategoryResponseDto>> CreateCategoryAsync(CategoryDto categoryDto)
         {
-            if (await _categoryRepository.IsCategoryNameExistsAsync(categoryDto.CategoryName))
+            try
             {
-                throw new InvalidOperationException($"Category with name '{categoryDto.CategoryName}' already exists.");
+                if (await _categoryRepository.IsCategoryNameExistsAsync(categoryDto.CategoryName))
+                {
+                    return ApiResponse<CategoryResponseDto>.Fail(400, $"Category with name '{categoryDto.CategoryName}' already exists.");
+                }
+
+                var category = new Category
+                {
+                    CategoryId = Guid.NewGuid(),
+                    CategoryName = categoryDto.CategoryName,
+                    CategoryDescription = categoryDto.CategoryDescription
+                };
+
+                var result = await _categoryRepository.CreateCategoryAsync(category);
+                return ApiResponse<CategoryResponseDto>.Success(MapToResponseDto(result));
             }
-
-            var category = new Category
+            catch (Exception ex)
             {
-                CategoryId = Guid.NewGuid(),
-                CategoryName = categoryDto.CategoryName,
-                CategoryDescription = categoryDto.CategoryDescription
-            };
-
-            var result = await _categoryRepository.CreateCategoryAsync(category);
-            return MapToResponseDto(result);
-        }
-
-        public async Task<CategoryResponseDto> GetCategoryByIdAsync(Guid categoryId)
-        {
-            var category = await _categoryRepository.GetCategoryByIdAsync(categoryId);
-            if (category == null)
-                throw new KeyNotFoundException($"Category with ID {categoryId} not found.");
-
-            return MapToResponseDto(category);
-        }
-
-        public async Task<List<CategoryResponseDto>> GetAllCategoriesAsync()
-        {
-            var categories = await _categoryRepository.GetAllCategoriesAsync();
-            return categories.Select(MapToResponseDto).ToList();
-        }
-
-        public async Task<CategoryResponseDto> UpdateCategoryAsync(Guid categoryId, CategoryDto categoryDto)
-        {
-            var existingCategory = await _categoryRepository.GetCategoryByIdAsync(categoryId);
-            if (existingCategory == null)
-                throw new KeyNotFoundException($"Category with ID {categoryId} not found.");
-
-            if (await _categoryRepository.IsCategoryNameExistsAsync(categoryDto.CategoryName, categoryId))
-            {
-                throw new InvalidOperationException($"Category with name '{categoryDto.CategoryName}' already exists.");
+                return ApiResponse<CategoryResponseDto>.Fail(500, "An error occurred while creating the category.");
             }
-
-            existingCategory.CategoryName = categoryDto.CategoryName;
-            existingCategory.CategoryDescription = categoryDto.CategoryDescription;
-
-            var result = await _categoryRepository.UpdateCategoryAsync(existingCategory);
-            return MapToResponseDto(result);
         }
 
-        public async Task<bool> DeleteCategoryAsync(Guid categoryId)
+        public async Task<ApiResponse<CategoryResponseDto>> GetCategoryByIdAsync(Guid categoryId)
         {
-            var isUsed = await _categoryRepository.IsCategoryUsedInEventsAsync(categoryId);
-            if (isUsed)
-                throw new InvalidOperationException("Cannot delete category as it is being used in events.");
+            try
+            {
+                var category = await _categoryRepository.GetCategoryByIdAsync(categoryId);
+                if (category == null)
+                    return ApiResponse<CategoryResponseDto>.Fail(404, $"Category with ID {categoryId} not found.");
 
-            return await _categoryRepository.DeleteCategoryAsync(categoryId);
+                return ApiResponse<CategoryResponseDto>.Success(MapToResponseDto(category));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<CategoryResponseDto>.Fail(500, "An error occurred while retrieving the category.");
+            }
+        }
+
+        public async Task<ApiResponse<List<CategoryResponseDto>>> GetAllCategoriesAsync()
+        {
+            try
+            {
+                var categories = await _categoryRepository.GetAllCategoriesAsync();
+                var categoryDtos = categories.Select(MapToResponseDto).ToList();
+                return ApiResponse<List<CategoryResponseDto>>.Success(categoryDtos);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<List<CategoryResponseDto>>.Fail(500, "An error occurred while retrieving categories.");
+            }
+        }
+
+        public async Task<ApiResponse<CategoryResponseDto>> UpdateCategoryAsync(Guid categoryId, CategoryDto categoryDto)
+        {
+            try
+            {
+                var existingCategory = await _categoryRepository.GetCategoryByIdAsync(categoryId);
+                if (existingCategory == null)
+                    return ApiResponse<CategoryResponseDto>.Fail(404, $"Category with ID {categoryId} not found.");
+
+                if (await _categoryRepository.IsCategoryNameExistsAsync(categoryDto.CategoryName, categoryId))
+                {
+                    return ApiResponse<CategoryResponseDto>.Fail(400, $"Category with name '{categoryDto.CategoryName}' already exists.");
+                }
+
+                existingCategory.CategoryName = categoryDto.CategoryName;
+                existingCategory.CategoryDescription = categoryDto.CategoryDescription;
+
+                var result = await _categoryRepository.UpdateCategoryAsync(existingCategory);
+                return ApiResponse<CategoryResponseDto>.Success(MapToResponseDto(result));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<CategoryResponseDto>.Fail(500, "An error occurred while updating the category.");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> DeleteCategoryAsync(Guid categoryId)
+        {
+            try
+            {
+                var isUsed = await _categoryRepository.IsCategoryUsedInEventsAsync(categoryId);
+                if (isUsed)
+                    return ApiResponse<bool>.Fail(400, "Cannot delete category as it is being used in events.");
+
+                var result = await _categoryRepository.DeleteCategoryAsync(categoryId);
+                return result 
+                    ? ApiResponse<bool>.Success(true) 
+                    : ApiResponse<bool>.Fail(404, $"Category with ID {categoryId} not found.");
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, "An error occurred while deleting the category.");
+            }
         }
 
         private static CategoryResponseDto MapToResponseDto(Category category)
