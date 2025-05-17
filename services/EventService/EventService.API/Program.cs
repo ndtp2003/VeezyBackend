@@ -20,6 +20,10 @@ builder.Services.AddSingleton<MongoDbContext>();
 builder.Services.Configure<SupabaseSettings>(
 builder.Configuration.GetSection("Supabase"));
 
+// Đăng ký HttpClient và SupabaseStorageService
+builder.Services.AddHttpClient();
+builder.Services.AddScoped<Data.Postgre.SupabaseStorageService>();
+
 // Đăng ký cấu hình JWT
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSettings"));
 var jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSettings>() 
@@ -48,12 +52,9 @@ builder.Services.AddAuthentication(options =>
 // Đăng ký repositories và services
 builder.Services.AddScoped<IEventRepository, EventRepository>();
 builder.Services.AddScoped<IEventService, EventService.Infrastructure.Services.EventService>();
+builder.Services.AddScoped<IStorageService, StorageService>();
 builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
-
-// Đăng ký HttpClient và SupabaseStorageService
-builder.Services.AddHttpClient();
-builder.Services.AddScoped<Data.Postgre.SupabaseStorageService>();
 
 // Configure Swagger with OAuth 2.0
 builder.Services.AddEndpointsApiExplorer();

@@ -1,4 +1,5 @@
 using EventService.Application.DTOs;
+using Data.Mongo.Entities;
 
 namespace EventService.Application.Interfaces
 {
@@ -13,6 +14,6 @@ namespace EventService.Application.Interfaces
         Task<List<EventResponseDto>> GetApprovedEventsAsync();
         Task<List<EventResponseDto>> GetRejectedEventsAsync();
         Task<List<EventResponseDto>> GetEventsByCategoryAsync(string categoryId);
-        Task<List<EventResponseDto>> SearchEventsAsync(string searchTerm);
+        Task<List<EventResponseDto>> SearchEventsAsync(EventSearchCriteria criteria);
     }
 } 

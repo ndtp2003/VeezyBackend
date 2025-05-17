@@ -8,10 +8,12 @@ namespace EventService.Infrastructure.Services
     public class EventService : IEventService
     {
         private readonly IEventRepository _eventRepository;
+        private readonly IStorageService _storageService;
 
-        public EventService(IEventRepository eventRepository)
+        public EventService(IEventRepository eventRepository, IStorageService storageService)
         {
             _eventRepository = eventRepository;
+            _storageService = storageService;
         }
 
         public async Task<EventResponseDto> CreateEventAsync(CreateEventDto createEventDto, string createdBy)
@@ -25,7 +27,7 @@ namespace EventService.Infrastructure.Services
                 EventLocation = createEventDto.EventLocation,
                 StartAt = TimeUtils.ConvertToUtc(createEventDto.StartAt),
                 EndAt = TimeUtils.ConvertToUtc(createEventDto.EndAt),
-                Tags = createEventDto.Tags,
+                Tags = createEventDto.Tags.Select(t => t.ToLower()).ToList(),
                 CategoryIds = createEventDto.CategoryIds,
                 Contents = createEventDto.Contents.Select(c => new EventContent
                 {
@@ -118,9 +120,9 @@ namespace EventService.Infrastructure.Services
             return events.Select(MapToResponseDto).ToList();
         }
 
-        public async Task<List<EventResponseDto>> SearchEventsAsync(string searchTerm)
+        public async Task<List<EventResponseDto>> SearchEventsAsync(EventSearchCriteria criteria)
         {
-            var events = await _eventRepository.SearchEventsAsync(searchTerm);
+            var events = await _eventRepository.SearchEventsAsync(criteria);
             return events.Select(MapToResponseDto).ToList();
         }
 

@@ -12,6 +12,19 @@ namespace EventService.Application.Interfaces
         Task<List<Event>> GetApprovedEventsAsync();
         Task<List<Event>> GetRejectedEventsAsync();
         Task<List<Event>> GetEventsByCategoryAsync(string categoryId);
-        Task<List<Event>> SearchEventsAsync(string searchTerm);
+        Task<List<Event>> SearchEventsAsync(EventSearchCriteria criteria);
+    }
+
+    public class EventSearchCriteria
+    {
+        public string? SearchTerm { get; set; }
+        public List<string>? Tags { get; set; }
+        public string? Location { get; set; }
+        public DateTime? StartFrom { get; set; }
+        public DateTime? StartTo { get; set; }
+        public List<string>? CategoryIds { get; set; }
+        public bool? IsApproved { get; set; }
+        public bool? IsActive { get; set; }
+        public bool OnlyUpcoming { get; set; } = true;
     }
 } 

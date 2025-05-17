@@ -3,6 +3,7 @@ using EventService.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using Data.Mongo.Entities;
 
 namespace EventService.API.Controllers
 {
@@ -11,10 +12,12 @@ namespace EventService.API.Controllers
     public class EventController : ControllerBase
     {
         private readonly IEventService _eventService;
+        private readonly IStorageService _storageService;
 
-        public EventController(IEventService eventService)
+        public EventController(IEventService eventService, IStorageService storageService)
         {
             _eventService = eventService;
+            _storageService = storageService;
         }
 
         [HttpPost]
@@ -194,16 +197,97 @@ namespace EventService.API.Controllers
         }
 
         [HttpGet("search")]
-        public async Task<ActionResult<List<EventResponseDto>>> SearchEvents([FromQuery] string searchTerm)
+        public async Task<ActionResult<List<EventResponseDto>>> SearchEvents(
+            [FromQuery] string? searchTerm,
+            [FromQuery] List<string>? tags,
+            [FromQuery] string? location,
+            [FromQuery] DateTime? startFrom,
+            [FromQuery] DateTime? startTo,
+            [FromQuery] List<string>? categoryIds,
+            [FromQuery] bool? isApproved,
+            [FromQuery] bool? isActive,
+            [FromQuery] bool onlyUpcoming = true)
         {
             try
             {
-                var events = await _eventService.SearchEventsAsync(searchTerm);
+                var criteria = new EventSearchCriteria
+                {
+                    SearchTerm = searchTerm,
+                    Tags = tags,
+                    Location = location,
+                    StartFrom = startFrom,
+                    StartTo = startTo,
+                    CategoryIds = categoryIds,
+                    IsApproved = isApproved,
+                    IsActive = isActive,
+                    OnlyUpcoming = onlyUpcoming
+                };
+
+                var events = await _eventService.SearchEventsAsync(criteria);
                 return Ok(events);
             }
             catch (Exception ex)
             {
                 return StatusCode(500, new { message = "An error occurred while searching events", error = ex.Message });
+            }
+        }
+
+        [HttpPost("upload-image")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<string>> UploadImage(IFormFile file)
+        {
+            try
+            {
+                if (file == null || file.Length == 0)
+                {
+                    return BadRequest(new { message = "No file was uploaded" });
+                }
+
+                // Kiểm tra định dạng file
+                var extension = Path.GetExtension(file.FileName).ToLower();
+                if (!new[] { ".jpg", ".jpeg", ".png", ".gif" }.Contains(extension))
+                {
+                    return BadRequest(new { message = "Invalid file format. Only jpg, jpeg, png, and gif are allowed." });
+                }
+
+                // Đọc file thành mảng byte
+                using var memoryStream = new MemoryStream();
+                await file.CopyToAsync(memoryStream);
+                var fileBytes = memoryStream.ToArray();
+
+                // Convert sang base64 và upload
+                var base64String = Convert.ToBase64String(fileBytes);
+                var mimeType = file.ContentType;
+                var base64FileData = $"data:{mimeType};base64,{base64String}";
+
+                // Tạo tên file với GUID
+                var fileName = $"{Guid.NewGuid()}{extension}";
+                var imageUrl = await _storageService.UploadEventImageAsync(base64FileData, fileName);
+
+                return Ok(new { url = imageUrl });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "An error occurred while uploading the file", error = ex.Message });
+            }
+        }
+
+        [HttpDelete("delete-image")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult> DeleteImage([FromQuery] string imageUrl)
+        {
+            try
+            {
+                var success = await _storageService.DeleteImageAsync(imageUrl);
+                if (success)
+                {
+                    return Ok(new { message = "Image deleted successfully" });
+                }
+                return NotFound(new { message = "Image not found" });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "An error occurred while deleting the image", error = ex.Message });
             }
         }
     }
