@@ -4,7 +4,7 @@ namespace IdentityService.Application.Interfaces
 {
     public interface IAccountService
     {
-        Task<Messenger> RegisterAsync(RegisterAccountDto registerDto);
+        Task<AuthResponseDto> RegisterAsync(RegisterAccountDto registerDto);
         Task<AuthResponseDto> LoginAsync(LoginAccountDto loginDto);
         Task<AccountResponseDto> GetAccountByIdAsync(Guid accountId);
         Task<AccountResponseDto> UpdateAccountAsync(Guid accountId, RegisterAccountDto updateDto);
@@ -15,13 +15,13 @@ namespace IdentityService.Application.Interfaces
         Task<AuthResponseDto> RefreshTokenAsync(string refreshToken);
         
         // Email verification and password reset
-        Task<Messenger> VerifyEmailAsync(VerifyEmailDto verifyEmailDto);
-        Task<Messenger> ResendVerificationCodeAsync(ResendVerificationDto resendDto);
-        Task<Messenger> ForgotPasswordAsync(ForgotPasswordDto forgotPasswordDto);
-        Task<Messenger> ResetPasswordAsync(ResetPasswordDto resetPasswordDto);
+        Task<bool> VerifyEmailAsync(VerifyEmailDto verifyEmailDto);
+        Task<bool> ResendVerificationCodeAsync(ResendVerificationDto resendDto);
+        Task<bool> ForgotPasswordAsync(ForgotPasswordDto forgotPasswordDto);
+        Task<bool> ResetPasswordAsync(ResetPasswordDto resetPasswordDto);
         
         // Admin methods
-        Task<Messenger> CreateAdminAsync(RegisterAccountDto registerDto);
+        Task<AuthResponseDto> CreateAdminAsync(RegisterAccountDto registerDto);
         Task<PaginatedResponseDto<AccountResponseDto>> GetAllAccountsAsync(int page, int pageSize);
         Task<PaginatedResponseDto<AccountResponseDto>> GetAllAdminsAsync(int page, int pageSize);
         Task<PaginatedResponseDto<AccountResponseDto>> GetAllUsersAsync(int page, int pageSize);

@@ -72,51 +72,89 @@ namespace IdentityService.Infrastructure.Services
             };
         }
 
-        public async Task<Messenger> RegisterAsync(RegisterAccountDto registerDto)
+        private async Task<(bool canUseEmail, string? errorMessage)> CanUseEmailForRegistrationAsync(string email)
         {
-            // Check if username or email already exists
-            var existingAccount = await _accountRepository.GetByUsernameOrEmailAsync(registerDto.Username);
-            var existingEmail = await _accountRepository.GetByUsernameOrEmailAsync(registerDto.Email);
-            if (existingAccount != null || existingEmail != null)
-                return new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = "Username or email already exists"
-                };
+            var existingAccount = await _accountRepository.GetByEmailAsync(email);
+            if (existingAccount == null)
+                return (true, null);
+
+            // If email is verified, it cannot be used
+            if (existingAccount.IsEmailVerified)
+                return (false, "Email is already registered and verified");
+
+            // Check if there are any pending verification codes
+            var pendingVerification = await _mongoDbContext.VerificationCodes
+                .Find(v => v.Email == email && 
+                          v.Type == "EmailVerification" && 
+                          !v.IsUsed && 
+                          v.ExpiresAt > DateTime.UtcNow)
+                .FirstOrDefaultAsync();
+
+            // If there's a pending verification code that hasn't expired (within 15 minutes)
+            if (pendingVerification != null)
+            {
+                var timeLeft = pendingVerification.ExpiresAt - DateTime.UtcNow;
+                var minutesLeft = Math.Ceiling(timeLeft.TotalMinutes);
+                return (false, $"A verification code has already been sent to this email. Please check your inbox or wait {minutesLeft} minutes to request a new code.");
+            }
+
+            // If account exists but verification code has expired or been used
+            // Delete the old account and its related data to allow re-registration
+            await _accountRepository.DeleteAsync(existingAccount.AccountId);
+            await _mongoDbContext.Users.DeleteOneAsync(u => u.AccountId == existingAccount.AccountId.ToString());
+            await _mongoDbContext.UserConfigs.DeleteOneAsync(c => c.UserId == existingAccount.AccountId.ToString());
+            await _mongoDbContext.AuthSessions.DeleteManyAsync(s => s.AccountId == existingAccount.AccountId);
+            
+            // Delete all verification codes for this email
+            await _mongoDbContext.VerificationCodes.DeleteManyAsync(v => v.Email == email);
+
+            return (true, null);
+        }
+
+        public async Task<AuthResponseDto> RegisterAsync(RegisterAccountDto registerDto)
+        {
+            // Check if username already exists
+            var existingUsername = await _accountRepository.GetByUsernameAsync(registerDto.Username);
+            if (existingUsername != null)
+                throw new Exception("Username already exists");
+
+            // Check if email can be used
+            var (canUseEmail, errorMessage) = await CanUseEmailForRegistrationAsync(registerDto.Email);
+            if (!canUseEmail)
+                throw new Exception(errorMessage);
 
             // Validate role
             if (registerDto.Role != Role.Customer && registerDto.Role != Role.EventManager)
-                return new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = "Invalid role"
-                };
+                throw new Exception("Invalid role");
 
-            // Create Account entity first
-            var accountId = Guid.NewGuid();
+            // Create account
             var account = new Account
             {
-                AccountId = accountId,
+                AccountId = Guid.NewGuid(),
                 Username = registerDto.Username,
                 Email = registerDto.Email,
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(registerDto.Password),
                 Role = registerDto.Role,
                 IsActive = true,
                 IsEmailVerified = false,
+                FaceEmbedding = null,
+                IsOnline = false,
+                LastActiveAt = DateTime.UtcNow,
+                LastLoginDevice = registerDto.DeviceInfo ?? "Unknown",
+                LastLoginIP = registerDto.IpAddress,
+                LastLoginLocation = registerDto.Location,
+                CurrentTokenId = null,
                 CreatedAt = DateTime.UtcNow,
                 LastLogin = DateTime.UtcNow
             };
 
             await _accountRepository.CreateAsync(account);
 
-            // Create User entity with a different ID
-            var userId = Guid.NewGuid();
+            // Create user
             var user = new User
             {
-                UserId = userId,
-                AccountId = accountId.ToString(),
+                UserId = Guid.NewGuid(),
+                AccountId = account.AccountId.ToString(),
                 FullName = registerDto.FullName,
                 Email = registerDto.Email,
                 Phone = registerDto.Phone,
@@ -128,13 +166,13 @@ namespace IdentityService.Infrastructure.Services
 
             await _mongoDbContext.Users.InsertOneAsync(user);
 
-            // Create default user config
+            // Create user config
             var userConfig = new UserConfig
             {
                 UserConfigId = Guid.NewGuid(),
-                UserId = userId.ToString(),
-                Language = Language.Default,
-                Theme = Theme.Default,
+                UserId = user.UserId.ToString(),
+                Language = Language.Vie,
+                Theme = Theme.Light,
                 ReceiveEmail = true,
                 ReceiveNotify = true,
                 UpdatedAt = DateTime.UtcNow
@@ -167,15 +205,44 @@ namespace IdentityService.Infrastructure.Services
             var verificationCode = await CreateVerificationCodeAsync(registerDto.Email, "EmailVerification");
             await _emailService.SendVerificationEmailAsync(registerDto.Email, verificationCode.Code);
 
-            return new Messenger
+            return new AuthResponseDto
             {
-                Code = 200,
-                Flag = true,
-                Status = "Account created successfully. Please check your email for verification code."
+                AccessToken = accessToken,
+                RefreshToken = refreshToken,
+                Account = new AccountResponseDto
+                {
+                    AccountId = account.AccountId,
+                    UserId = user.UserId,
+                    Username = account.Username,
+                    Email = account.Email,
+                    Phone = user.Phone,
+                    Role = account.Role,
+                    Gender = user.Gender,
+                    Avatar = user.AvatarUrl,
+                    IsActive = account.IsActive,
+                    IsEmailVerified = account.IsEmailVerified,
+                    CreatedAt = account.CreatedAt,
+                    LastLogin = account.LastLogin,
+                    UserConfig = new UserConfigDto
+                    {
+                        Language = userConfig.Language,
+                        Theme = userConfig.Theme,
+                        ReceiveEmail = userConfig.ReceiveEmail,
+                        ReceiveNotify = userConfig.ReceiveNotify
+                    },
+                    CurrentSession = new AuthSessionDto
+                    {
+                        DeviceInfo = authSession.DeviceInfo,
+                        IpAddress = authSession.IpAddress,
+                        Location = authSession.Location,
+                        LastUsedAt = authSession.LastUsedAt,
+                        ExpiresAt = authSession.ExpiresAt
+                    }
+                }
             };
         }
 
-        public async Task<Messenger> VerifyEmailAsync(VerifyEmailDto verifyEmailDto)
+        public async Task<bool> VerifyEmailAsync(VerifyEmailDto verifyEmailDto)
         {
             var verificationCode = await GetValidVerificationCodeAsync(
                 verifyEmailDto.Email, 
@@ -183,21 +250,11 @@ namespace IdentityService.Infrastructure.Services
                 "EmailVerification");
 
             if (verificationCode == null)
-                return new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = "Invalid or expired verification code"
-                };
+                throw new Exception("Invalid or expired verification code. Please request a new code.");
 
             var account = await _accountRepository.GetByEmailAsync(verifyEmailDto.Email);
             if (account == null)
-                return new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = "Account not found"
-                };
+                throw new Exception("Account not found");
 
             // Mark email as verified
             await _accountRepository.UpdateAsync(account.AccountId, acc => acc.IsEmailVerified = true);
@@ -216,67 +273,53 @@ namespace IdentityService.Infrastructure.Services
                 await _emailService.SendWelcomeEmailAsync(account.Email, user.FullName);
             }
 
-            return new Messenger
-            {
-                Code = 200,
-                Flag = true,
-                Status = "Email verified successfully"
-            };
+            return true;
         }
 
-        public async Task<Messenger> ResendVerificationCodeAsync(ResendVerificationDto resendDto)
+        public async Task<bool> ResendVerificationCodeAsync(ResendVerificationDto resendDto)
         {
             var account = await _accountRepository.GetByEmailAsync(resendDto.Email);
             if (account == null)
-                return new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = "Account not found"
-                };
+                throw new Exception("Account not found");
 
             if (account.IsEmailVerified)
-                return new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = "Email is already verified"
-                };
+                throw new Exception("Email is already verified");
 
+            // Check for existing verification code
+            var existingCode = await _mongoDbContext.VerificationCodes
+                .Find(v => v.Email == resendDto.Email && 
+                          v.Type == "EmailVerification" && 
+                          !v.IsUsed && 
+                          v.ExpiresAt > DateTime.UtcNow)
+                .FirstOrDefaultAsync();
+
+            if (existingCode != null)
+            {
+                var timeLeft = existingCode.ExpiresAt - DateTime.UtcNow;
+                var minutesLeft = Math.Ceiling(timeLeft.TotalMinutes);
+                throw new Exception($"A valid verification code already exists. Please wait {minutesLeft} minutes before requesting a new code.");
+            }
+
+            // Create and send new verification code
             var verificationCode = await CreateVerificationCodeAsync(resendDto.Email, "EmailVerification");
             await _emailService.SendVerificationEmailAsync(resendDto.Email, verificationCode.Code);
 
-            return new Messenger
-            {
-                Code = 200,
-                Flag = true,
-                Status = "Verification code sent successfully"
-            };
+            return true;
         }
 
-        public async Task<Messenger> ForgotPasswordAsync(ForgotPasswordDto forgotPasswordDto)
+        public async Task<bool> ForgotPasswordAsync(ForgotPasswordDto forgotPasswordDto)
         {
             var account = await _accountRepository.GetByEmailAsync(forgotPasswordDto.Email);
             if (account == null)
-                return new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = "Account not found"
-                };
+                throw new Exception("Account not found");
 
             var verificationCode = await CreateVerificationCodeAsync(forgotPasswordDto.Email, "PasswordReset");
             await _emailService.SendPasswordResetEmailAsync(forgotPasswordDto.Email, verificationCode.Code);
 
-            return new Messenger
-            {
-                Code = 200,
-                Flag = true,
-                Status = "Password reset code sent successfully"
-            };
+            return true;
         }
 
-        public async Task<Messenger> ResetPasswordAsync(ResetPasswordDto resetPasswordDto)
+        public async Task<bool> ResetPasswordAsync(ResetPasswordDto resetPasswordDto)
         {
             var verificationCode = await GetValidVerificationCodeAsync(
                 resetPasswordDto.Email, 
@@ -284,21 +327,11 @@ namespace IdentityService.Infrastructure.Services
                 "PasswordReset");
 
             if (verificationCode == null)
-                return new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = "Invalid or expired verification code"
-                };
+                throw new Exception("Invalid or expired verification code");
 
             var account = await _accountRepository.GetByEmailAsync(resetPasswordDto.Email);
             if (account == null)
-                return new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = "Account not found"
-                };
+                throw new Exception("Account not found");
 
             // Update password
             await _accountRepository.UpdateAsync(account.AccountId, acc =>
@@ -322,12 +355,7 @@ namespace IdentityService.Infrastructure.Services
                 await _emailService.SendPasswordChangeNotificationAsync(account.Email, user.FullName, true);
             }
 
-            return new Messenger
-            {
-                Code = 200,
-                Flag = true,
-                Status = "Password reset successfully"
-            };
+            return true;
         }
 
         public async Task<AuthResponseDto> LoginAsync(LoginAccountDto loginDto)
@@ -604,58 +632,63 @@ namespace IdentityService.Infrastructure.Services
             };
         }
 
-        public async Task<Messenger> CreateAdminAsync(RegisterAccountDto registerDto)
+        public async Task<AuthResponseDto> CreateAdminAsync(RegisterAccountDto registerDto)
         {
-            // Check if username or email already exists
-            var existingAccount = await _accountRepository.GetByUsernameOrEmailAsync(registerDto.Username);
-            if (existingAccount != null)
-                return new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = "Username or email already exists"
-                };
+            // Check if username already exists
+            var existingUsername = await _accountRepository.GetByUsernameAsync(registerDto.Username);
+            if (existingUsername != null)
+                throw new Exception("Username already exists");
 
-            // Create Account entity first
-            var accountId = Guid.NewGuid();
+            // Check if email can be used
+            var (canUseEmail, errorMessage) = await CanUseEmailForRegistrationAsync(registerDto.Email);
+            if (!canUseEmail)
+                throw new Exception(errorMessage);
+
+            // Create account
             var account = new Account
             {
-                AccountId = accountId,
+                AccountId = Guid.NewGuid(),
                 Username = registerDto.Username,
                 Email = registerDto.Email,
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(registerDto.Password),
                 Role = Role.Admin,
                 IsActive = true,
-                IsEmailVerified = false,
+                IsEmailVerified = true,
+                FaceEmbedding = null,
+                IsOnline = false,
+                LastActiveAt = DateTime.UtcNow,
+                LastLoginDevice = registerDto.DeviceInfo ?? "Unknown",
+                LastLoginIP = registerDto.IpAddress,
+                LastLoginLocation = registerDto.Location,
+                CurrentTokenId = null,
                 CreatedAt = DateTime.UtcNow,
                 LastLogin = DateTime.UtcNow
             };
 
             await _accountRepository.CreateAsync(account);
 
-            // Create User entity with a different ID
-            var userId = Guid.NewGuid();
+            // Create user
             var user = new User
             {
-                UserId = userId,
-                AccountId = accountId.ToString(),
+                UserId = Guid.NewGuid(),
+                AccountId = account.AccountId.ToString(),
                 FullName = registerDto.FullName,
-                Email = registerDto.Email,
-                Phone = registerDto?.Phone,
+                Phone = registerDto.Phone,
                 Gender = registerDto.Gender,
+                Dob = registerDto.DateOfBirth,
                 AvatarUrl = GetDefaultAvatar(registerDto.Gender),
                 CreatedAt = DateTime.UtcNow
             };
 
             await _mongoDbContext.Users.InsertOneAsync(user);
 
-            // Create default user config
+            // Create user config
             var userConfig = new UserConfig
             {
                 UserConfigId = Guid.NewGuid(),
-                UserId = userId.ToString(), // Use userId instead of accountId
-                Language = Language.Default,
-                Theme = Theme.Default,
+                UserId = user.UserId.ToString(),
+                Language = Language.Vie,
+                Theme = Theme.Light,
                 ReceiveEmail = true,
                 ReceiveNotify = true,
                 UpdatedAt = DateTime.UtcNow
@@ -684,11 +717,40 @@ namespace IdentityService.Infrastructure.Services
 
             await _mongoDbContext.AuthSessions.InsertOneAsync(authSession);
 
-            return new Messenger
+            return new AuthResponseDto
             {
-                Code = 200,
-                Flag = true,
-                Status = "Admin created successfully"
+                AccessToken = accessToken,
+                RefreshToken = refreshToken,
+                Account = new AccountResponseDto
+                {
+                    AccountId = account.AccountId,
+                    UserId = user.UserId,
+                    Username = account.Username,
+                    Email = account.Email,
+                    Phone = user.Phone,
+                    Role = account.Role,
+                    Gender = user.Gender,
+                    Avatar = user.AvatarUrl,
+                    IsActive = account.IsActive,
+                    IsEmailVerified = account.IsEmailVerified,
+                    CreatedAt = account.CreatedAt,
+                    LastLogin = account.LastLogin,
+                    UserConfig = new UserConfigDto
+                    {
+                        Language = userConfig.Language,
+                        Theme = userConfig.Theme,
+                        ReceiveEmail = userConfig.ReceiveEmail,
+                        ReceiveNotify = userConfig.ReceiveNotify
+                    },
+                    CurrentSession = new AuthSessionDto
+                    {
+                        DeviceInfo = authSession.DeviceInfo,
+                        IpAddress = authSession.IpAddress,
+                        Location = authSession.Location,
+                        LastUsedAt = authSession.LastUsedAt,
+                        ExpiresAt = authSession.ExpiresAt
+                    }
+                }
             };
         }
 
