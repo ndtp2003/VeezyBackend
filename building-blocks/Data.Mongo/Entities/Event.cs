@@ -37,8 +37,23 @@ namespace Data.Mongo.Entities
         [BsonElement("categoryId")]
         public List<string> CategoryIds { get; set; } = new();
 
+        [BsonElement("contents")]
+        public List<EventContent> Contents { get; set; } = new();
+
         [BsonElement("isApproved")]
         public bool IsApproved { get; set; }
+
+        [BsonElement("approvedBy")]
+        [BsonIgnoreIfNull]
+        public string? ApprovedBy { get; set; }
+
+        [BsonElement("approvedAt")]
+        [BsonIgnoreIfNull]
+        public DateTime? ApprovedAt { get; set; }
+
+        [BsonElement("rejectionReason")]
+        [BsonIgnoreIfNull]
+        public string? RejectionReason { get; set; }
 
         [BsonElement("isActive")]
         public bool IsActive { get; set; }
@@ -72,6 +87,23 @@ namespace Data.Mongo.Entities
         public DateTime GetCreatedAtInVietnamTime()
         {
             return TimeUtils.ConvertToVietnamTime(CreatedAt);
+        }
+
+        // Phương thức lấy giờ phê duyệt theo múi giờ Việt Nam (UTC+7)
+        public DateTime? GetApprovedAtInVietnamTime()
+        {
+            return ApprovedAt.HasValue ? TimeUtils.ConvertToVietnamTime(ApprovedAt.Value) : null;
+        }
+
+        // Validate contents
+        public bool ValidateContents()
+        {
+            if (Contents.Count > 5)
+                return false;
+
+            var positions = Contents.Select(c => c.Position).ToList();
+            return positions.Distinct().Count() == positions.Count &&
+                   positions.All(p => p >= 1 && p <= 5);
         }
     }
 }
