@@ -1,0 +1,218 @@
+using EventService.Application.DTOs;
+using EventService.Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
+using Data.Mongo.Entities;
+
+namespace EventService.API.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    public class EventController : ControllerBase
+    {
+        private readonly IEventService _eventService;
+        private readonly IStorageService _storageService;
+
+        public EventController(IEventService eventService, IStorageService storageService)
+        {
+            _eventService = eventService;
+            _storageService = storageService;
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<EventResponseDto>>> CreateEvent(CreateEventDto createEventDto)
+        {
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(userId))
+            {
+                return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "Invalid token: missing user id"));
+            }
+
+            var result = await _eventService.CreateEventAsync(createEventDto, userId);
+            return Ok(result);
+        }
+
+        [HttpGet("{eventId}")]
+        public async Task<ActionResult<ApiResponse<EventResponseDto>>> GetEvent(Guid eventId)
+        {
+            var result = await _eventService.GetEventByIdAsync(eventId);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpGet("creator")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetEventsByCreator([FromQuery] PaginationRequestDto pagination)
+        {
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(userId))
+            {
+                return BadRequest(ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(400, "Invalid token: missing user id"));
+            }
+
+            var result = await _eventService.GetEventsByCreatorAsync(userId, pagination);
+            return Ok(result);
+        }
+
+        [HttpGet("pending")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetPendingEvents([FromQuery] PaginationRequestDto pagination)
+        {
+            var result = await _eventService.GetPendingEventsAsync(pagination);
+            return Ok(result);
+        }
+
+        [HttpPost("{eventId}/approve")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<EventResponseDto>>> ApproveEvent(Guid eventId, ApproveEventDto approveEventDto)
+        {
+            var adminId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(adminId))
+            {
+                return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "Invalid token: missing admin id"));
+            }
+
+            var result = await _eventService.ApproveEventAsync(eventId, approveEventDto, adminId);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpPost("{eventId}/cancel")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<bool>>> CancelEvent(Guid eventId)
+        {
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(userId))
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
+            }
+
+            var result = await _eventService.CancelEventAsync(eventId, userId);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpGet("approved")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetApprovedEvents([FromQuery] PaginationRequestDto pagination)
+        {
+            var result = await _eventService.GetApprovedEventsAsync(pagination);
+            return Ok(result);
+        }
+
+        [HttpGet("rejected")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetRejectedEvents([FromQuery] PaginationRequestDto pagination)
+        {
+            var result = await _eventService.GetRejectedEventsAsync(pagination);
+            return Ok(result);
+        }
+
+        [HttpGet("category/{categoryId}")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetEventsByCategory(string categoryId, [FromQuery] PaginationRequestDto pagination)
+        {
+            var result = await _eventService.GetEventsByCategoryAsync(categoryId, pagination);
+            return Ok(result);
+        }
+
+        [HttpGet("search")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> SearchEvents(
+            [FromQuery] string? searchTerm,
+            [FromQuery] List<string>? tags,
+            [FromQuery] string? location,
+            [FromQuery] DateTime? startFrom,
+            [FromQuery] DateTime? startTo,
+            [FromQuery] List<string>? categoryIds,
+            [FromQuery] bool? isApproved,
+            [FromQuery] bool? isActive,
+            [FromQuery] bool onlyUpcoming = true,
+            [FromQuery] PaginationRequestDto pagination = null)
+        {
+            var criteria = new EventSearchCriteria
+            {
+                SearchTerm = searchTerm,
+                Tags = tags,
+                Location = location,
+                StartFrom = startFrom,
+                StartTo = startTo,
+                CategoryIds = categoryIds,
+                IsApproved = isApproved,
+                IsActive = isActive,
+                OnlyUpcoming = onlyUpcoming
+            };
+
+            pagination ??= new PaginationRequestDto();
+            var result = await _eventService.SearchEventsAsync(criteria, pagination);
+            return Ok(result);
+        }
+
+        [HttpPost("upload-image")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<string>>> UploadImage(IFormFile file)
+        {
+            try
+            {
+                if (file == null || file.Length == 0)
+                {
+                    return BadRequest(ApiResponse<string>.Fail(400, "No file was uploaded"));
+                }
+
+                // Kiểm tra định dạng file
+                var extension = Path.GetExtension(file.FileName).ToLower();
+                if (!new[] { ".jpg", ".jpeg", ".png", ".gif" }.Contains(extension))
+                {
+                    return BadRequest(ApiResponse<string>.Fail(400, "Invalid file format. Only jpg, jpeg, png, and gif are allowed."));
+                }
+
+                // Đọc file thành mảng byte
+                using var memoryStream = new MemoryStream();
+                await file.CopyToAsync(memoryStream);
+                var fileBytes = memoryStream.ToArray();
+
+                // Convert sang base64 và upload
+                var base64String = Convert.ToBase64String(fileBytes);
+                var mimeType = file.ContentType;
+                var base64FileData = $"data:{mimeType};base64,{base64String}";
+
+                // Tạo tên file với GUID
+                var fileName = $"{Guid.NewGuid()}{extension}";
+                var imageUrl = await _storageService.UploadEventImageAsync(base64FileData, fileName);
+
+                return Ok(ApiResponse<string>.Success(imageUrl));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<string>.Fail(500, "An error occurred while uploading the file"));
+            }
+        }
+
+        [HttpDelete("delete-image")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<bool>>> DeleteImage([FromQuery] string imageUrl)
+        {
+            try
+            {
+                var success = await _storageService.DeleteImageAsync(imageUrl);
+                if (success)
+                {
+                    return Ok(ApiResponse<bool>.Success(true));
+                }
+                return NotFound(ApiResponse<bool>.Fail(404, "Image not found"));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<bool>.Fail(500, "An error occurred while deleting the image"));
+            }
+        }
+    }
+} 

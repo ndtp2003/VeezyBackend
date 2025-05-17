@@ -15,4 +15,9 @@
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.9.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\building-blocks\Data.Mongo\Data.Mongo.csproj" />
+    <ProjectReference Include="..\..\..\building-blocks\SharedPref\SharedPref.csproj" />
+  </ItemGroup>
+
 </Project>

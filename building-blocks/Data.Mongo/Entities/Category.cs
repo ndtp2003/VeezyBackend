@@ -5,6 +5,7 @@ using SharedPref.Utils;
 
 namespace Data.Mongo.Entities
 {
+    [BsonCollection("Categories")]
     public class Category
     {
         [BsonId]
@@ -17,10 +18,6 @@ namespace Data.Mongo.Entities
         [BsonElement("categoryDescription")]
         [BsonIgnoreIfNull]
         public string? CategoryDescription { get; set; }
-
-        [BsonElement("categoryIconUrl")]
-        [BsonIgnoreIfNull]
-        public string? CategoryIconUrl { get; set; }
     }
 }
 
