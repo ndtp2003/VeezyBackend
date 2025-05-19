@@ -16,7 +16,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\TicketService.Application\TicketService.Application.csproj" />
     <ProjectReference Include="..\TicketService.Domain\TicketService.Domain.csproj" />
+    <ProjectReference Include="..\..\..\building-blocks\Data.Mongo\Data.Mongo.csproj" />
   </ItemGroup>
 
 </Project>

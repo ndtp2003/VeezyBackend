@@ -1,0 +1,207 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using AutoMapper;
+using Data.Mongo.Entities;
+using TicketService.Application.Common;
+using TicketService.Application.DTOs.Requests;
+using TicketService.Application.DTOs.Responses;
+using TicketService.Application.Interfaces;
+using TicketService.Domain.Interfaces;
+
+namespace TicketService.Infrastructure.Services
+{
+    public class TicketService : ITicketService
+    {
+        private readonly ITicketRepository _ticketRepository;
+        private readonly IMapper _mapper;
+
+        public TicketService(ITicketRepository ticketRepository, IMapper mapper)
+        {
+            _ticketRepository = ticketRepository;
+            _mapper = mapper;
+        }
+
+        public async Task<ApiResponse<TicketResponse>> GetByIdAsync(string id)
+        {
+            try
+            {
+                var ticket = await _ticketRepository.GetByIdAsync(id);
+                if (ticket == null)
+                    return ApiResponse<TicketResponse>.Fail("Ticket not found");
+
+                var response = _mapper.Map<TicketResponse>(ticket);
+                return ApiResponse<TicketResponse>.Succeed(response);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<TicketResponse>.Fail(ex.Message);
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<TicketResponse>>> GetAllAsync(PaginationRequestDto request)
+        {
+            try
+            {
+                var tickets = await _ticketRepository.GetAllAsync(request.PageNumber, request.PageSize);
+                var totalItems = await _ticketRepository.GetTotalCountAsync();
+
+                var response = new PaginatedResponseDto<TicketResponse>(
+                    _mapper.Map<List<TicketResponse>>(tickets),
+                    request.PageNumber,
+                    request.PageSize,
+                    totalItems
+                );
+
+                return ApiResponse<PaginatedResponseDto<TicketResponse>>.Succeed(response);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<TicketResponse>>.Fail(ex.Message);
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<TicketResponse>>> GetByEventIdAsync(string eventId, PaginationRequestDto request)
+        {
+            try
+            {
+                var tickets = await _ticketRepository.GetByEventIdAsync(eventId, request.PageNumber, request.PageSize);
+                var totalItems = await _ticketRepository.GetTotalCountByEventIdAsync(eventId);
+
+                var response = new PaginatedResponseDto<TicketResponse>(
+                    _mapper.Map<List<TicketResponse>>(tickets),
+                    request.PageNumber,
+                    request.PageSize,
+                    totalItems
+                );
+
+                return ApiResponse<PaginatedResponseDto<TicketResponse>>.Succeed(response);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<TicketResponse>>.Fail(ex.Message);
+            }
+        }
+
+        public async Task<ApiResponse<TicketResponse>> CreateAsync(CreateTicketRequest request, string creatorId)
+        {
+            try
+            {
+                var ticket = new Ticket
+                {
+                    EventId = request.EventId,
+                    TicketName = request.Name,
+                    TicketDescription = request.Description,
+                    TicketPrice = request.Price,
+                    QuantityAvailable = request.Quantity,
+                    QuantitySold = 0,
+                    StartSellAt = request.SaleStartTime ?? DateTime.UtcNow,
+                    EndSellAt = request.SaleEndTime ?? DateTime.UtcNow.AddDays(30),
+                    Status = "active",
+                    CreatedAt = DateTime.UtcNow
+                };
+                // Nếu muốn lưu creatorId thì thêm trường vào entity Ticket
+                var createdTicket = await _ticketRepository.CreateAsync(ticket);
+                var response = _mapper.Map<TicketResponse>(createdTicket);
+                return ApiResponse<TicketResponse>.Succeed(response);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<TicketResponse>.Fail(ex.Message);
+            }
+        }
+
+        public async Task<ApiResponse<TicketResponse>> UpdateAsync(string id, CreateTicketRequest request)
+        {
+            try
+            {
+                var existingTicket = await _ticketRepository.GetByIdAsync(id);
+                if (existingTicket == null)
+                    return ApiResponse<TicketResponse>.Fail("Ticket not found");
+
+                existingTicket.TicketName = request.Name;
+                existingTicket.TicketDescription = request.Description;
+                existingTicket.TicketPrice = request.Price;
+                existingTicket.QuantityAvailable = request.Quantity;
+                existingTicket.StartSellAt = request.SaleStartTime ?? existingTicket.StartSellAt;
+                existingTicket.EndSellAt = request.SaleEndTime ?? existingTicket.EndSellAt;
+                existingTicket.UpdatedAt = DateTime.UtcNow;
+
+                var updatedTicket = await _ticketRepository.UpdateAsync(existingTicket);
+                var response = _mapper.Map<TicketResponse>(updatedTicket);
+                return ApiResponse<TicketResponse>.Succeed(response);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<TicketResponse>.Fail(ex.Message);
+            }
+        }
+
+        public async Task<ApiResponse<TicketResponse>> UpdateStatusAsync(string id, string status)
+        {
+            try
+            {
+                var existingTicket = await _ticketRepository.GetByIdAsync(id);
+                if (existingTicket == null)
+                    return ApiResponse<TicketResponse>.Fail("Ticket not found");
+
+                existingTicket.Status = status;
+                existingTicket.UpdatedAt = DateTime.UtcNow;
+
+                var updatedTicket = await _ticketRepository.UpdateAsync(existingTicket);
+                var response = _mapper.Map<TicketResponse>(updatedTicket);
+                return ApiResponse<TicketResponse>.Succeed(response);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<TicketResponse>.Fail(ex.Message);
+            }
+        }
+
+        public async Task<ApiResponse<bool>> DeleteAsync(string id)
+        {
+            try
+            {
+                var result = await _ticketRepository.DeleteAsync(id);
+                if (!result)
+                    return ApiResponse<bool>.Fail("Ticket not found");
+
+                return ApiResponse<bool>.Succeed(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(ex.Message);
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<TicketResponse>>> SearchTicketsAsync(TicketSearchCriteria criteria, PaginationRequestDto pagination)
+        {
+            try
+            {
+                var tickets = await _ticketRepository.SearchAsync(
+                    criteria.SearchTerm,
+                    criteria.EventId,
+                    criteria.MinPrice,
+                    criteria.MaxPrice,
+                    pagination.PageNumber,
+                    pagination.PageSize
+                );
+                // Nếu muốn filter thêm các trường khác thì bổ sung ở repository
+                var totalItems = await _ticketRepository.GetTotalCountAsync();
+
+                var response = new PaginatedResponseDto<TicketResponse>(
+                    _mapper.Map<List<TicketResponse>>(tickets),
+                    pagination.PageNumber,
+                    pagination.PageSize,
+                    totalItems
+                );
+
+                return ApiResponse<PaginatedResponseDto<TicketResponse>>.Succeed(response);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<TicketResponse>>.Fail(ex.Message);
+            }
+        }
+    }
+} 
