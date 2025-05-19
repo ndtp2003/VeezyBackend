@@ -1,26 +1,14 @@
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using TicketService.Application.Interfaces;
-using TicketService.Application.Services;
-using TicketService.Application.Mappings;
-using Data.Mongo;
+using TicketService.Infrastructure;
 
 namespace TicketService.API
 {
     public static class DependencyInjection
     {
-        public static IServiceCollection AddTicketServices(this IServiceCollection services, IConfiguration configuration)
+        public static IServiceCollection AddApiServices(this IServiceCollection services)
         {
-            // Add MongoDB
-            services.Configure<MongoDbSettings>(configuration.GetSection("MongoDbSettings"));
-            services.AddSingleton<MongoDbContext>();
-
-            // Add AutoMapper
-            services.AddAutoMapper(typeof(TicketMappingProfile));
-
-            // Add Services
-            services.AddScoped<ITicketService, Application.Services.TicketService>();
-
+            // Đăng ký các service từ Infrastructure
+            services.AddInfrastructureServices();
             return services;
         }
     }

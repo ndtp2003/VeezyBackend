@@ -3,9 +3,11 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Text;
 using TicketService.API;
+using TicketService.Infrastructure;
 using Data.Mongo;
 using Data.Postgre;
 using IdentityService.Infrastructure.Services;
+using AutoMapper;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -58,7 +60,8 @@ builder.Services.AddHttpClient();
 builder.Services.AddScoped<Data.Postgre.SupabaseStorageService>();
 
 // Add Ticket Services
-builder.Services.AddTicketServices(builder.Configuration);
+// builder.Services.AddTicketServices(builder.Configuration);
+builder.Services.AddInfrastructureServices();
 
 // Configure JWT Settings
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSettings"));
@@ -97,6 +100,8 @@ builder.Services.AddCors(options =>
                .WithExposedHeaders("Content-Disposition", "Content-Length");
     });
 });
+
+builder.Services.AddAutoMapper(AppDomain.CurrentDomain.GetAssemblies());
 
 var app = builder.Build();
 

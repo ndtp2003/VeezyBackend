@@ -10,8 +10,11 @@ namespace TicketService.Infrastructure
     {
         public static IServiceCollection AddInfrastructureServices(this IServiceCollection services)
         {
+            // Register repositories
             services.AddScoped<ITicketRepository, TicketRepository>();
-            services.AddScoped<ITicketService, TicketService.Infrastructure.Services.TicketService>();
+
+            // Register services
+            services.AddScoped<ITicketService, Services.TicketService>();
 
             return services;
         }
