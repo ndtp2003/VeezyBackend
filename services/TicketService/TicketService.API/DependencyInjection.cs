@@ -1,4 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
+/*using Microsoft.Extensions.DependencyInjection;
 using TicketService.Infrastructure;
 
 namespace TicketService.API
@@ -12,4 +12,4 @@ namespace TicketService.API
             return services;
         }
     }
-} 
+} */

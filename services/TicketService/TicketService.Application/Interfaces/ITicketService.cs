@@ -13,7 +13,7 @@ namespace TicketService.Application.Interfaces
         Task<ApiResponse<TicketResponse>> CreateAsync(CreateTicketRequest request, string creatorId);
         Task<ApiResponse<TicketResponse>> UpdateAsync(string id, CreateTicketRequest request);
         Task<ApiResponse<bool>> DeleteAsync(string id);
-        Task<ApiResponse<TicketResponse>> UpdateStatusAsync(string id, string status);
+        Task<ApiResponse<TicketResponse>> UpdateStatusAsync(string id, bool status);
         Task<ApiResponse<PaginatedResponseDto<TicketResponse>>> SearchTicketsAsync(TicketSearchCriteria criteria, PaginationRequestDto pagination);
     }
 } 

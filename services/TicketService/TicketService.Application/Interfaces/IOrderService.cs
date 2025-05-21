@@ -9,6 +9,7 @@ public interface IOrderService
     Task<ApiResponse<OrderResponse>> GetByIdAsync(string id);
     Task<ApiResponse<PaginatedResponseDto<OrderResponse>>> GetAllAsync(PaginationRequestDto request);
     Task<ApiResponse<PaginatedResponseDto<OrderResponse>>> GetByCustomerIdAsync(string customerId, PaginationRequestDto request);
+    Task<ApiResponse<PaginatedResponseDto<OrderResponse>>> GetByEventIdAsync(string eventId, PaginationRequestDto request);
     Task<ApiResponse<OrderResponse>> CreateAsync(CreateOrderRequest request);
     Task<ApiResponse<OrderResponse>> UpdateStatusAsync(string id, string status);
     Task<ApiResponse<bool>> DeleteAsync(string id);

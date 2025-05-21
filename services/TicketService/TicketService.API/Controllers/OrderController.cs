@@ -36,6 +36,12 @@ public class OrderController : ControllerBase
         return await _orderService.GetByCustomerIdAsync(customerId, pagination);
     }
 
+    [HttpGet("event/{eventId}")]
+    public async Task<ApiResponse<PaginatedResponseDto<OrderResponse>>> GetByEventId(string eventId, [FromQuery] PaginationRequestDto pagination)
+    {
+        return await _orderService.GetByCustomerIdAsync(eventId, pagination);
+    }
+
     [HttpPost]
     [Authorize]
     public async Task<ApiResponse<OrderResponse>> Create([FromBody] CreateOrderRequest request)

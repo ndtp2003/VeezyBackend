@@ -8,6 +8,9 @@ public class CreateOrderRequest
     public string EventId { get; set; } = null!;
 
     [Required]
+    public string CustomerId { get; set; } = null!;
+
+    [Required]
     public List<OrderItemRequest> Items { get; set; } = new();
 
     public string? DiscountCode { get; set; }

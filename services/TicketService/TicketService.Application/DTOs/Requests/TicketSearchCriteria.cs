@@ -10,6 +10,6 @@ namespace TicketService.Application.DTOs.Requests
         public decimal? MaxPrice { get; set; }
         public bool? IsAvailable { get; set; }
         public bool? IsTransferable { get; set; }
-        public string Status { get; set; }
+        public bool Status { get; set; }
     }
 } 

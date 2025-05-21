@@ -8,10 +8,14 @@ namespace TicketService.Infrastructure.Repositories;
 public class OrderRepository : IOrderRepository
 {
     private readonly IMongoCollection<TicketOrder> _orders;
+    private readonly IMongoCollection<Event> _events;
+    private readonly IMongoCollection<User> _users;
 
     public OrderRepository(MongoDbContext context)
     {
-        _orders = context.GetCollection<TicketOrder>("orders");
+        _orders = context.GetCollection<TicketOrder>("TicketOrders");
+        _events = context.GetCollection<Event>("Events");
+        _users = context.GetCollection<User>("Users");
     }
 
     public async Task<TicketOrder?> GetByIdAsync(string id)
@@ -30,6 +34,14 @@ public class OrderRepository : IOrderRepository
     public async Task<List<TicketOrder>> GetByCustomerIdAsync(string customerId, int pageNumber, int pageSize)
     {
         return await _orders.Find(o => o.CustomerId == customerId)
+            .Skip((pageNumber - 1) * pageSize)
+            .Limit(pageSize)
+            .ToListAsync();
+    }
+
+    public async Task<List<TicketOrder>> GetByEventIdAsync(string eventId, int pageNumber, int pageSize)
+    {
+        return await _orders.Find(o => o.EventId.ToString() == eventId)
             .Skip((pageNumber - 1) * pageSize)
             .Limit(pageSize)
             .ToListAsync();
@@ -61,5 +73,20 @@ public class OrderRepository : IOrderRepository
     public async Task<long> GetTotalCountByCustomerIdAsync(string customerId)
     {
         return await _orders.CountDocumentsAsync(o => o.CustomerId == customerId);
+    }
+
+    public async Task<long> GetTotalCountByEventIdAsync(string eventId)
+    {
+        return await _orders.CountDocumentsAsync(o => o.EventId.ToString() == eventId);
+    }
+
+    public async Task<Event?> GetEventByIdAsync(string eventId)
+    {
+        return await _events.Find(e => e.EventId.ToString() == eventId).FirstOrDefaultAsync();
+    }
+
+    public async Task<User?> GetUserByIdAsync(string userId)
+    {
+        return await _users.Find(u => u.UserId.ToString() == userId).FirstOrDefaultAsync();
     }
 } 

@@ -6,6 +6,8 @@ namespace EventService.Application.Interfaces
     {
         Task<Event> CreateEventAsync(Event @event);
         Task<Event?> GetEventByIdAsync(Guid eventId);
+
+        Task<Category?> GetCategoryByIdAsync(Guid categoryId);
         Task<List<Event>> GetEventsByCreatorAsync(string creatorId);
         Task<List<Event>> GetPendingEventsAsync();
         Task<Event> UpdateEventAsync(Event @event);

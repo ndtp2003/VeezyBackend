@@ -11,10 +11,12 @@ namespace TicketService.Infrastructure.Repositories
     public class TicketRepository : ITicketRepository
     {
         private readonly IMongoCollection<Ticket> _tickets;
+        private readonly IMongoCollection<Event> _events;
 
         public TicketRepository(MongoDbContext context)
         {
-            _tickets = context.GetCollection<Ticket>("tickets");
+            _tickets = context.GetCollection<Ticket>("Tickets");
+            _events = context.GetCollection<Event>("Events");
         }
 
         public async Task<Ticket> GetByIdAsync(string id)
@@ -102,6 +104,11 @@ namespace TicketService.Infrastructure.Repositories
         public async Task<int> GetTotalCountByEventIdAsync(string eventId)
         {
             return (int)await _tickets.CountDocumentsAsync(t => t.EventId == eventId);
+        }
+
+        public async Task<Event?> GetEventByIdAsync(string eventId)
+        {
+            return await _events.Find(e => e.EventId.ToString() == eventId).FirstOrDefaultAsync();
         }
     }
 } 

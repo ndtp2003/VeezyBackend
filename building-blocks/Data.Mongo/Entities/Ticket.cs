@@ -43,7 +43,7 @@ namespace Data.Mongo.Entities
         public DateTime? UpdatedAt { get; set; }
 
         [BsonElement("status")]
-        public string Status { get; set; } = "active";
+        public bool Status { get; set; } = true;
 
         public DateTime GetStartSellAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(StartSellAt);
         public DateTime GetEndSellAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(EndSellAt);

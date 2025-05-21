@@ -1,6 +1,7 @@
 using AutoMapper;
 using Data.Mongo.Entities;
 using SharedPref.Enums;
+using System.Net.Sockets;
 using TicketService.Application.Common;
 using TicketService.Application.DTOs.Requests;
 using TicketService.Application.DTOs.Responses;
@@ -86,10 +87,40 @@ public class OrderService : IOrderService
         }
     }
 
+    public async Task<ApiResponse<PaginatedResponseDto<OrderResponse>>> GetByEventIdAsync(string eventId, PaginationRequestDto request)
+    {
+        try
+        {
+            var orders = await _orderRepository.GetByEventIdAsync(eventId, request.PageNumber, request.PageSize);
+            var totalItems = await _orderRepository.GetTotalCountByEventIdAsync(eventId);
+
+            var response = new PaginatedResponseDto<OrderResponse>(
+                _mapper.Map<List<OrderResponse>>(orders),
+                request.PageNumber,
+                request.PageSize,
+                int.Parse(totalItems.ToString())
+            );
+
+            return ApiResponse<PaginatedResponseDto<OrderResponse>>.Succeed(response);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<PaginatedResponseDto<OrderResponse>>.Fail(ex.Message);
+        }
+    }
+
     public async Task<ApiResponse<OrderResponse>> CreateAsync(CreateOrderRequest request)
     {
         try
         {
+            var customer = await _orderRepository.GetUserByIdAsync(request.CustomerId);
+            if (customer == null)
+                return ApiResponse<OrderResponse>.Fail($"User {request.CustomerId} is not exist!");
+
+            var eventDetail = await _orderRepository.GetEventByIdAsync(request.EventId);
+            if (eventDetail == null)
+                return ApiResponse<OrderResponse>.Fail($"Event {request.EventId} is not exist!");
+
             // Validate tickets and calculate total amount
             decimal totalAmount = 0;
             var orderItems = new List<TicketOrderItem>();
@@ -124,13 +155,13 @@ public class OrderService : IOrderService
             var order = new TicketOrder
             {
                 OrderId = Guid.NewGuid(),
-                CustomerId = "TODO: Get from current user", // TODO: Get from current user
+                CustomerId = request.CustomerId, 
                 EventId = request.EventId,
                 Items = orderItems,
                 DiscountCode = request.DiscountCode,
-                HoldUntil = DateTime.UtcNow.AddMinutes(15), // Hold for 15 minutes
+                HoldUntil = DateTime.UtcNow.AddMinutes(30), // Hold for 30 minutes
                 TotalAmount = totalAmount,
-                OrderStatus = SharedPref.Enums.TicketOrderStatus.Pending,
+                OrderStatus = TicketOrderStatus.Pending,
                 CreatedAt = DateTime.UtcNow
             };
 

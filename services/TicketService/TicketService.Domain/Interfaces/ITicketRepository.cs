@@ -22,5 +22,6 @@ namespace TicketService.Domain.Interfaces
             int pageSize);
         Task<int> GetTotalCountAsync();
         Task<int> GetTotalCountByEventIdAsync(string eventId);
+        Task<Event?> GetEventByIdAsync(string eventId);
     }
 } 

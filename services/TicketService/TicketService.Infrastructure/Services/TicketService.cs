@@ -1,8 +1,9 @@
+using AutoMapper;
+using Data.Mongo.Entities;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using AutoMapper;
-using Data.Mongo.Entities;
 using TicketService.Application.Common;
 using TicketService.Application.DTOs.Requests;
 using TicketService.Application.DTOs.Responses;
@@ -65,6 +66,9 @@ namespace TicketService.Infrastructure.Services
         {
             try
             {
+                var eventTickets = await _ticketRepository.GetEventByIdAsync(eventId);
+                if (eventTickets == null)
+                    return ApiResponse<PaginatedResponseDto<TicketResponse>>.Fail("Event not found");
                 var tickets = await _ticketRepository.GetByEventIdAsync(eventId, request.PageNumber, request.PageSize);
                 var totalItems = await _ticketRepository.GetTotalCountByEventIdAsync(eventId);
 
@@ -87,6 +91,9 @@ namespace TicketService.Infrastructure.Services
         {
             try
             {
+                var eventTickets = await _ticketRepository.GetEventByIdAsync(request.EventId);
+                if (eventTickets == null)
+                    return ApiResponse<TicketResponse>.Fail("Event not found");
                 var ticket = new Ticket
                 {
                     EventId = request.EventId,
@@ -97,7 +104,7 @@ namespace TicketService.Infrastructure.Services
                     QuantitySold = 0,
                     StartSellAt = request.SaleStartTime ?? DateTime.UtcNow,
                     EndSellAt = request.SaleEndTime ?? DateTime.UtcNow.AddDays(30),
-                    Status = "active",
+                    Status = true,
                     CreatedAt = DateTime.UtcNow
                 };
                 // Nếu muốn lưu creatorId thì thêm trường vào entity Ticket
@@ -137,7 +144,7 @@ namespace TicketService.Infrastructure.Services
             }
         }
 
-        public async Task<ApiResponse<TicketResponse>> UpdateStatusAsync(string id, string status)
+        public async Task<ApiResponse<TicketResponse>> UpdateStatusAsync(string id, bool status)
         {
             try
             {
