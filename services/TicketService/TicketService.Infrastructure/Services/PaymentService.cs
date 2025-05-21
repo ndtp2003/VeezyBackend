@@ -1,0 +1,138 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.Configuration;
+using TicketService.Application.Common;
+using TicketService.Application.DTOs.Responses;
+using TicketService.Application.Interfaces;
+using TicketService.Domain.Interfaces;
+
+namespace TicketService.Infrastructure.Services;
+
+public class PaymentService : IPaymentService
+{
+    private readonly IOrderRepository _orderRepository;
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IConfiguration _configuration;
+    private readonly string _clientId;
+    private readonly string _apiKey;
+    private readonly string _accountNo;
+    private readonly string _accountName;
+    private readonly string _bankBin;
+
+    public PaymentService(
+        IOrderRepository orderRepository,
+        IHttpClientFactory httpClientFactory,
+        IConfiguration configuration)
+    {
+        _orderRepository = orderRepository;
+        _httpClientFactory = httpClientFactory;
+        _configuration = configuration;
+        
+        // Get VietQR configuration
+        _clientId = _configuration["VietQR:ClientId"] ?? throw new ArgumentNullException("VietQR:ClientId");
+        _apiKey = _configuration["VietQR:ApiKey"] ?? throw new ArgumentNullException("VietQR:ApiKey");
+        _accountNo = _configuration["VietQR:AccountNo"] ?? throw new ArgumentNullException("VietQR:AccountNo");
+        _accountName = _configuration["VietQR:AccountName"] ?? throw new ArgumentNullException("VietQR:AccountName");
+        _bankBin = _configuration["VietQR:BankBin"] ?? throw new ArgumentNullException("VietQR:BankBin");
+    }
+
+    public async Task<ApiResponse<PaymentResponse>> CreatePaymentAsync(string orderId)
+    {
+        try
+        {
+            var order = await _orderRepository.GetByIdAsync(orderId);
+            if (order == null)
+                return ApiResponse<PaymentResponse>.Fail("Order not found");
+
+            if (order.OrderStatus != SharedPref.Enums.TicketOrderStatus.Pending)
+                return ApiResponse<PaymentResponse>.Fail("Order is not in pending status");
+
+            var client = _httpClientFactory.CreateClient("VietQR");
+            client.DefaultRequestHeaders.Add("x-client-id", _clientId);
+            client.DefaultRequestHeaders.Add("x-api-key", _apiKey);
+
+            var request = new
+            {
+                accountNo = _accountNo,
+                accountName = _accountName,
+                acqId = int.Parse(_bankBin),
+                amount = (int)order.TotalAmount,
+                addInfo = $"Thanh toan don hang {orderId}",
+                format = "text",
+                template = "compact"
+            };
+
+            var response = await client.PostAsJsonAsync("https://api.vietqr.io/v2/generate", request);
+            response.EnsureSuccessStatusCode();
+
+            var content = await response.Content.ReadFromJsonAsync<JsonElement>();
+            var data = content.GetProperty("data");
+
+            var paymentResponse = new PaymentResponse
+            {
+                OrderId = orderId,
+                QrCode = data.GetProperty("qrCode").GetString()!,
+                QrDataUrl = data.GetProperty("qrDataURL").GetString()!,
+                Amount = order.TotalAmount,
+                AccountNo = _accountNo,
+                AccountName = _accountName,
+                BankName = _configuration["VietQR:BankName"]!,
+                AddInfo = request.addInfo,
+                ExpiredAt = order.HoldUntil
+            };
+
+            return ApiResponse<PaymentResponse>.Succeed(paymentResponse);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<PaymentResponse>.Fail(ex.Message);
+        }
+    }
+
+    public async Task<ApiResponse<PaymentResponse>> GetPaymentStatusAsync(string orderId)
+    {
+        try
+        {
+            var order = await _orderRepository.GetByIdAsync(orderId);
+            if (order == null)
+                return ApiResponse<PaymentResponse>.Fail("Order not found");
+
+            // In a real implementation, you would call VietQR API to check payment status
+            // For now, we'll just return the order status
+            var paymentResponse = new PaymentResponse
+            {
+                OrderId = orderId,
+                Amount = order.TotalAmount,
+                AccountNo = _accountNo,
+                AccountName = _accountName,
+                BankName = _configuration["VietQR:BankName"]!,
+                AddInfo = $"Thanh toan don hang {orderId}",
+                ExpiredAt = order.HoldUntil
+            };
+
+            return ApiResponse<PaymentResponse>.Succeed(paymentResponse);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<PaymentResponse>.Fail(ex.Message);
+        }
+    }
+
+    public async Task<ApiResponse<bool>> VerifyPaymentAsync(string orderId)
+    {
+        try
+        {
+            var order = await _orderRepository.GetByIdAsync(orderId);
+            if (order == null)
+                return ApiResponse<bool>.Fail("Order not found");
+
+            // In a real implementation, you would verify the payment with VietQR API
+            // For now, we'll just return true if the order is paid
+            return ApiResponse<bool>.Succeed(order.OrderStatus == SharedPref.Enums.TicketOrderStatus.Paid);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<bool>.Fail(ex.Message);
+        }
+    }
+} 

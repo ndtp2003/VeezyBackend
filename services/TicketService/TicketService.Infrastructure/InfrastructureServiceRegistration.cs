@@ -17,6 +17,10 @@ namespace TicketService.Infrastructure
             // Register services
             services.AddScoped<ITicketService, Services.TicketService>();
             services.AddScoped<IOrderService, OrderService>();
+            services.AddScoped<IPaymentService, PaymentService>();
+
+            // Register HttpClient for VietQR
+            services.AddHttpClient("VietQR");
 
             return services;
         }
