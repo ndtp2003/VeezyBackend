@@ -1,0 +1,187 @@
+using AutoMapper;
+using Data.Mongo.Entities;
+using SharedPref.Enums;
+using TicketService.Application.Common;
+using TicketService.Application.DTOs.Requests;
+using TicketService.Application.DTOs.Responses;
+using TicketService.Application.Interfaces;
+using TicketService.Domain.Interfaces;
+
+namespace TicketService.Infrastructure.Services;
+
+public class OrderService : IOrderService
+{
+    private readonly IOrderRepository _orderRepository;
+    private readonly ITicketRepository _ticketRepository;
+    private readonly IMapper _mapper;
+
+    public OrderService(
+        IOrderRepository orderRepository,
+        ITicketRepository ticketRepository,
+        IMapper mapper)
+    {
+        _orderRepository = orderRepository;
+        _ticketRepository = ticketRepository;
+        _mapper = mapper;
+    }
+
+    public async Task<ApiResponse<OrderResponse>> GetByIdAsync(string id)
+    {
+        try
+        {
+            var order = await _orderRepository.GetByIdAsync(id);
+            if (order == null)
+                return ApiResponse<OrderResponse>.Fail("Order not found");
+
+            var response = _mapper.Map<OrderResponse>(order);
+            return ApiResponse<OrderResponse>.Succeed(response);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<OrderResponse>.Fail(ex.Message);
+        }
+    }
+
+    public async Task<ApiResponse<PaginatedResponseDto<OrderResponse>>> GetAllAsync(PaginationRequestDto request)
+    {
+        try
+        {
+            var orders = await _orderRepository.GetAllAsync(request.PageNumber, request.PageSize);
+            var totalItems = await _orderRepository.GetTotalCountAsync();
+
+            var response = new PaginatedResponseDto<OrderResponse>(
+                _mapper.Map<List<OrderResponse>>(orders),
+                request.PageNumber,
+                request.PageSize,
+                int.Parse(totalItems.ToString())
+            );
+
+            return ApiResponse<PaginatedResponseDto<OrderResponse>>.Succeed(response);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<PaginatedResponseDto<OrderResponse>>.Fail(ex.Message);
+        }
+    }
+
+    public async Task<ApiResponse<PaginatedResponseDto<OrderResponse>>> GetByCustomerIdAsync(string customerId, PaginationRequestDto request)
+    {
+        try
+        {
+            var orders = await _orderRepository.GetByCustomerIdAsync(customerId, request.PageNumber, request.PageSize);
+            var totalItems = await _orderRepository.GetTotalCountByCustomerIdAsync(customerId);
+
+            var response = new PaginatedResponseDto<OrderResponse>(
+                _mapper.Map<List<OrderResponse>>(orders),
+                request.PageNumber,
+                request.PageSize,
+                int.Parse(totalItems.ToString())
+            );
+
+            return ApiResponse<PaginatedResponseDto<OrderResponse>>.Succeed(response);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<PaginatedResponseDto<OrderResponse>>.Fail(ex.Message);
+        }
+    }
+
+    public async Task<ApiResponse<OrderResponse>> CreateAsync(CreateOrderRequest request)
+    {
+        try
+        {
+            // Validate tickets and calculate total amount
+            decimal totalAmount = 0;
+            var orderItems = new List<TicketOrderItem>();
+
+            foreach (var item in request.Items)
+            {
+                var ticket = await _ticketRepository.GetByIdAsync(item.TicketId);
+                if (ticket == null)
+                    return ApiResponse<OrderResponse>.Fail($"Ticket with ID {item.TicketId} not found");
+
+                if (ticket.QuantityAvailable < item.Quantity)
+                    return ApiResponse<OrderResponse>.Fail($"Not enough tickets available for {ticket.TicketName}");
+
+                var subtotal = ticket.TicketPrice * item.Quantity;
+                totalAmount += subtotal;
+
+                orderItems.Add(new TicketOrderItem
+                {
+                    TicketId = item.TicketId,
+                    TicketName = ticket.TicketName,
+                    Quantity = item.Quantity,
+                    PricePerTicket = ticket.TicketPrice,
+                    Subtotal = subtotal
+                });
+
+                // Update ticket quantity
+                ticket.QuantityAvailable -= item.Quantity;
+                ticket.QuantitySold += item.Quantity;
+                await _ticketRepository.UpdateAsync(ticket);
+            }
+
+            var order = new TicketOrder
+            {
+                OrderId = Guid.NewGuid(),
+                CustomerId = "TODO: Get from current user", // TODO: Get from current user
+                EventId = request.EventId,
+                Items = orderItems,
+                DiscountCode = request.DiscountCode,
+                HoldUntil = DateTime.UtcNow.AddMinutes(15), // Hold for 15 minutes
+                TotalAmount = totalAmount,
+                OrderStatus = SharedPref.Enums.TicketOrderStatus.Pending,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            var createdOrder = await _orderRepository.CreateAsync(order);
+            var response = _mapper.Map<OrderResponse>(createdOrder);
+            return ApiResponse<OrderResponse>.Succeed(response);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<OrderResponse>.Fail(ex.Message);
+        }
+    }
+
+    public async Task<ApiResponse<OrderResponse>> UpdateStatusAsync(string id, string status)
+    {
+        try
+        {
+            var order = await _orderRepository.GetByIdAsync(id);
+            if (order == null)
+                return ApiResponse<OrderResponse>.Fail("Order not found");
+
+            if (!Enum.TryParse<TicketOrderStatus>(status, out var newStatus))
+                return ApiResponse<OrderResponse>.Fail("Invalid status");
+
+            order.OrderStatus = newStatus;
+            if (newStatus == TicketOrderStatus.Paid)
+                order.PaidAt = DateTime.UtcNow;
+
+            var updatedOrder = await _orderRepository.UpdateAsync(order);
+            var response = _mapper.Map<OrderResponse>(updatedOrder);
+            return ApiResponse<OrderResponse>.Succeed(response);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<OrderResponse>.Fail(ex.Message);
+        }
+    }
+
+    public async Task<ApiResponse<bool>> DeleteAsync(string id)
+    {
+        try
+        {
+            var result = await _orderRepository.DeleteAsync(id);
+            if (!result)
+                return ApiResponse<bool>.Fail("Order not found");
+
+            return ApiResponse<bool>.Succeed(true);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<bool>.Fail(ex.Message);
+        }
+    }
+} 

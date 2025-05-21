@@ -1,0 +1,65 @@
+using Data.Mongo;
+using Data.Mongo.Entities;
+using MongoDB.Driver;
+using TicketService.Domain.Interfaces;
+
+namespace TicketService.Infrastructure.Repositories;
+
+public class OrderRepository : IOrderRepository
+{
+    private readonly IMongoCollection<TicketOrder> _orders;
+
+    public OrderRepository(MongoDbContext context)
+    {
+        _orders = context.GetCollection<TicketOrder>("orders");
+    }
+
+    public async Task<TicketOrder?> GetByIdAsync(string id)
+    {
+        return await _orders.Find(o => o.OrderId.ToString() == id).FirstOrDefaultAsync();
+    }
+
+    public async Task<List<TicketOrder>> GetAllAsync(int pageNumber, int pageSize)
+    {
+        return await _orders.Find(_ => true)
+            .Skip((pageNumber - 1) * pageSize)
+            .Limit(pageSize)
+            .ToListAsync();
+    }
+
+    public async Task<List<TicketOrder>> GetByCustomerIdAsync(string customerId, int pageNumber, int pageSize)
+    {
+        return await _orders.Find(o => o.CustomerId == customerId)
+            .Skip((pageNumber - 1) * pageSize)
+            .Limit(pageSize)
+            .ToListAsync();
+    }
+
+    public async Task<TicketOrder> CreateAsync(TicketOrder order)
+    {
+        await _orders.InsertOneAsync(order);
+        return order;
+    }
+
+    public async Task<TicketOrder> UpdateAsync(TicketOrder order)
+    {
+        await _orders.ReplaceOneAsync(o => o.OrderId == order.OrderId, order);
+        return order;
+    }
+
+    public async Task<bool> DeleteAsync(string id)
+    {
+        var result = await _orders.DeleteOneAsync(o => o.OrderId.ToString() == id);
+        return result.DeletedCount > 0;
+    }
+
+    public async Task<long> GetTotalCountAsync()
+    {
+        return await _orders.CountDocumentsAsync(_ => true);
+    }
+
+    public async Task<long> GetTotalCountByCustomerIdAsync(string customerId)
+    {
+        return await _orders.CountDocumentsAsync(o => o.CustomerId == customerId);
+    }
+} 

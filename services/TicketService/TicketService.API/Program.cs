@@ -8,6 +8,7 @@ using Data.Mongo;
 using Data.Postgre;
 using IdentityService.Infrastructure.Services;
 using AutoMapper;
+using MongoDB.Driver;
 
 var builder = WebApplication.CreateBuilder(args);
 
