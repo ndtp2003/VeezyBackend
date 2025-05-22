@@ -1,3 +1,5 @@
+using SharedPref.Enums;
+
 namespace EventService.Application.DTOs
 {
     public class EventResponseDto
@@ -12,7 +14,7 @@ namespace EventService.Application.DTOs
         public List<string> Tags { get; set; } = new();
         public List<string> CategoryIds { get; set; } = new();
         public List<EventContentDto> Contents { get; set; } = new();
-        public bool IsApproved { get; set; }
+        public EventTime IsApproved { get; set; }
         public string? ApprovedBy { get; set; }
         public DateTime? ApprovedAt { get; set; }
         public string? RejectionReason { get; set; }

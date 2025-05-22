@@ -3,6 +3,7 @@ using EventService.Application.DTOs;
 using EventService.Application.Interfaces;
 using SharedPref.Utils;
 using MongoDB.Driver;
+using SharedPref.Enums;
 
 namespace EventService.Infrastructure.Services
 {
@@ -38,7 +39,7 @@ namespace EventService.Infrastructure.Services
                         Description = c.Description,
                         ImageUrl = c.ImageUrl
                     }).ToList(),
-                    IsApproved = false,
+                    IsApproved = EventTime.Pending,
                     IsActive = true,
                     IsCancelled = false,
                     CreatedBy = createdBy,
@@ -120,7 +121,7 @@ namespace EventService.Infrastructure.Services
                 @event.IsApproved = approveEventDto.IsApproved;
                 @event.ApprovedBy = adminId;
                 @event.ApprovedAt = DateTime.UtcNow;
-                @event.RejectionReason = approveEventDto.IsApproved ? null : approveEventDto.RejectionReason;
+                @event.RejectionReason = approveEventDto.IsApproved == EventTime.Rejected ? null : approveEventDto.RejectionReason;
 
                 var result = await _eventRepository.UpdateEventAsync(@event);
                 return ApiResponse<EventResponseDto>.Success(MapToResponseDto(result));
