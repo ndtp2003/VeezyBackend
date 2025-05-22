@@ -28,8 +28,8 @@ namespace EventService.Infrastructure.Services
                     EventDescription = createEventDto.EventDescription,
                     EventCoverImageUrl = createEventDto.EventCoverImageUrl,
                     EventLocation = createEventDto.EventLocation,
-                    StartAt = TimeUtils.ConvertToUtc(createEventDto.StartAt),
-                    EndAt = TimeUtils.ConvertToUtc(createEventDto.EndAt),
+                    StartAt = createEventDto.StartAt,
+                    EndAt = createEventDto.EndAt,
                     Tags = createEventDto.Tags.Select(t => t.ToLower()).ToList(),
                     CategoryIds = createEventDto.CategoryIds,
                     Contents = createEventDto.Contents.Select(c => new EventContent
@@ -45,6 +45,11 @@ namespace EventService.Infrastructure.Services
                     CreatedAt = DateTime.UtcNow,
                     BankAccount = createEventDto.BankAccount
                 };
+
+                if (!@event.ValidateDateTime())
+                {
+                    return ApiResponse<EventResponseDto>.Fail(400, "Invalid event dates. End date must not be in the past and must be after start date.");
+                }
 
                 if (!@event.ValidateContents())
                 {
@@ -235,8 +240,8 @@ namespace EventService.Infrastructure.Services
                 EventDescription = @event.EventDescription,
                 EventCoverImageUrl = @event.EventCoverImageUrl,
                 EventLocation = @event.EventLocation,
-                StartAt = @event.GetStartAtInVietnamTime(),
-                EndAt = @event.GetEndAtInVietnamTime(),
+                StartAt = @event.StartAt,
+                EndAt = @event.EndAt,
                 Tags = @event.Tags,
                 CategoryIds = @event.CategoryIds,
                 Contents = @event.Contents.Select(c => new EventContentDto

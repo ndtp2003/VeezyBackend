@@ -105,5 +105,12 @@ namespace Data.Mongo.Entities
             return positions.Distinct().Count() == positions.Count &&
                    positions.All(p => p >= 1 && p <= 5);
         }
+
+        public bool ValidateDateTime()
+        {
+            // EndAt phải >= StartAt và >= thời điểm hiện tại
+            return EndAt >= StartAt && EndAt >= DateTime.UtcNow;
+        }
+
     }
 }

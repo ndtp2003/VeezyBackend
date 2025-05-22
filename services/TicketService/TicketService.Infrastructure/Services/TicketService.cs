@@ -91,9 +91,15 @@ namespace TicketService.Infrastructure.Services
         {
             try
             {
-                var eventTickets = await _ticketRepository.GetEventByIdAsync(request.EventId);
-                if (eventTickets == null)
+                var eventDetails = await _ticketRepository.GetEventByIdAsync(request.EventId);
+                if (eventDetails == null)
+                {
                     return ApiResponse<TicketResponse>.Fail("Event not found");
+                }
+                if (string.IsNullOrWhiteSpace(eventDetails.BankAccount) && request.Price != 0)
+                {
+                    return ApiResponse<TicketResponse>.Fail("You must update your Bank Account to sell this Ticket");
+                }
                 var ticket = new Ticket
                 {
                     EventId = request.EventId,
