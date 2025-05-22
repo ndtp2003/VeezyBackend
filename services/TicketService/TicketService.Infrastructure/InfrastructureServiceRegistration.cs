@@ -19,6 +19,10 @@ namespace TicketService.Infrastructure
             services.AddScoped<IOrderService, OrderService>();
             services.AddScoped<IPaymentService, PaymentService>();
 
+            // AddVnPay Configuration
+            services.AddScoped<IVnPayRepository, VnPayRepository>();
+            services.AddScoped<IVnPayService, VnPayService>();
+
             // Register HttpClient for VietQR
             services.AddHttpClient("VietQR");
 

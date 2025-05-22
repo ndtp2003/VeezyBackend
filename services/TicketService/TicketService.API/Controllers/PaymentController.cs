@@ -1,10 +1,12 @@
+using Amazon.Runtime.Internal;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using TicketService.Application.DTOs.Responses;
-using TicketService.Application.Interfaces;
-using TicketService.Application.Common;
 using System.Net.Http.Json;
 using System.Text.Json;
+using TicketService.Application.Common;
+using TicketService.Application.DTOs.Responses;
+using TicketService.Application.Interfaces;
+using TicketService.Domain.Models;
 
 namespace TicketService.API.Controllers;
 
@@ -16,17 +18,20 @@ public class PaymentController : ControllerBase
     private readonly IOrderService _orderService;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfiguration _configuration;
+    private readonly IVnPayService _vnPayService;
 
     public PaymentController(
         IPaymentService paymentService, 
         IOrderService orderService,
         IHttpClientFactory httpClientFactory,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IVnPayService vnPayService)
     {
         _paymentService = paymentService;
         _orderService = orderService;
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
+        _vnPayService = vnPayService;
     }
 
     [HttpPost("test-qr")]
@@ -76,6 +81,41 @@ public class PaymentController : ControllerBase
             return ApiResponse<PaymentResponse>.Fail(ex.Message);
         }
     }
+
+    [HttpPost("test-qr2")]
+    [AllowAnonymous]
+    public IActionResult GenerateQr([FromForm] string acc, string bank, long amount, string des)
+    {
+        if (string.IsNullOrEmpty(acc) ||
+            string.IsNullOrEmpty(bank) ||
+            amount <= 0 ||
+            string.IsNullOrEmpty(des))
+        {
+            return BadRequest("Invalid input");
+        }
+
+        // T?o URL QR
+        var url = $"https://qr.sepay.vn/img?acc={acc}&bank={bank}&amount={amount}&des={Uri.EscapeDataString(des)}";
+
+        return Ok(new { qrUrl = url });
+    }
+
+    [HttpPost("test-VnPay-Sanbox")]
+    public IActionResult CreatePaymentUrlVnpay(PaymentInformationModel model)
+    {
+        var url = _vnPayService.CreatePaymentUrlAsync(model, HttpContext);
+
+        return Ok(new { paymentUrl = url });
+    }
+
+    [HttpGet("PaymentCallbackVnpay")]
+    public PaymentResponseModel PaymentCallbackVnpay()
+    {
+        var response =  _vnPayService.ExecutePaymentAsync(Request.Query);
+
+        return response;
+    }
+
 
     [HttpPost("create/{orderId}")]
     [Authorize]
