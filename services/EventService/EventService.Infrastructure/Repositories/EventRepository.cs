@@ -10,12 +10,14 @@ namespace EventService.Infrastructure.Repositories
     public class EventRepository : IEventRepository
     {
         private readonly IMongoCollection<Event> _events;
+        private readonly IMongoCollection<Category> _categories;
 
         public EventRepository(IOptions<MongoDbSettings> settings)
         {
             var client = new MongoClient(settings.Value.ConnectionString);
             var database = client.GetDatabase(settings.Value.DatabaseName);
             _events = database.GetCollection<Event>("Events");
+            _categories = database.GetCollection<Category>("Categories");
         }
 
         public async Task<Event> CreateEventAsync(Event @event)
@@ -27,6 +29,11 @@ namespace EventService.Infrastructure.Repositories
         public async Task<Event?> GetEventByIdAsync(Guid eventId)
         {
             return await _events.Find(e => e.EventId == eventId).FirstOrDefaultAsync();
+        }
+
+        public async Task<Category?> GetCategoryByIdAsync(Guid categoryId)
+        {
+            return await _categories.Find(c => c.CategoryId == categoryId).FirstOrDefaultAsync();
         }
 
         public async Task<List<Event>> GetEventsByCreatorAsync(string creatorId)
