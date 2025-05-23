@@ -6,6 +6,9 @@ using Ocelot.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Configure default URLs
+builder.WebHost.UseUrls("http://localhost:8000", "https://localhost:8000");
+
 // Add services to the container.
 builder.Services.AddControllers();
 
