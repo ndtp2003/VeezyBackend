@@ -153,4 +153,22 @@ namespace IdentityService.Application.DTOs
         [EmailAddress]
         public string Email { get; set; } = null!;
     }
+
+    public class UpdateAccountDto
+    {
+        [Required]
+        public string Username { get; set; } = null!;
+
+        [Required]
+        [EmailAddress]
+        public string Email { get; set; } = null!;
+
+        public string? Phone { get; set; }
+
+        [Required]
+        public string FullName { get; set; } = null!;
+
+        [Required]
+        public DateTime DateOfBirth { get; set; }
+    }
 } 

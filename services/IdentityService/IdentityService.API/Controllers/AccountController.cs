@@ -3,6 +3,9 @@ using IdentityService.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using System.Linq;
+using Microsoft.AspNetCore.SignalR;
+using IdentityService.API.Hubs;
 
 namespace IdentityService.API.Controllers
 {
@@ -11,10 +14,12 @@ namespace IdentityService.API.Controllers
     public class AccountController : ControllerBase
     {
         private readonly IAccountService _accountService;
+        private readonly IHubContext<NotificationHub> _hubContext;
 
-        public AccountController(IAccountService accountService)
+        public AccountController(IAccountService accountService, IHubContext<NotificationHub> hubContext)
         {
             _accountService = accountService;
+            _hubContext = hubContext;
         }
 
         [HttpPost("register")]
@@ -169,13 +174,53 @@ namespace IdentityService.API.Controllers
 
         [Authorize]
         [HttpPut("profile")]
-        public async Task<ActionResult<AccountResponseDto>> UpdateProfile(RegisterAccountDto updateDto)
+        public async Task<ActionResult<AccountResponseDto>> UpdateProfile([FromBody] UpdateAccountDto updateDto)
         {
+            if (updateDto == null)
+            {
+                return BadRequest(new { message = "Input is null" });
+            }
+            if (!ModelState.IsValid)
+            {
+                var errors = ModelState
+                    .Where(x => x.Value.Errors.Count > 0)
+                    .Select(x => new
+                    {
+                        Field = x.Key,
+                        Errors = x.Value.Errors.Select(e => e.ErrorMessage).ToArray()
+                    });
+                return BadRequest(new
+                {
+                    message = "Invalid input",
+                    details = errors
+                });
+            }
             try
             {
-                var accountId = Guid.Parse(User.FindFirst("sub")?.Value!);
+                var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(userId))
+                {
+                    return BadRequest(new Messenger
+                    {
+                        Code = 400,
+                        Flag = false,
+                        Status = "Invalid token: missing sub claim"
+                    });
+                }
+
+                if (!Guid.TryParse(userId, out Guid accountId))
+                {
+                    return BadRequest(new Messenger
+                    {
+                        Code = 400,
+                        Flag = false,
+                        Status = "Invalid token: sub claim is not a valid GUID"
+                    });
+                }
+
                 var result = await _accountService.UpdateAccountAsync(accountId, updateDto);
-                return Ok(result);
+                await _hubContext.Clients.All.SendAsync("ReceiveNotification", $"User {result.Username} updated profile.");
+                return Ok(new { message = "User information updated successfully", data = result });
             }
             catch (Exception ex)
             {
@@ -189,7 +234,27 @@ namespace IdentityService.API.Controllers
         {
             try
             {
-                var accountId = Guid.Parse(User.FindFirst("sub")?.Value!);
+                var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(userId))
+                {
+                    return BadRequest(new Messenger
+                    {
+                        Code = 400,
+                        Flag = false,
+                        Status = "Invalid token: missing sub claim"
+                    });
+                }
+
+                if (!Guid.TryParse(userId, out Guid accountId))
+                {
+                    return BadRequest(new Messenger
+                    {
+                        Code = 400,
+                        Flag = false,
+                        Status = "Invalid token: sub claim is not a valid GUID"
+                    });
+                }
+
                 var result = await _accountService.ChangePasswordAsync(accountId, changePasswordDto);
                 return Ok(new { message = "Password changed successfully" });
             }
@@ -371,12 +436,13 @@ namespace IdentityService.API.Controllers
 
         [HttpPut("{accountId}")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<AccountResponseDto>> UpdateAccount(Guid accountId, RegisterAccountDto updateDto)
+        public async Task<ActionResult<AccountResponseDto>> UpdateAccount(Guid accountId, [FromBody] UpdateAccountDto updateDto)
         {
             try
             {
                 var result = await _accountService.UpdateAccountAsync(accountId, updateDto);
-                return Ok(result);
+                await _hubContext.Clients.All.SendAsync("ReceiveNotification", $"User {result.Username} updated profile.");
+                return Ok(new { message = "User information updated successfully", data = result });
             }
             catch (Exception ex)
             {
@@ -463,6 +529,14 @@ namespace IdentityService.API.Controllers
                     Status = ex.Message
                 });
             }
+        }
+
+        [Authorize]
+        [HttpGet("check-token")]
+        public IActionResult CheckToken()
+        {
+            var claims = User.Claims.Select(c => new { c.Type, c.Value }).ToList();
+            return Ok(new { message = "Token is valid", claims });
         }
     }
 } 

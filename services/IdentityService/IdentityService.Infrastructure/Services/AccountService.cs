@@ -487,7 +487,7 @@ namespace IdentityService.Infrastructure.Services
             };
         }
 
-        public async Task<AccountResponseDto> UpdateAccountAsync(Guid accountId, RegisterAccountDto updateDto)
+        public async Task<AccountResponseDto> UpdateAccountAsync(Guid accountId, UpdateAccountDto updateDto)
         {
             var account = await _accountRepository.GetByIdAsync(accountId);
             if (account == null)
@@ -499,16 +499,38 @@ namespace IdentityService.Infrastructure.Services
                 acc.Email = updateDto.Email;
             });
 
+            // Update user info
+            var user = await _mongoDbContext.Users.Find(u => u.AccountId == accountId.ToString()).FirstOrDefaultAsync();
+            if (user != null)
+            {
+                user.FullName = updateDto.FullName;
+                user.Phone = updateDto.Phone;
+                user.Dob = DateOnly.FromDateTime(updateDto.DateOfBirth);
+                await _mongoDbContext.Users.ReplaceOneAsync(u => u.UserId == user.UserId, user);
+            }
+
             return new AccountResponseDto
             {
                 AccountId = account.AccountId,
-                Username = account.Username,
-                Email = account.Email,
+                Username = updateDto.Username,
+                Email = updateDto.Email,
                 Role = account.Role,
                 IsActive = account.IsActive,
                 IsEmailVerified = account.IsEmailVerified,
                 CreatedAt = account.CreatedAt,
-                LastLogin = account.LastLogin
+                LastLogin = account.LastLogin,
+                Gender = user?.Gender ?? SharedPref.Enums.Gender.Male,
+                Phone = updateDto.Phone,
+                Categories = user?.Categories ?? new List<Category>(),
+                Avatar = user?.AvatarUrl,
+                UserId = user?.UserId ?? Guid.Empty,
+                UserConfig = null,
+                CurrentSession = null,
+                IsOnline = account.IsOnline,
+                LastActiveAt = account.LastActiveAt,
+                LastLoginDevice = account.LastLoginDevice,
+                LastLoginIP = account.LastLoginIP,
+                LastLoginLocation = account.LastLoginLocation
             };
         }
 
