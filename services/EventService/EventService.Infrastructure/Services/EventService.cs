@@ -220,6 +220,134 @@ namespace EventService.Infrastructure.Services
             }
         }
 
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetAllEventsAsync(PaginationRequestDto pagination)
+        {
+            try
+            {
+                var events = await _eventRepository.GetAllEventsAsync();
+                var paginatedEvents = PaginateEvents(events, pagination);
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while searching events.");
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetCanceledEventsAsync(PaginationRequestDto pagination)
+        {
+            try
+            {
+                var events = await _eventRepository.GetCanceledEventsAsync();
+                var paginatedEvents = PaginateEvents(events, pagination);
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while searching events.");
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetEventsByAccountIdAsync(string accountId, PaginationRequestDto pagination)
+        {
+            try
+            {
+                var events = await _eventRepository.GetEventsByAccountIdAsync(accountId);
+                var paginatedEvents = PaginateEvents(events, pagination);
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while searching events.");
+            }
+        }
+
+        public async Task<ApiResponse<EventResponseDto>> UpdateEventAsync(Guid eventId, UpdateEventDto updateEventDto, string userId)
+        {
+            try
+            {
+                var existingEvent = await _eventRepository.GetEventByIdAsync(eventId);
+                if (existingEvent == null)
+                {
+                    return ApiResponse<EventResponseDto>.Fail(404, $"Event with ID {eventId} not found.");
+                }
+
+                // Check if user has permission to update the event
+                if (existingEvent.CreatedBy != userId)
+                {
+                    var account = await _eventRepository.GetAccountByAccountId(userId);
+                    if (account == null || account.Role != Role.Admin)
+                        return ApiResponse<EventResponseDto>.Fail(403, "Only the event creator or Admin can update the event.");
+                }
+
+                // Check if event can be updated (similar to cancel conditions)
+                if (!existingEvent.IsActive || existingEvent.IsCancelled)
+                {
+                    return ApiResponse<EventResponseDto>.Fail(400, "Event is either inactive or already cancelled.");
+                }
+
+                if (existingEvent.EndAt <= DateTime.UtcNow)
+                {
+                    return ApiResponse<EventResponseDto>.Fail(400, "Cannot update an event was end.");
+                }
+
+                // Validate event dates
+                if (updateEventDto.EndAt <= updateEventDto.StartAt)
+                {
+                    return ApiResponse<EventResponseDto>.Fail(400, "End time must be after start time.");
+                }
+
+                /*if (updateEventDto.StartAt <= DateTime.UtcNow)
+                {
+                    return ApiResponse<EventResponseDto>.Fail(400, "Start time must be in the future.");
+                }*/
+
+                // Update event properties
+                existingEvent.EventName = updateEventDto.EventName;
+                existingEvent.EventDescription = updateEventDto.EventDescription;
+                existingEvent.StartAt = updateEventDto.StartAt;
+                existingEvent.EndAt = updateEventDto.EndAt;
+                existingEvent.EventLocation = updateEventDto.EventLocation;
+                existingEvent.CategoryIds = updateEventDto.CategoryIds;
+                existingEvent.Tags = updateEventDto.Tags?.Select(t => t.ToLower()).ToList() ?? existingEvent.Tags;
+                existingEvent.BankAccount = updateEventDto.BankAccount;
+
+                // Handle contents update if provided
+                if (updateEventDto.Contents != null)
+                {
+                    if (!existingEvent.ValidateContents())
+                    {
+                        return ApiResponse<EventResponseDto>.Fail(400, "Invalid event contents. Maximum 5 sections allowed and positions must be unique between 1-5.");
+                    }
+
+                    existingEvent.Contents = updateEventDto.Contents.Select(c => new EventContent
+                    {
+                        Position = c.Position,
+                        Description = c.Description,
+                        ImageUrl = c.ImageUrl
+                    }).ToList();
+                }
+
+                // Handle image update if provided
+                if (!string.IsNullOrEmpty(updateEventDto.EventCoverImageUrl) && updateEventDto.EventCoverImageUrl != existingEvent.EventCoverImageUrl)
+                {
+                    // Delete old image if exists
+                    if (!string.IsNullOrEmpty(existingEvent.EventCoverImageUrl))
+                    {
+                        await _storageService.DeleteImageAsync(existingEvent.EventCoverImageUrl);
+                    }
+                    existingEvent.EventCoverImageUrl = updateEventDto.EventCoverImageUrl;
+                }
+
+                var updatedEvent = await _eventRepository.UpdateEventAsync(existingEvent);
+                return ApiResponse<EventResponseDto>.Success(MapToResponseDto(updatedEvent));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<EventResponseDto>.Fail(500, "An error occurred while updating the event.");
+            }
+        }
+
         private PaginatedResponseDto<EventResponseDto> PaginateEvents(List<Event> events, PaginationRequestDto pagination)
         {
             var totalItems = events.Count;

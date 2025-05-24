@@ -150,5 +150,20 @@ namespace EventService.Infrastructure.Repositories
                 .SortBy(e => e.StartAt)
                 .ToListAsync();
         }
+
+        public async Task<List<Event>> GetAllEventsAsync()
+        {
+            return await _events.Find(_ => true).ToListAsync();
+        }
+
+        public async Task<List<Event>> GetCanceledEventsAsync()
+        {
+            return await _events.Find(e => e.IsCancelled == true).ToListAsync();
+        }
+
+        public async Task<List<Event>> GetEventsByAccountIdAsync(string accountId)
+        {
+            return await _events.Find(e => e.CreatedBy == accountId).ToListAsync();
+        }
     }
 } 

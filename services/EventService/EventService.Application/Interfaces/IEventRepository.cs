@@ -15,6 +15,11 @@ namespace EventService.Application.Interfaces
         Task<List<Event>> GetRejectedEventsAsync();
         Task<List<Event>> GetEventsByCategoryAsync(string categoryId);
         Task<List<Event>> SearchEventsAsync(EventSearchCriteria criteria);
+        
+        // New methods
+        Task<List<Event>> GetAllEventsAsync();
+        Task<List<Event>> GetCanceledEventsAsync();
+        Task<List<Event>> GetEventsByAccountIdAsync(string accountId);
     }
 
     public class EventSearchCriteria
