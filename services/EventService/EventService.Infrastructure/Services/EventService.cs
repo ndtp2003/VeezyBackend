@@ -139,10 +139,21 @@ namespace EventService.Infrastructure.Services
                 var @event = await _eventRepository.GetEventByIdAsync(eventId);
                 if (@event == null)
                     return ApiResponse<bool>.Fail(404, $"Event with ID {eventId} not found.");
-
+               
+                if (!@event.IsActive || @event.IsCancelled)
+                    return ApiResponse<bool>.Fail(400, "Event is either inactive or already cancelled.");
+                             
+                /*if (@event.CreatedBy != userId || account?.Role != Role.Admin)
+                    return ApiResponse<bool>.Fail(403, "Only the event creator or Admin can cancel the event.");*/
                 if (@event.CreatedBy != userId)
-                    return ApiResponse<bool>.Fail(403, "Only the event creator can cancel the event.");
-
+                {
+                    var account = await _eventRepository.GetAccountByAccountId(userId);
+                    if (account == null || account.Role != Role.Admin)
+                        return ApiResponse<bool>.Fail(403, "Only the event creator or Admin can cancel the event.");
+                }
+                @event.IsApproved = EventTime.Rejected;
+                @event.RejectionReason = "Cancel Event";
+                @event.IsActive = false;
                 @event.IsCancelled = true;
                 await _eventRepository.UpdateEventAsync(@event);
                 return ApiResponse<bool>.Success(true);

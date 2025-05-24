@@ -12,6 +12,7 @@ namespace EventService.Infrastructure.Repositories
     {
         private readonly IMongoCollection<Event> _events;
         private readonly IMongoCollection<Category> _categories;
+        private readonly IMongoCollection<Account> _accounts;
 
         public EventRepository(IOptions<MongoDbSettings> settings)
         {
@@ -19,6 +20,13 @@ namespace EventService.Infrastructure.Repositories
             var database = client.GetDatabase(settings.Value.DatabaseName);
             _events = database.GetCollection<Event>("Events");
             _categories = database.GetCollection<Category>("Categories");
+            _accounts = database.GetCollection<Account>("Accounts");
+        }
+
+        public async Task<Account?> GetAccountByAccountId(string accountId)
+        {
+            return await _accounts.Find(a => a.AccountId.ToString() == accountId).FirstOrDefaultAsync() 
+                   ?? throw new KeyNotFoundException($"Account with ID {accountId} not found.");
         }
 
         public async Task<Event> CreateEventAsync(Event @event)
