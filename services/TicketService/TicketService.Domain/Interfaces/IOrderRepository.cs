@@ -1,4 +1,5 @@
 using Data.Mongo.Entities;
+using TicketService.Domain.Models;
 
 namespace TicketService.Domain.Interfaces;
 
@@ -16,4 +17,5 @@ public interface IOrderRepository
     Task<long> GetTotalCountByEventIdAsync(string eventId);
     Task<Event?> GetEventByIdAsync(string eventId);
     Task<User?> GetUserByIdAsync(string userId);
+    Task<Payment> CreatePaymentVnPayAsync(Payment payment);
 } 

@@ -1,7 +1,9 @@
 using Data.Mongo;
 using Data.Mongo.Entities;
 using MongoDB.Driver;
+using TicketService.Application.DTOs.Responses;
 using TicketService.Domain.Interfaces;
+using TicketService.Domain.Models;
 
 namespace TicketService.Infrastructure.Repositories;
 
@@ -10,12 +12,14 @@ public class OrderRepository : IOrderRepository
     private readonly IMongoCollection<TicketOrder> _orders;
     private readonly IMongoCollection<Event> _events;
     private readonly IMongoCollection<User> _users;
+    private readonly IMongoCollection<Payment> _payments;
 
     public OrderRepository(MongoDbContext context)
     {
         _orders = context.GetCollection<TicketOrder>("TicketOrders");
         _events = context.GetCollection<Event>("Events");
         _users = context.GetCollection<User>("Users");
+        _payments = context.GetCollection<Payment>("Payments");
     }
 
     public async Task<TicketOrder?> GetByIdAsync(string id)
@@ -88,5 +92,11 @@ public class OrderRepository : IOrderRepository
     public async Task<User?> GetUserByIdAsync(string userId)
     {
         return await _users.Find(u => u.UserId.ToString() == userId).FirstOrDefaultAsync();
+    }
+
+    public async Task<Payment?> CreatePaymentVnPayAsync(Payment payment)
+    {
+        await _payments.InsertOneAsync(payment);
+        return payment;
     }
 } 

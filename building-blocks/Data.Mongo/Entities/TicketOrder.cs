@@ -9,7 +9,7 @@ namespace Data.Mongo.Entities
     {
         [BsonId]
         [BsonRepresentation(BsonType.String)]
-        public Guid OrderId { get; set; }
+        public string OrderId { get; set; } = null!;
 
         [BsonElement("customerId")]
         public string CustomerId { get; set; } = null!;

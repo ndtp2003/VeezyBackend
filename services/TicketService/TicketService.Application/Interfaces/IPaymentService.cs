@@ -1,12 +1,14 @@
 using TicketService.Application.Common;
 using TicketService.Application.DTOs.Requests;
 using TicketService.Application.DTOs.Responses;
+using TicketService.Domain.Models;
 
 namespace TicketService.Application.Interfaces;
 
 public interface IPaymentService
 {
     Task<ApiResponse<PaymentResponse>> CreatePaymentAsync(string orderId);
+    Task<ApiResponse<PaymentFinalResponse>> CreatePaymentVnPayAsync(PaymentFinalResponse payment);
     Task<ApiResponse<PaymentResponse>> GetPaymentStatusAsync(string orderId);
     Task<ApiResponse<bool>> VerifyPaymentAsync(string orderId);
 } 

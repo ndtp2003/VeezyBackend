@@ -4,7 +4,7 @@
     {
         VietQR = 0,
         Momo = 1,
-        VNPay = 2,
+        VnPay = 2,
         Other = 3
     }
 }

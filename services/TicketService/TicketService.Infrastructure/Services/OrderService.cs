@@ -154,12 +154,12 @@ public class OrderService : IOrderService
 
             var order = new TicketOrder
             {
-                OrderId = Guid.NewGuid(),
+                OrderId = GenerateOrderCode(),
                 CustomerId = request.CustomerId, 
                 EventId = request.EventId,
                 Items = orderItems,
                 DiscountCode = request.DiscountCode,
-                HoldUntil = DateTime.UtcNow.AddMinutes(30), // Hold for 30 minutes
+                HoldUntil = DateTime.UtcNow.AddMinutes(15), // Hold for 15 minutes
                 TotalAmount = totalAmount,
                 OrderStatus = TicketOrderStatus.Pending,
                 CreatedAt = DateTime.UtcNow
@@ -173,6 +173,22 @@ public class OrderService : IOrderService
         {
             return ApiResponse<OrderResponse>.Fail(ex.Message);
         }
+    }
+
+    private string GenerateRandomAlphaNumeric(int length)
+    {
+        const string chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+        var random = new Random();
+        return new string(Enumerable.Repeat(chars, length)
+            .Select(s => s[random.Next(s.Length)]).ToArray());
+    }
+
+    private string GenerateOrderCode()
+    {
+        string prefix = "OI";
+        string datePart = DateTime.UtcNow.ToString("yyMMdd");
+        string randomPart = GenerateRandomAlphaNumeric(8);
+        return prefix + datePart + randomPart;
     }
 
     public async Task<ApiResponse<OrderResponse>> UpdateStatusAsync(string id, string status)

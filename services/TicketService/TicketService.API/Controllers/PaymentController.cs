@@ -1,8 +1,10 @@
 using Amazon.Runtime.Internal;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SharedPref.Enums;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using TicketService.Application.Common;
 using TicketService.Application.DTOs.Responses;
 using TicketService.Application.Interfaces;
@@ -108,13 +110,59 @@ public class PaymentController : ControllerBase
         return Ok(new { paymentUrl = url });
     }
 
-    [HttpGet("PaymentCallbackVnpay")]
-    public PaymentResponseModel PaymentCallbackVnpay()
+    [HttpPost("VnPay")]
+    public IActionResult CreatePaymentVnpay(string orderId)
     {
-        var response =  _vnPayService.ExecutePaymentAsync(Request.Query);
+        var url = _vnPayService.CreatePaymentVnPayAsync(orderId, HttpContext);
 
-        return response;
+        return Ok(new { paymentUrl = url });
     }
+
+    [HttpGet("PaymentCallbackVnpay")]
+    public async Task<ApiResponse<PaymentFinalResponse>> PaymentCallbackVnpay()
+    {
+        var response = _vnPayService.ExecutePaymentAsync(Request.Query);
+        if(response is null)
+        {
+            return ApiResponse<PaymentFinalResponse>.Fail("Invalid payment response");
+        }
+
+        var parts = response.OrderDescription.Split(' ');
+
+        string orderCode = parts.Length >= 2 ? parts[1] : null;
+        double amount = parts.Length == 3 ? double.Parse(parts[2]) : 0;
+
+        var updateOrderStatus = await _orderService.UpdateStatusAsync(orderCode, "Paid");
+        if (!updateOrderStatus.Success)
+        {
+            return ApiResponse<PaymentFinalResponse>.Fail("Failed to update order status");
+        }
+
+        var payment = new PaymentFinalResponse
+        {
+            //PaymentId = Guid.NewGuid(),
+            OrderId = orderCode,
+            Amount = amount.ToString(),
+            PaymentMethod = PaymentMethod.VnPay,
+            PaymentStatus = PaymentStatus.Success,
+            TransactionCode = response.TransactionId,
+            PaidAt = DateTime.UtcNow,
+        };
+        var createPayment = await _paymentService.CreatePaymentVnPayAsync(payment);
+        if (!createPayment.Success)
+        {
+            return ApiResponse<PaymentFinalResponse>.Fail("Failed to create payment record");
+        }
+        return createPayment;
+
+    }
+
+    /*    [HttpGet("PaymentCallbackVnpay")]
+        public PaymentResponseModel PaymentCallbackVnpay()
+        {
+            var response = _vnPayService.ExecutePaymentAsync(Request.Query);
+            return response;
+        }*/
 
 
     [HttpPost("create/{orderId}")]

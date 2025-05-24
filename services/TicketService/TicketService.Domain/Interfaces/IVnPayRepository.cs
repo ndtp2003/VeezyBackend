@@ -11,6 +11,6 @@ namespace TicketService.Domain.Interfaces;
 public interface IVnPayRepository
 {
     string CreatePaymentUrl(PaymentInformationModel model, HttpContext context);
+    string CreatePaymentVnPay(PaymentInformationModel model, HttpContext context);
     PaymentResponseModel PaymentExecute(IQueryCollection collections);
-
 }

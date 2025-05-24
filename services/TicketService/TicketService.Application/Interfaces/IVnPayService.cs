@@ -15,6 +15,7 @@ namespace TicketService.Application.Interfaces
     public interface IVnPayService
     {
         string CreatePaymentUrlAsync(PaymentInformationModel model, HttpContext context);
+        string CreatePaymentVnPayAsync(string orderId, HttpContext context);
         PaymentResponseModel ExecutePaymentAsync(IQueryCollection collections);
     }
 }

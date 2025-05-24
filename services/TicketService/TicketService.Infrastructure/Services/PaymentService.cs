@@ -1,10 +1,13 @@
+using Data.Mongo.Entities;
+using Microsoft.Extensions.Configuration;
+using SharedPref.Enums;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.Extensions.Configuration;
 using TicketService.Application.Common;
 using TicketService.Application.DTOs.Responses;
 using TicketService.Application.Interfaces;
 using TicketService.Domain.Interfaces;
+using TicketService.Domain.Models;
 
 namespace TicketService.Infrastructure.Services;
 
@@ -135,4 +138,51 @@ public class PaymentService : IPaymentService
             return ApiResponse<bool>.Fail(ex.Message);
         }
     }
-} 
+
+    public async Task<ApiResponse<PaymentFinalResponse>> CreatePaymentVnPayAsync(PaymentFinalResponse paymentDto)
+    {
+        try
+        {
+            var order = await _orderRepository.GetByIdAsync(paymentDto.OrderId);
+            if (order == null)
+                return ApiResponse<PaymentFinalResponse>.Fail("Order not found");
+
+            if (order.OrderStatus != SharedPref.Enums.TicketOrderStatus.Paid)
+                return ApiResponse<PaymentFinalResponse>.Fail("Order is not success");
+
+            var payment = new Payment
+            {
+                PaymentId = new Guid(),
+                OrderId = paymentDto.OrderId,
+                Amount = decimal.Parse(paymentDto.Amount.ToString()),
+                PaymentMethod = PaymentMethod.VnPay,
+                PaymentStatus = PaymentStatus.Success,
+                TransactionCode = paymentDto.TransactionCode,
+                PaidAt = paymentDto.PaidAt
+            };
+
+            var createdPayment = await _orderRepository.CreatePaymentVnPayAsync(payment);
+
+            if (createdPayment == null)
+                return ApiResponse<PaymentFinalResponse>.Fail("Failed to create payment");
+
+            var response = new PaymentFinalResponse
+            {
+                PaymentId = createdPayment.PaymentId,
+                OrderId = paymentDto.OrderId,
+                Amount = createdPayment.Amount.ToString(),
+                PaymentMethod = createdPayment.PaymentMethod,
+                PaymentStatus = createdPayment.PaymentStatus,
+                TransactionCode = createdPayment.TransactionCode,
+                PaidAt = createdPayment.PaidAt
+            };
+
+            return ApiResponse<PaymentFinalResponse>.Succeed(response);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<PaymentFinalResponse>.Fail(ex.Message);
+        }
+    }
+
+}
