@@ -8,6 +8,7 @@ namespace IdentityService.Application.Interfaces
     public interface IUserService
     {
         Task<User> GetUserByIdAsync(Guid userId);
+        Task<User> GetUserByEmailAsync(string email);
         Task<User> GetUserByAccountIdAsync(string accountId);
         Task<PaginatedResponseDto<User>> GetAllUsersAsync(int page, int pageSize);
         Task<PaginatedResponseDto<User>> GetAllAdminUsersAsync(int page, int pageSize);

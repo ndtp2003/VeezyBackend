@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SharedPref.Enums;
 using Microsoft.AspNetCore.Http;
+using System.Security.Claims;
 
 namespace IdentityService.API.Controllers
 {
@@ -99,20 +100,68 @@ namespace IdentityService.API.Controllers
         }
 
         [HttpPut("{userId}")]
-        public async Task<ActionResult<ApiResponse<bool>>> UpdateUser(Guid userId, User updateDto)
+        [Authorize]
+        public async Task<ActionResult<ApiResponse<User>>> UpdateUser(Guid userId, [FromBody] UpdateUserDto updateDto)
         {
             try
             {
-                var result = await _userService.UpdateUserAsync(userId, updateDto);
+                // Get current user ID from token
+                var currentUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(currentUserId))
+                {
+                    return Unauthorized(ApiResponse<User>.Fail(401, "Invalid token: missing user id"));
+                }
+
+                // Check if user is trying to update their own profile or is an admin
+                var isAdmin = User.IsInRole("Admin");
+                if (currentUserId != userId.ToString() && !isAdmin)
+                {
+                    return Forbid();
+                }
+
+                // Get existing user
+                var existingUser = await _userService.GetUserByIdAsync(userId);
+                if (existingUser == null)
+                {
+                    return NotFound(ApiResponse<User>.Fail(404, "User not found"));
+                }
+
+                // Validate email uniqueness if email is being changed
+                if (updateDto.Email != existingUser.Email)
+                {
+                    var emailExists = await _userService.GetUserByEmailAsync(updateDto.Email);
+                    if (emailExists != null)
+                    {
+                        return BadRequest(ApiResponse<User>.Fail(400, "Email already exists"));
+                    }
+                }
+
+                // Update user properties
+                existingUser.FullName = updateDto.FullName;
+                existingUser.Email = updateDto.Email;
+                existingUser.Phone = updateDto.Phone;
+                existingUser.Location = updateDto.Location;
+                existingUser.Dob = updateDto.Dob;
+                existingUser.Gender = updateDto.Gender;
+                existingUser.AvatarUrl = updateDto.AvatarUrl;
+                
+                // Only update categories if provided
+                if (updateDto.Categories != null && updateDto.Categories.Any())
+                {
+                    existingUser.Categories = updateDto.Categories;
+                }
+
+                var result = await _userService.UpdateUserAsync(userId, existingUser);
                 if (!result)
                 {
-                    return NotFound(ApiResponse<bool>.Fail(404, "User not found"));
+                    return BadRequest(ApiResponse<User>.Fail(400, "Failed to update user"));
                 }
-                return Ok(ApiResponse<bool>.Success(result));
+
+                return Ok(ApiResponse<User>.Success(existingUser));
             }
             catch (Exception ex)
             {
-                return BadRequest(ApiResponse<bool>.Fail(400, ex.Message));
+                return BadRequest(ApiResponse<User>.Fail(400, ex.Message));
             }
         }
 

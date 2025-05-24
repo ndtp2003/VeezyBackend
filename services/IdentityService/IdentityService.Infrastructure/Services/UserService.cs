@@ -25,6 +25,11 @@ namespace IdentityService.Infrastructure.Services
             return await _mongoDbContext.Users.Find(u => u.UserId == userId).FirstOrDefaultAsync();
         }
 
+        public async Task<User> GetUserByEmailAsync(string email)
+        {
+            return await _mongoDbContext.Users.Find(u => u.Email == email).FirstOrDefaultAsync();
+        }
+
         public async Task<User> GetUserByAccountIdAsync(string accountId)
         {
             return await _mongoDbContext.Users.Find(u => u.AccountId == accountId).FirstOrDefaultAsync();
@@ -118,7 +123,8 @@ namespace IdentityService.Infrastructure.Services
                 .Set(u => u.AvatarUrl, updateDto.AvatarUrl)
                 .Set(u => u.Gender, updateDto.Gender)
                 .Set(u => u.Dob, updateDto.Dob)
-                .Set(u => u.Location, updateDto.Location);
+                .Set(u => u.Location, updateDto.Location)
+                .Set(u => u.Categories, updateDto.Categories);
 
             var result = await _mongoDbContext.Users.UpdateOneAsync(u => u.UserId == userId, update);
             return result.ModifiedCount > 0;
