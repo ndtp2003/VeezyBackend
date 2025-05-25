@@ -9,6 +9,7 @@ public interface IPaymentService
 {
     Task<ApiResponse<PaymentResponse>> CreatePaymentAsync(string orderId);
     Task<ApiResponse<PaymentFinalResponse>> CreatePaymentVnPayAsync(PaymentFinalResponse payment);
-    Task<ApiResponse<PaymentResponse>> GetPaymentStatusAsync(string orderId);
+    Task<ApiResponse<PaymentFinalResponse>> GetPaymentByOrderIdAsync(string orderId);
+    Task<ApiResponse<PaymentFinalResponse>> GetPaymentByPaymentIdAsync(string paymentId);
     Task<ApiResponse<bool>> VerifyPaymentAsync(string orderId);
 } 

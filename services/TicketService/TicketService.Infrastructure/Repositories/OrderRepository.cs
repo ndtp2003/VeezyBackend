@@ -27,6 +27,16 @@ public class OrderRepository : IOrderRepository
         return await _orders.Find(o => o.OrderId.ToString() == id).FirstOrDefaultAsync();
     }
 
+    public async Task<Payment?> GetPaymentByOrderIdAsync(string id)
+    {
+        return await _payments.Find(p => p.OrderId.ToString() == id).FirstOrDefaultAsync();
+    }
+
+    public async Task<Payment?> GetPaymentByPaymentIdAsync(string id)
+    {
+        return await _payments.Find(p => p.PaymentId.ToString() == id).FirstOrDefaultAsync();
+    }
+
     public async Task<List<TicketOrder>> GetAllAsync(int pageNumber, int pageSize)
     {
         return await _orders.Find(_ => true)

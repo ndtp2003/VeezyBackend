@@ -1,3 +1,4 @@
+using AutoMapper;
 using Data.Mongo.Entities;
 using Microsoft.Extensions.Configuration;
 using SharedPref.Enums;
@@ -21,16 +22,19 @@ public class PaymentService : IPaymentService
     private readonly string _accountNo;
     private readonly string _accountName;
     private readonly string _bankBin;
+    private readonly IMapper _mapper;
 
     public PaymentService(
         IOrderRepository orderRepository,
         IHttpClientFactory httpClientFactory,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IMapper mapper)
     {
         _orderRepository = orderRepository;
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
-        
+        _mapper = mapper;
+
         // Get VietQR configuration
         _clientId = _configuration["VietQR:ClientId"] ?? throw new ArgumentNullException("VietQR:ClientId");
         _apiKey = _configuration["VietQR:ApiKey"] ?? throw new ArgumentNullException("VietQR:ApiKey");
@@ -185,4 +189,37 @@ public class PaymentService : IPaymentService
         }
     }
 
+    public async Task<ApiResponse<PaymentFinalResponse>> GetPaymentByOrderIdAsync(string orderId)
+    {
+        try
+        {
+            var payment = await _orderRepository.GetPaymentByOrderIdAsync(orderId);
+            if (payment == null)
+                return ApiResponse<PaymentFinalResponse>.Fail("Payment not found");
+
+            var response = _mapper.Map<PaymentFinalResponse>(payment);
+            return ApiResponse<PaymentFinalResponse>.Succeed(response);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<PaymentFinalResponse>.Fail(ex.Message);
+        }
+    }
+
+    public async Task<ApiResponse<PaymentFinalResponse>> GetPaymentByPaymentIdAsync(string paymentId)
+    {
+        try
+        {
+            var payment = await _orderRepository.GetPaymentByPaymentIdAsync(paymentId);
+            if (payment == null)
+                return ApiResponse<PaymentFinalResponse>.Fail("Payment not found");
+
+            var response = _mapper.Map<PaymentFinalResponse>(payment);
+            return ApiResponse<PaymentFinalResponse>.Succeed(response);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<PaymentFinalResponse>.Fail(ex.Message);
+        }
+    }
 }

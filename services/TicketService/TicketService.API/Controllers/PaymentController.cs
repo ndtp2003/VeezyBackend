@@ -172,11 +172,18 @@ public class PaymentController : ControllerBase
         return await _paymentService.CreatePaymentAsync(orderId);
     }
 
-    [HttpGet("status/{orderId}")]
+    [HttpGet("order/{orderId}")]
     [Authorize]
-    public async Task<ApiResponse<PaymentResponse>> GetPaymentStatus(string orderId)
+    public async Task<ApiResponse<PaymentFinalResponse>> GetPaymentByOrderId(string orderId)
     {
-        return await _paymentService.GetPaymentStatusAsync(orderId);
+        return await _paymentService.GetPaymentByOrderIdAsync(orderId);
+    }
+
+    [HttpGet("payment/{paymentId}")]
+    [Authorize]
+    public async Task<ApiResponse<PaymentFinalResponse>> GetPaymentByPaymentId(string paymentId)
+    {
+        return await _paymentService.GetPaymentByPaymentIdAsync(paymentId);
     }
 
     [HttpPost("verify/{orderId}")]

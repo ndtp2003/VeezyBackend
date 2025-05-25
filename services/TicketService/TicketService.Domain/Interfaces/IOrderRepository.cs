@@ -18,4 +18,6 @@ public interface IOrderRepository
     Task<Event?> GetEventByIdAsync(string eventId);
     Task<User?> GetUserByIdAsync(string userId);
     Task<Payment> CreatePaymentVnPayAsync(Payment payment);
+    Task<Payment?> GetPaymentByOrderIdAsync(string id);
+    Task<Payment?> GetPaymentByPaymentIdAsync(string id);
 } 
