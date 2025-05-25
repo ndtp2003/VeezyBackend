@@ -1,6 +1,9 @@
 using Data.Mongo.Entities;
-using EventService.Application.DTOs;
+using EventService.Application.DTOs.Requests;
+using EventService.Application.DTOs.Responses;
+using EventService.Application.Common;
 using EventService.Application.Interfaces;
+using EventService.Application.Mappings;
 
 namespace EventService.Infrastructure.Services
 {
@@ -30,7 +33,7 @@ namespace EventService.Infrastructure.Services
                 };
 
                 var result = await _categoryRepository.CreateCategoryAsync(category);
-                return ApiResponse<CategoryResponseDto>.Success(MapToResponseDto(result));
+                return ApiResponse<CategoryResponseDto>.Success(EventMappingProfile.MapToResponseDto(result));
             }
             catch (Exception ex)
             {
@@ -46,7 +49,7 @@ namespace EventService.Infrastructure.Services
                 if (category == null)
                     return ApiResponse<CategoryResponseDto>.Fail(404, $"Category with ID {categoryId} not found.");
 
-                return ApiResponse<CategoryResponseDto>.Success(MapToResponseDto(category));
+                return ApiResponse<CategoryResponseDto>.Success(EventMappingProfile.MapToResponseDto(category));
             }
             catch (Exception ex)
             {
@@ -59,7 +62,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var categories = await _categoryRepository.GetAllCategoriesAsync();
-                var categoryDtos = categories.Select(MapToResponseDto).ToList();
+                var categoryDtos = categories.Select(EventMappingProfile.MapToResponseDto).ToList();
                 return ApiResponse<List<CategoryResponseDto>>.Success(categoryDtos);
             }
             catch (Exception ex)
@@ -85,7 +88,7 @@ namespace EventService.Infrastructure.Services
                 existingCategory.CategoryDescription = categoryDto.CategoryDescription;
 
                 var result = await _categoryRepository.UpdateCategoryAsync(existingCategory);
-                return ApiResponse<CategoryResponseDto>.Success(MapToResponseDto(result));
+                return ApiResponse<CategoryResponseDto>.Success(EventMappingProfile.MapToResponseDto(result));
             }
             catch (Exception ex)
             {
@@ -112,14 +115,6 @@ namespace EventService.Infrastructure.Services
             }
         }
 
-        private static CategoryResponseDto MapToResponseDto(Category category)
-        {
-            return new CategoryResponseDto
-            {
-                CategoryId = category.CategoryId,
-                CategoryName = category.CategoryName,
-                CategoryDescription = category.CategoryDescription
-            };
-        }
+
     }
 } 

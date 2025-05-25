@@ -1,4 +1,4 @@
-namespace EventService.Application.DTOs
+namespace EventService.Application.DTOs.Responses
 {
     public class CategoryResponseDto
     {

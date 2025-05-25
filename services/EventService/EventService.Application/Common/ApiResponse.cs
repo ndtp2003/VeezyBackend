@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace EventService.Application.DTOs
+namespace EventService.Application.Common
 {
     public class ApiResponse<T>
     {

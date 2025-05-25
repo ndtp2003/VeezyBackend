@@ -1,4 +1,6 @@
-namespace EventService.Application.DTOs
+using EventService.Application.Common;
+
+namespace EventService.Application.DTOs.Requests
 {
     public class CreateEventDto
     {

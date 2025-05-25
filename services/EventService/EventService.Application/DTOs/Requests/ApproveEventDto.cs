@@ -1,6 +1,6 @@
 using SharedPref.Enums;
 
-namespace EventService.Application.DTOs
+namespace EventService.Application.DTOs.Requests
 {
     public class ApproveEventDto
     {

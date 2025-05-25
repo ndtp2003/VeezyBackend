@@ -1,4 +1,4 @@
-namespace EventService.Application.DTOs
+namespace EventService.Application.Common
 {
     public class EventContentDto
     {

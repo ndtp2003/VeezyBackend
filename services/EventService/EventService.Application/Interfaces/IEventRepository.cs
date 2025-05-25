@@ -1,4 +1,5 @@
 using Data.Mongo.Entities;
+using EventService.Domain.Models;
 
 namespace EventService.Application.Interfaces
 {
@@ -22,16 +23,5 @@ namespace EventService.Application.Interfaces
         Task<List<Event>> GetEventsByAccountIdAsync(string accountId);
     }
 
-    public class EventSearchCriteria
-    {
-        public string? SearchTerm { get; set; }
-        public List<string>? Tags { get; set; }
-        public string? Location { get; set; }
-        public DateTime? StartFrom { get; set; }
-        public DateTime? StartTo { get; set; }
-        public List<string>? CategoryIds { get; set; }
-        public bool? IsApproved { get; set; }
-        public bool? IsActive { get; set; }
-        public bool OnlyUpcoming { get; set; } = true;
-    }
+
 } 

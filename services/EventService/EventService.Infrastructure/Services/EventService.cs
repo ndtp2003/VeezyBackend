@@ -1,6 +1,10 @@
 using Data.Mongo.Entities;
-using EventService.Application.DTOs;
+using EventService.Application.DTOs.Requests;
+using EventService.Application.DTOs.Responses;
+using EventService.Application.Common;
 using EventService.Application.Interfaces;
+using EventService.Application.Mappings;
+using EventService.Domain.Models;
 using SharedPref.Utils;
 using MongoDB.Driver;
 using SharedPref.Enums;
@@ -58,7 +62,7 @@ namespace EventService.Infrastructure.Services
                 }
 
                 var result = await _eventRepository.CreateEventAsync(@event);
-                return ApiResponse<EventResponseDto>.Success(MapToResponseDto(result));
+                return ApiResponse<EventResponseDto>.Success(EventMappingProfile.MapToResponseDto(result));
             }
             catch (Exception ex)
             {
@@ -74,7 +78,7 @@ namespace EventService.Infrastructure.Services
                 if (@event == null)
                     return ApiResponse<EventResponseDto>.Fail(404, $"Event with ID {eventId} not found.");
 
-                return ApiResponse<EventResponseDto>.Success(MapToResponseDto(@event));
+                return ApiResponse<EventResponseDto>.Success(EventMappingProfile.MapToResponseDto(@event));
             }
             catch (Exception ex)
             {
@@ -124,7 +128,7 @@ namespace EventService.Infrastructure.Services
                 @event.RejectionReason = approveEventDto.IsApproved == EventTime.Rejected ? null : approveEventDto.RejectionReason;
 
                 var result = await _eventRepository.UpdateEventAsync(@event);
-                return ApiResponse<EventResponseDto>.Success(MapToResponseDto(result));
+                return ApiResponse<EventResponseDto>.Success(EventMappingProfile.MapToResponseDto(result));
             }
             catch (Exception ex)
             {
@@ -340,7 +344,7 @@ namespace EventService.Infrastructure.Services
                 }
 
                 var updatedEvent = await _eventRepository.UpdateEventAsync(existingEvent);
-                return ApiResponse<EventResponseDto>.Success(MapToResponseDto(updatedEvent));
+                return ApiResponse<EventResponseDto>.Success(EventMappingProfile.MapToResponseDto(updatedEvent));
             }
             catch (Exception ex)
             {
@@ -357,7 +361,7 @@ namespace EventService.Infrastructure.Services
             var paginatedItems = events
                 .Skip((currentPage - 1) * pagination.PageSize)
                 .Take(pagination.PageSize)
-                .Select(MapToResponseDto)
+                .Select(EventMappingProfile.MapToResponseDto)
                 .ToList();
 
             return new PaginatedResponseDto<EventResponseDto>
@@ -371,35 +375,6 @@ namespace EventService.Infrastructure.Services
             };
         }
 
-        private EventResponseDto MapToResponseDto(Event @event)
-        {
-            return new EventResponseDto
-            {
-                EventId = @event.EventId,
-                EventName = @event.EventName,
-                EventDescription = @event.EventDescription,
-                EventCoverImageUrl = @event.EventCoverImageUrl,
-                EventLocation = @event.EventLocation,
-                StartAt = @event.StartAt,
-                EndAt = @event.EndAt,
-                Tags = @event.Tags,
-                CategoryIds = @event.CategoryIds,
-                Contents = @event.Contents.Select(c => new EventContentDto
-                {
-                    Position = c.Position,
-                    Description = c.Description,
-                    ImageUrl = c.ImageUrl
-                }).ToList(),
-                IsApproved = @event.IsApproved,
-                ApprovedBy = @event.ApprovedBy,
-                ApprovedAt = @event.ApprovedAt,
-                RejectionReason = @event.RejectionReason,
-                IsActive = @event.IsActive,
-                IsCancelled = @event.IsCancelled,
-                CreatedBy = @event.CreatedBy,
-                CreatedAt = @event.GetCreatedAtInVietnamTime(),
-                BankAccount = @event.BankAccount
-            };
-        }
+
     }
 } 

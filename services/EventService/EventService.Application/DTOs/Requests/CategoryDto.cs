@@ -1,4 +1,4 @@
-namespace EventService.Application.DTOs
+namespace EventService.Application.DTOs.Requests
 {
     public class CategoryDto
     {

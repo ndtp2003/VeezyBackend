@@ -1,6 +1,8 @@
 using SharedPref.Enums;
 
-namespace EventService.Application.DTOs
+using EventService.Application.Common;
+
+namespace EventService.Application.DTOs.Responses
 {
     public class EventResponseDto
     {
