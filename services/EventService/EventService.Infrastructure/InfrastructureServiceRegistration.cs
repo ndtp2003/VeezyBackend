@@ -12,10 +12,12 @@ namespace EventService.Infrastructure
             // Register repositories
             services.AddScoped<IEventRepository, EventRepository>();
             services.AddScoped<ICategoryRepository, CategoryRepository>();
+            services.AddScoped<IDiscountCodeRepository, DiscountCodeRepository>();
 
             // Register services
             services.AddScoped<IEventService, Services.EventService>();
             services.AddScoped<ICategoryService, CategoryService>();
+            services.AddScoped<IDiscountCodeService, DiscountCodeService>();
             services.AddScoped<IStorageService, StorageService>();
 
             return services;
