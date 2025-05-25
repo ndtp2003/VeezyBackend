@@ -24,7 +24,7 @@ namespace TicketService.Infrastructure
             services.AddScoped<IVnPayService, VnPayService>();
 
             // Register HttpClient for VietQR
-            services.AddHttpClient("VietQR");
+            //services.AddHttpClient("VietQR");
 
             return services;
         }

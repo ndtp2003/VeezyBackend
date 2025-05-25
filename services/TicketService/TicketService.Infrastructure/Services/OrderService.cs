@@ -187,7 +187,7 @@ public class OrderService : IOrderService
     {
         string prefix = "OI";
         string datePart = DateTime.UtcNow.ToString("yyMMdd");
-        string randomPart = GenerateRandomAlphaNumeric(8);
+        string randomPart = GenerateRandomAlphaNumeric(10);
         return prefix + datePart + randomPart;
     }
 

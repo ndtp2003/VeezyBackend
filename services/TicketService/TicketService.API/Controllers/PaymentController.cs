@@ -36,7 +36,7 @@ public class PaymentController : ControllerBase
         _vnPayService = vnPayService;
     }
 
-    [HttpPost("test-qr")]
+/*    [HttpPost("test-qr")]
     [AllowAnonymous]
     public async Task<ApiResponse<PaymentResponse>> TestCreateQR([FromBody] TestPaymentRequest testRequest)
     {
@@ -82,9 +82,9 @@ public class PaymentController : ControllerBase
         {
             return ApiResponse<PaymentResponse>.Fail(ex.Message);
         }
-    }
+    }*/
 
-    [HttpPost("test-qr2")]
+    /*[HttpPost("test-qr2")]
     [AllowAnonymous]
     public IActionResult GenerateQr([FromForm] string acc, string bank, long amount, string des)
     {
@@ -100,7 +100,7 @@ public class PaymentController : ControllerBase
         var url = $"https://qr.sepay.vn/img?acc={acc}&bank={bank}&amount={amount}&des={Uri.EscapeDataString(des)}";
 
         return Ok(new { qrUrl = url });
-    }
+    }*/
 
     [HttpPost("test-VnPay-Sanbox")]
     public IActionResult CreatePaymentUrlVnpay(PaymentInformationModel model)
@@ -165,12 +165,12 @@ public class PaymentController : ControllerBase
         }*/
 
 
-    [HttpPost("create/{orderId}")]
+/*    [HttpPost("create/{orderId}")]
     [Authorize]
     public async Task<ApiResponse<PaymentResponse>> CreatePayment(string orderId)
     {
         return await _paymentService.CreatePaymentAsync(orderId);
-    }
+    }*/
 
     [HttpGet("order/{orderId}")]
     [Authorize]
@@ -200,7 +200,7 @@ public class PaymentController : ControllerBase
     }
 }
 
-public class TestPaymentRequest
+/*public class TestPaymentRequest
 {
     public decimal Amount { get; set; }
-} 
+} */

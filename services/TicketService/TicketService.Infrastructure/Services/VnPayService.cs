@@ -48,7 +48,7 @@ public class VnPayService : IVnPayService
         return paymentUrl;
     }
 
-    private string GenerateRandomAlphaNumeric(int length)
+/*    private string GenerateRandomAlphaNumeric(int length)
     {
         const string chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
         var random = new Random();
@@ -62,7 +62,7 @@ public class VnPayService : IVnPayService
         string datePart = DateTime.UtcNow.ToString("yyMMdd");
         string randomPart = GenerateRandomAlphaNumeric(8);
         return prefix + datePart + randomPart;
-    }
+    }*/
 
     public PaymentResponseModel ExecutePaymentAsync(IQueryCollection collections)
     {
