@@ -1,11 +1,5 @@
-namespace IdentityService.Application.DTOs
+namespace IdentityService.Application.Common
 {
-    public class PaginationRequestDto
-    {
-        public int Page { get; set; } = 1;
-        public int PageSize { get; set; } = 20;
-    }
-
     public class PaginatedResponseDto<T>
     {
         public List<T> Items { get; set; } = new List<T>();

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IdentityService.Application.DTOs
+namespace IdentityService.Application.Common
 {
     public class ApiResponse<T>
     {

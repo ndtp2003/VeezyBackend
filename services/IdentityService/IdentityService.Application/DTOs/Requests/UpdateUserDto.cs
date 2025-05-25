@@ -2,16 +2,16 @@ using System.ComponentModel.DataAnnotations;
 using Data.Mongo.Entities;
 using SharedPref.Enums;
 
-namespace IdentityService.Application.DTOs
+namespace IdentityService.Application.DTOs.Requests
 {
     public class UpdateUserDto
     {
         [Required]
-        public string FullName { get; set; }
+        public string FullName { get; set; } = null!;
         
         [Required]
         [EmailAddress]
-        public string Email { get; set; }
+        public string Email { get; set; } = null!;
         
         [Phone]
         public string? Phone { get; set; }
