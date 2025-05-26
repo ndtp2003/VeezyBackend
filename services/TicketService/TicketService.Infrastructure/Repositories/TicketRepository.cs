@@ -24,6 +24,18 @@ namespace TicketService.Infrastructure.Repositories
             return await _tickets.Find(t => t.TicketId.ToString() == id).FirstOrDefaultAsync();
         }
 
+        public async Task<string> GetTicketNameAsync(string id)
+        {
+            var ticket = await _tickets.Find(t => t.TicketId.ToString() == id).FirstOrDefaultAsync();
+            return ticket.TicketName;
+        }
+
+        public async Task<string> GetEventNameAsync(string id)
+        {
+            var eventDetail = await _events.Find(e => e.EventId.ToString() == id).FirstOrDefaultAsync();
+            return eventDetail.EventName;
+        }
+
         public async Task<IEnumerable<Ticket>> GetAllAsync(int pageNumber, int pageSize)
         {
             return await _tickets.Find(_ => true)

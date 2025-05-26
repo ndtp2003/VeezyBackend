@@ -9,10 +9,12 @@ namespace TicketService.Infrastructure.Services;
 public class EmailService : IEmailService
 {
     private readonly EmailSettings _emailSettings;
+    private readonly ITicketService _ticketService;  
 
-    public EmailService(IOptions<EmailSettings> emailSettings)
+    public EmailService(IOptions<EmailSettings> emailSettings, ITicketService ticketService)
     {
         _emailSettings = emailSettings.Value;
+        _ticketService = ticketService;
     }
 
     private async Task SendEmailAsync(string email, string subject, string body)
@@ -138,16 +140,28 @@ public class EmailService : IEmailService
 
     public async Task SendTicketEmailAsync(string customerEmail, string customerName, OrderResponse order, List<TicketIssuedResponse> tickets)
     {
-        var ticketListHtml = string.Join("\n", tickets.Select(ticket => $@"
+        var ticketHtmlTasks = tickets.Select(async ticket =>
+        {
+            var eventName = await _ticketService.GetEventNameAsync(ticket.EventId);
+            var ticketName = await _ticketService.GetTicketNameAsync(ticket.TicketId);
+
+            return $@"
             <div style=""margin: 24px 0; padding: 16px; background-color: #f8f9fa; border-radius: 4px; border-left: 4px solid #1E40AF;"">
                 <img src=""{ticket.QrCodeUrl}"" alt=""Ticket QR Code"" style=""width: 200px; height: 200px; display: block; margin: 0 auto 16px auto;"">
                 <p style=""margin: 0; margin-bottom: 8px; font-size: 14px; color: #4b5563;"">
-                    <strong>Ticket ID:</strong> {ticket.TicketId}
+                    <strong>Event Name:</strong> {eventName}
                 </p>
                 <p style=""margin: 0; margin-bottom: 8px; font-size: 14px; color: #4b5563;"">
-                    <strong>QR Code:</strong> {ticket.QrCode}
+                    <strong>Ticket Name:</strong> {ticketName}
                 </p>
-            </div>"));
+            </div>";
+        });
+
+        // Chờ tất cả các task hoàn thành và trả về list string
+        var ticketHtmlList = await Task.WhenAll(ticketHtmlTasks);
+
+        // Gộp tất cả HTML ticket block lại
+        var ticketListHtml = string.Join("\n", ticketHtmlList);
 
         var content = $@"<div style=""text-align: center;"">
     <h1 style=""margin-bottom: 16px; font-size: 24px; font-weight: 600; color: #000000;"">
@@ -205,6 +219,7 @@ public class EmailService : IEmailService
         var headerText = "Your tickets for the event are ready";
         await SendEmailAsync(customerEmail, subject, GetEmailTemplate(content, headerText));
     }
+
 }
 
 public class EmailSettings

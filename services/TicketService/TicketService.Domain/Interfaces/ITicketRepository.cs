@@ -8,6 +8,8 @@ namespace TicketService.Domain.Interfaces
     public interface ITicketRepository
     {
         Task<Ticket> GetByIdAsync(string id);
+        Task<string> GetTicketNameAsync(string id);
+        Task<string> GetEventNameAsync(string id);
         Task<IEnumerable<Ticket>> GetAllAsync(int pageNumber, int pageSize);
         Task<IEnumerable<Ticket>> GetByEventIdAsync(string eventId, int pageNumber, int pageSize);
         Task<Ticket> CreateAsync(Ticket ticket);

@@ -39,6 +39,25 @@ namespace TicketService.Infrastructure.Services
                 return ApiResponse<TicketResponse>.Fail(ex.Message);
             }
         }
+        public async Task<string> GetTicketNameAsync(string id)
+        {
+            var ticketName = await _ticketRepository.GetTicketNameAsync(id);
+            if (!string.IsNullOrEmpty(ticketName))
+            {
+                return "None";
+            }
+            return ticketName;
+        }
+
+        public async Task<string> GetEventNameAsync(string id)
+        {
+            var eventName = await _ticketRepository.GetEventNameAsync(id);
+            if (!string.IsNullOrEmpty(eventName))
+            {
+                return "None";
+            }
+            return eventName;
+        }
 
         public async Task<ApiResponse<PaginatedResponseDto<TicketResponse>>> GetAllAsync(PaginationRequestDto request)
         {
