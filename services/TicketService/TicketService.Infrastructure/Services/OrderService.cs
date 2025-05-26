@@ -109,7 +109,7 @@ public class OrderService : IOrderService
         }
     }
 
-    public async Task<ApiResponse<OrderResponse>> CreateAsync(CreateOrderRequest request)
+    /*public async Task<ApiResponse<OrderResponse>> CreateAsync(CreateOrderRequest request)
     {
         try
         {
@@ -120,7 +120,7 @@ public class OrderService : IOrderService
             var eventDetail = await _orderRepository.GetEventByIdAsync(request.EventId);
             if (eventDetail == null)
                 return ApiResponse<OrderResponse>.Fail($"Event {request.EventId} is not exist!");
-
+        
             // Validate tickets and calculate total amount
             decimal totalAmount = 0;
             var orderItems = new List<TicketOrderItem>();
@@ -130,9 +130,13 @@ public class OrderService : IOrderService
                 var ticket = await _ticketRepository.GetByIdAsync(item.TicketId);
                 if (ticket == null)
                     return ApiResponse<OrderResponse>.Fail($"Ticket with ID {item.TicketId} not found");
+                if(ticket.MaxTicketsPerOrder is null or 0)
+                    ticket.MaxTicketsPerOrder = 5; // Default value if not set
 
+                if (ticket.MaxTicketsPerOrder < item.Quantity)
+                    return ApiResponse<OrderResponse>.Fail($"Cannot order more than {ticket.MaxTicketsPerOrder} tickets for {ticket.TicketName}");
                 if (ticket.QuantityAvailable < item.Quantity)
-                    return ApiResponse<OrderResponse>.Fail($"Not enough tickets available for {ticket.TicketName}");
+                    return ApiResponse<OrderResponse>.Fail($"Not enough tickets available for {ticket.TicketName}");                                          
 
                 var subtotal = ticket.TicketPrice * item.Quantity;
                 totalAmount += subtotal;
@@ -173,7 +177,124 @@ public class OrderService : IOrderService
         {
             return ApiResponse<OrderResponse>.Fail(ex.Message);
         }
+    }*/
+    public async Task<ApiResponse<OrderResponse>> CreateAsync(CreateOrderRequest request)
+    {
+        try
+        {
+            var customer = await _orderRepository.GetUserByIdAsync(request.CustomerId);
+            if (customer == null)
+                return ApiResponse<OrderResponse>.Fail($"User {request.CustomerId} does not exist!");
+
+            var eventDetail = await _orderRepository.GetEventByIdAsync(request.EventId);
+            if (eventDetail == null)
+                return ApiResponse<OrderResponse>.Fail($"Event {request.EventId} does not exist!");
+
+            decimal totalAmount = 0;
+            var orderItems = new List<TicketOrderItem>();
+            var ticketsToUpdate = new List<Ticket>();
+           
+            foreach (var item in request.Items)
+            {
+                var ticket = await _ticketRepository.GetByIdAsync(item.TicketId);
+                if (ticket == null)
+                    return ApiResponse<OrderResponse>.Fail($"Ticket with ID {item.TicketId} not found");
+
+                ticket.MaxTicketsPerOrder ??= 5;
+
+                if (item.Quantity > ticket.MaxTicketsPerOrder)
+                    return ApiResponse<OrderResponse>.Fail($"Cannot order more than {ticket.MaxTicketsPerOrder} tickets for {ticket.TicketName}");
+
+                if (item.Quantity > ticket.QuantityAvailable)
+                    return ApiResponse<OrderResponse>.Fail($"Not enough tickets available for {ticket.TicketName}");
+
+                var subtotal = ticket.TicketPrice * item.Quantity;
+                totalAmount += subtotal;
+
+                orderItems.Add(new TicketOrderItem
+                {
+                    TicketId = item.TicketId,
+                    TicketName = ticket.TicketName,
+                    Quantity = item.Quantity,
+                    PricePerTicket = ticket.TicketPrice,
+                    Subtotal = subtotal
+                });
+
+                ticket.QuantityAvailable -= item.Quantity;
+                ticket.QuantitySold += item.Quantity;
+                ticketsToUpdate.Add(ticket);
+            }
+
+            decimal discountAmount = 0;
+            string? trimmedCode = request.DiscountCode?.Trim();
+
+            if (!string.IsNullOrWhiteSpace(trimmedCode))
+            {
+                var discount = await _orderRepository.GetDiscountByCodeAsync(trimmedCode, request.EventId);
+                if (discount == null)
+                    return ApiResponse<OrderResponse>.Fail("Invalid or non-existent discount code.");
+
+                if (discount.ExpiredAt < DateTime.UtcNow)
+                    return ApiResponse<OrderResponse>.Fail("This discount code has expired.");
+
+                if (discount.UsedCount >= discount.MaxUsage)
+                    return ApiResponse<OrderResponse>.Fail("This discount code has been fully used.");
+
+                if (discount.Minimum.HasValue && totalAmount < discount.Minimum.Value)
+                    return ApiResponse<OrderResponse>.Fail($"Order total must be at least {discount.Minimum.Value:C} to apply this discount.");
+
+                switch (discount.DiscountType)
+                {
+                    case DiscountType.Fixed:
+                        discountAmount = discount.Value;
+                        break;
+
+                    case DiscountType.Percentage:
+                        var rawDiscount = totalAmount * (discount.Value / 100);
+                        discountAmount = discount.Maximum.HasValue
+                            ? Math.Min(rawDiscount, discount.Maximum.Value)
+                            : rawDiscount;
+                        break;
+                }
+
+                if (discountAmount > totalAmount)
+                    discountAmount = totalAmount;
+
+                discount.UsedCount += 1;
+                await _orderRepository.UpdateDiscountAsync(discount);
+            }
+
+            foreach (var ticket in ticketsToUpdate)
+            {
+                await _ticketRepository.UpdateAsync(ticket);
+            }
+
+            var finalAmount = totalAmount - discountAmount;
+
+            var order = new TicketOrder
+            {
+                OrderId = GenerateOrderCode(),
+                CustomerId = request.CustomerId,
+                EventId = request.EventId,
+                Items = orderItems,
+                DiscountCode = trimmedCode,
+                //DiscountAmount = discountAmount,
+                HoldUntil = DateTime.UtcNow.AddMinutes(15),
+                TotalAmount = finalAmount,
+                OrderStatus = TicketOrderStatus.Pending,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            var createdOrder = await _orderRepository.CreateAsync(order);
+            var response = _mapper.Map<OrderResponse>(createdOrder);
+            return ApiResponse<OrderResponse>.Succeed(response);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<OrderResponse>.Fail(ex.Message);
+        }
     }
+
 
     private string GenerateRandomAlphaNumeric(int length)
     {

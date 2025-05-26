@@ -108,6 +108,7 @@ namespace TicketService.Infrastructure.Services
                     TicketPrice = request.Price,
                     QuantityAvailable = request.Quantity,
                     QuantitySold = 0,
+                    MaxTicketsPerOrder = request.MaxTicketsPerOrder ?? 5,
                     StartSellAt = request.SaleStartTime ?? DateTime.UtcNow,
                     EndSellAt = request.SaleEndTime ?? DateTime.UtcNow.AddDays(30),
                     Status = true,

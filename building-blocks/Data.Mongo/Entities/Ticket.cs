@@ -30,6 +30,9 @@ namespace Data.Mongo.Entities
         [BsonElement("quantitySold")]
         public int QuantitySold { get; set; }
 
+        [BsonElement("maxTicketsPerOrder")]
+        public int? MaxTicketsPerOrder { get; set; }
+
         [BsonElement("startSellAt")]
         public DateTime StartSellAt { get; set; }
 

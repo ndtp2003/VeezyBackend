@@ -24,7 +24,7 @@ namespace TicketService.Application.DTOs.Requests
 
         public DateTime? SaleStartTime { get; set; }
         public DateTime? SaleEndTime { get; set; }
-        public int? MaxTicketsPerUser { get; set; }
+        public int? MaxTicketsPerOrder { get; set; }
         public bool IsTransferable { get; set; }
         public string? ImageUrl { get; set; }
     }

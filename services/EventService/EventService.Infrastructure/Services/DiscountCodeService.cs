@@ -52,13 +52,13 @@ namespace EventService.Infrastructure.Services
                 }
 
                 // Validate minimum and maximum constraints
-                if (createDiscountCodeDto.Minimum.HasValue && createDiscountCodeDto.Maximum.HasValue)
+                /*if (createDiscountCodeDto.Minimum.HasValue && createDiscountCodeDto.Maximum.HasValue)
                 {
                     if (createDiscountCodeDto.Minimum > createDiscountCodeDto.Maximum)
                     {
                         return ApiResponse<DiscountCodeResponseDto>.Fail(400, "Minimum amount cannot be greater than maximum amount.");
                     }
-                }
+                }*/
 
                 var discountCode = new DiscountCode
                 {

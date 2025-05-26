@@ -13,6 +13,7 @@ public class OrderRepository : IOrderRepository
     private readonly IMongoCollection<Event> _events;
     private readonly IMongoCollection<User> _users;
     private readonly IMongoCollection<Payment> _payments;
+    private readonly IMongoCollection<DiscountCode> _discountCodes;
 
     public OrderRepository(MongoDbContext context)
     {
@@ -20,12 +21,21 @@ public class OrderRepository : IOrderRepository
         _events = context.GetCollection<Event>("Events");
         _users = context.GetCollection<User>("Users");
         _payments = context.GetCollection<Payment>("Payments");
+        _discountCodes = context.GetCollection<DiscountCode>("DiscountCodes");
     }
 
     public async Task<TicketOrder?> GetByIdAsync(string id)
     {
         return await _orders.Find(o => o.OrderId.ToString() == id).FirstOrDefaultAsync();
     }
+
+    public async Task<DiscountCode?> GetDiscountByCodeAsync(string code, string eventId)
+    {
+        return await _discountCodes
+            .Find(d => d.Code == code && d.EventId == eventId)
+            .FirstOrDefaultAsync();
+    }
+
 
     public async Task<Payment?> GetPaymentByOrderIdAsync(string id)
     {
@@ -71,6 +81,12 @@ public class OrderRepository : IOrderRepository
     {
         await _orders.ReplaceOneAsync(o => o.OrderId == order.OrderId, order);
         return order;
+    }
+
+    public async Task<DiscountCode> UpdateDiscountAsync(DiscountCode discount)
+    {
+        await _discountCodes.ReplaceOneAsync(d => d.DiscountId == discount.DiscountId, discount);
+        return discount;
     }
 
     public async Task<bool> DeleteAsync(string id)
