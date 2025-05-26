@@ -1,4 +1,5 @@
 using TicketService.Application.Common;
+using TicketService.Application.DTOs.Requests;
 using TicketService.Application.DTOs.Responses;
 
 namespace TicketService.Application.Interfaces;
@@ -11,4 +12,5 @@ public interface ITicketIssuedService
     Task<ApiResponse<List<TicketIssuedResponse>>> GetByEventIdAsync(string eventId);
     Task<ApiResponse<TicketIssuedResponse>> GetByQrCodeAsync(string qrCode);
     Task<ApiResponse<List<TicketIssuedResponse>>> GetByEmailAsync(string email);
+    Task<ApiResponse<CheckInResponse>> CheckInAsync(CheckInRequest request);
 } 

@@ -1,6 +1,7 @@
 using Data.Mongo.Entities;
 using QRCoder;
 using TicketService.Application.Common;
+using TicketService.Application.DTOs.Requests;
 using TicketService.Application.DTOs.Responses;
 using TicketService.Application.Interfaces;
 using TicketService.Domain.Interfaces;

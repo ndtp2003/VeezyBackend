@@ -21,19 +21,22 @@ public class PaymentController : ControllerBase
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfiguration _configuration;
     private readonly IVnPayService _vnPayService;
+    private readonly ITicketIssuedService _ticketIssuedService;
 
     public PaymentController(
         IPaymentService paymentService, 
         IOrderService orderService,
         IHttpClientFactory httpClientFactory,
         IConfiguration configuration,
-        IVnPayService vnPayService)
+        IVnPayService vnPayService,
+        ITicketIssuedService ticketIssuedService)
     {
         _paymentService = paymentService;
         _orderService = orderService;
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
         _vnPayService = vnPayService;
+        _ticketIssuedService = ticketIssuedService;
     }
 
 /*    [HttpPost("test-qr")]
@@ -132,15 +135,16 @@ public class PaymentController : ControllerBase
         string orderCode = parts.Length >= 2 ? parts[1] : null;
         double amount = parts.Length == 3 ? double.Parse(parts[2]) : 0;
 
+        // Update order status
         var updateOrderStatus = await _orderService.UpdateStatusAsync(orderCode, "Paid");
         if (!updateOrderStatus.Success)
         {
             return ApiResponse<PaymentFinalResponse>.Fail("Failed to update order status");
         }
 
+        // Create payment record
         var payment = new PaymentFinalResponse
         {
-            //PaymentId = Guid.NewGuid(),
             OrderId = orderCode,
             Amount = amount.ToString(),
             PaymentMethod = PaymentMethod.VnPay,
@@ -153,8 +157,15 @@ public class PaymentController : ControllerBase
         {
             return ApiResponse<PaymentFinalResponse>.Fail("Failed to create payment record");
         }
-        return createPayment;
 
+        // Generate tickets for the order
+        var generateTickets = await _ticketIssuedService.GenerateTicketsAsync(orderCode);
+        if (!generateTickets.Success)
+        {
+            return ApiResponse<PaymentFinalResponse>.Fail($"Payment successful but failed to generate tickets: {generateTickets.Message}");
+        }
+
+        return createPayment;
     }
 
     /*    [HttpGet("PaymentCallbackVnpay")]
