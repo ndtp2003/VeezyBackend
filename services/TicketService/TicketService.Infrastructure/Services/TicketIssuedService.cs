@@ -1,0 +1,215 @@
+using Data.Mongo.Entities;
+using QRCoder;
+using TicketService.Application.Common;
+using TicketService.Application.DTOs.Requests;
+using TicketService.Application.DTOs.Responses;
+using TicketService.Application.Interfaces;
+using TicketService.Domain.Interfaces;
+
+namespace TicketService.Infrastructure.Services;
+
+public class TicketIssuedService : ITicketIssuedService
+{
+    private readonly ITicketIssuedRepository _ticketIssuedRepository;
+    private readonly IOrderRepository _orderRepository;
+    private readonly IStorageService _storageService;
+    private readonly IEmailService _emailService;
+
+    public TicketIssuedService(
+        ITicketIssuedRepository ticketIssuedRepository,
+        IOrderRepository orderRepository,
+        IStorageService storageService,
+        IEmailService emailService)
+    {
+        _ticketIssuedRepository = ticketIssuedRepository;
+        _orderRepository = orderRepository;
+        _storageService = storageService;
+        _emailService = emailService;
+    }
+
+    public async Task<ApiResponse<List<TicketIssuedResponse>>> GenerateTicketsAsync(string orderId)
+    {
+        try
+        {
+            // Get order details
+            var order = await _orderRepository.GetByIdAsync(orderId);
+            if (order == null)
+            {
+                return ApiResponse<List<TicketIssuedResponse>>.Fail("Order not found");
+            }
+
+            // Get customer details
+            var customer = await _orderRepository.GetUserByIdAsync(order.CustomerId);
+            if (customer == null)
+            {
+                return ApiResponse<List<TicketIssuedResponse>>.Fail("Customer not found");
+            }
+
+            // Check if tickets already exist for this order
+            var existingTickets = await _ticketIssuedRepository.GetByOrderIdAsync(orderId);
+            if (existingTickets.Any())
+            {
+                return ApiResponse<List<TicketIssuedResponse>>.Succeed(existingTickets.Select(MapToResponse).ToList());
+            }
+
+            var tickets = new List<TicketIssued>();
+
+            // Generate tickets for each item in order
+            foreach (var item in order.Items)
+            {
+                for (int i = 0; i < item.Quantity; i++)
+                {
+                    var ticketIssued = new TicketIssued
+                    {
+                        IssuedId = Guid.NewGuid(),
+                        TicketOrderId = orderId,
+                        TicketId = item.TicketId,
+                        EventId = order.EventId,
+                        QrCode = GenerateUniqueCode(),
+                        Used = false,
+                        IssuedToEmail = customer.Email,
+                        CreatedAt = DateTime.UtcNow
+                    };
+
+                    // Generate QR code
+                    var qrCodeBytes = GenerateQrCode(ticketIssued.QrCode);
+                    
+                    // Upload QR code to Supabase
+                    var fileName = $"{ticketIssued.IssuedId}.png";
+                    ticketIssued.QrCodeUrl = await _storageService.UploadQrCodeImageAsync(qrCodeBytes, fileName);
+
+                    tickets.Add(ticketIssued);
+                }
+            }
+
+            // Save tickets to database
+            await _ticketIssuedRepository.CreateBulkAsync(tickets);
+
+            // Send email with tickets
+            var orderResponse = new OrderResponse
+            {
+                OrderId = order.OrderId,
+                CustomerId = order.CustomerId,
+                TotalAmount = order.TotalAmount,
+                OrderStatus = order.OrderStatus,
+                CreatedAt = order.CreatedAt
+            };
+
+            var ticketResponses = tickets.Select(MapToResponse).ToList();
+            await _emailService.SendTicketEmailAsync(customer.Email, customer.FullName, orderResponse, ticketResponses);
+
+            return ApiResponse<List<TicketIssuedResponse>>.Succeed(ticketResponses);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<List<TicketIssuedResponse>>.Fail($"Failed to generate tickets: {ex.Message}");
+        }
+    }
+
+    public async Task<ApiResponse<TicketIssuedResponse>> GetByIdAsync(string issuedId)
+    {
+        try
+        {
+            var ticket = await _ticketIssuedRepository.GetByIdAsync(issuedId);
+            if (ticket == null)
+            {
+                return ApiResponse<TicketIssuedResponse>.Fail("Ticket not found");
+            }
+
+            return ApiResponse<TicketIssuedResponse>.Succeed(MapToResponse(ticket));
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<TicketIssuedResponse>.Fail($"Failed to get ticket: {ex.Message}");
+        }
+    }
+
+    public async Task<ApiResponse<List<TicketIssuedResponse>>> GetByOrderIdAsync(string orderId)
+    {
+        try
+        {
+            var tickets = await _ticketIssuedRepository.GetByOrderIdAsync(orderId);
+            return ApiResponse<List<TicketIssuedResponse>>.Succeed(tickets.Select(MapToResponse).ToList());
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<List<TicketIssuedResponse>>.Fail($"Failed to get tickets: {ex.Message}");
+        }
+    }
+
+    public async Task<ApiResponse<List<TicketIssuedResponse>>> GetByEventIdAsync(string eventId)
+    {
+        try
+        {
+            var tickets = await _ticketIssuedRepository.GetByEventIdAsync(eventId);
+            return ApiResponse<List<TicketIssuedResponse>>.Succeed(tickets.Select(MapToResponse).ToList());
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<List<TicketIssuedResponse>>.Fail($"Failed to get tickets: {ex.Message}");
+        }
+    }
+
+    public async Task<ApiResponse<TicketIssuedResponse>> GetByQrCodeAsync(string qrCode)
+    {
+        try
+        {
+            var ticket = await _ticketIssuedRepository.GetByQrCodeAsync(qrCode);
+            if (ticket == null)
+            {
+                return ApiResponse<TicketIssuedResponse>.Fail("Ticket not found");
+            }
+
+            return ApiResponse<TicketIssuedResponse>.Succeed(MapToResponse(ticket));
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<TicketIssuedResponse>.Fail($"Failed to get ticket: {ex.Message}");
+        }
+    }
+
+    public async Task<ApiResponse<List<TicketIssuedResponse>>> GetByEmailAsync(string email)
+    {
+        try
+        {
+            var tickets = await _ticketIssuedRepository.GetByEmailAsync(email);
+            return ApiResponse<List<TicketIssuedResponse>>.Succeed(tickets.Select(MapToResponse).ToList());
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<List<TicketIssuedResponse>>.Fail($"Failed to get tickets: {ex.Message}");
+        }
+    }
+
+    private string GenerateUniqueCode()
+    {
+        return $"VZ-{Guid.NewGuid().ToString("N").Substring(0, 8).ToUpper()}";
+    }
+
+    private byte[] GenerateQrCode(string content)
+    {
+        using var qrGenerator = new QRCodeGenerator();
+        using var qrCodeData = qrGenerator.CreateQrCode(content, QRCodeGenerator.ECCLevel.Q);
+        using var qrCode = new PngByteQRCode(qrCodeData);
+        return qrCode.GetGraphic(20);
+    }
+
+    private static TicketIssuedResponse MapToResponse(TicketIssued ticket)
+    {
+        return new TicketIssuedResponse
+        {
+            IssuedId = ticket.IssuedId.ToString(),
+            TicketOrderId = ticket.TicketOrderId,
+            TicketId = ticket.TicketId,
+            EventId = ticket.EventId,
+            QrCode = ticket.QrCode,
+            QrCodeUrl = ticket.QrCodeUrl,
+            Used = ticket.Used,
+            CheckedInAt = ticket.CheckedInAt,
+            CheckedInBy = ticket.CheckedInBy,
+            FaceImageUrl = ticket.FaceImageUrl,
+            IssuedToEmail = ticket.IssuedToEmail,
+            CreatedAt = ticket.CreatedAt
+        };
+    }
+} 

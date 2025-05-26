@@ -61,8 +61,7 @@ builder.Services.AddHttpClient();
 builder.Services.AddScoped<Data.Postgre.SupabaseStorageService>();
 
 // Add Ticket Services
-// builder.Services.AddTicketServices(builder.Configuration);
-builder.Services.AddInfrastructureServices();
+builder.Services.AddInfrastructureServices(builder.Configuration);
 
 // Configure JWT Settings
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSettings"));
