@@ -6,8 +6,8 @@ namespace TicketService.Application.DTOs.Responses
     {
         public Guid TicketId { get; set; }
         public string EventId { get; set; }
-        public string TicketName { get; set; }
-        public string TicketDescription { get; set; }
+        public string? TicketName { get; set; }
+        public string? TicketDescription { get; set; }
         public decimal TicketPrice { get; set; }
         public int QuantityAvailable { get; set; }
         public int QuantitySold { get; set; }
