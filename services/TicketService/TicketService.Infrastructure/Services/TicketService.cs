@@ -42,7 +42,7 @@ namespace TicketService.Infrastructure.Services
         public async Task<string> GetTicketNameAsync(string id)
         {
             var ticketName = await _ticketRepository.GetTicketNameAsync(id);
-            if (!string.IsNullOrEmpty(ticketName))
+            if (string.IsNullOrEmpty(ticketName))
             {
                 return "None";
             }
@@ -52,7 +52,7 @@ namespace TicketService.Infrastructure.Services
         public async Task<string> GetEventNameAsync(string id)
         {
             var eventName = await _ticketRepository.GetEventNameAsync(id);
-            if (!string.IsNullOrEmpty(eventName))
+            if (string.IsNullOrEmpty(eventName))
             {
                 return "None";
             }

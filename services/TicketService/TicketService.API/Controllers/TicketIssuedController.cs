@@ -3,6 +3,9 @@ using Microsoft.AspNetCore.Mvc;
 using TicketService.Application.Common;
 using TicketService.Application.DTOs.Responses;
 using TicketService.Application.Interfaces;
+//using ZXing;
+using System.Drawing;
+using ZXing.Windows.Compatibility;
 
 namespace TicketService.API.Controllers;
 
@@ -56,4 +59,113 @@ public class TicketIssuedController : ControllerBase
     {
         return await _ticketIssuedService.GetByEmailAsync(email);
     }
-} 
+
+    /*[HttpPost("checkin")]
+    [Authorize(Roles = "Admin,EventManager")]
+    public async Task<ApiResponse<TicketIssuedResponse>> UploadImage(IFormFile file)
+    {
+        try
+        {
+            if (file == null || file.Length == 0)
+            {
+                return ApiResponse<TicketIssuedResponse>.Fail("No file was uploaded");
+            }
+
+            // Ki?m tra ??nh d?ng file
+            var extension = Path.GetExtension(file.FileName).ToLower();
+            if (!new[] { ".jpg", ".jpeg", ".png", ".gif" }.Contains(extension))
+            {
+                return ApiResponse<TicketIssuedResponse>.Fail("Invalid file format. Only jpg, jpeg, png, and gif are allowed.");
+            }
+
+            // ??c file thành m?ng byte
+            using var memoryStream = new MemoryStream();
+            await file.CopyToAsync(memoryStream);
+            var fileBytes = memoryStream.ToArray();
+
+            // Convert sang base64 và upload
+            var base64String = Convert.ToBase64String(fileBytes);
+            var mimeType = file.ContentType;
+            var base64FileData = $"data:{mimeType};base64,{base64String}";
+
+            // T?o tên file v?i GUID
+            var fileName = $"{Guid.NewGuid()}{extension}";
+            
+
+            var ticketIssuedResponse = await _ticketIssuedService.GetByQrCodeAsync(fileName);
+
+            return ApiResponse<TicketIssuedResponse>.Succeed(ticketIssuedResponse);
+        }
+        catch (Exception ex)
+        {
+            return  ApiResponse<TicketIssuedResponse>.Fail("An error occurred while uploading the file");
+        }
+    }*/
+
+    [HttpPost("checkin")]
+    [Authorize(Roles = "Admin,EventManager")]
+    public async Task<ApiResponse<TicketIssuedResponse>> UploadImage(IFormFile file)
+    {
+        try
+        {
+            if (file == null || file.Length == 0)
+                return ApiResponse<TicketIssuedResponse>.Fail("No file was uploaded");
+
+            var extension = Path.GetExtension(file.FileName).ToLower();
+            if (!new[] { ".jpg", ".jpeg", ".png", ".gif" }.Contains(extension))
+                return ApiResponse<TicketIssuedResponse>.Fail("Invalid file format. Only jpg, jpeg, png, and gif are allowed.");
+
+            using var memoryStream = new MemoryStream();
+            await file.CopyToAsync(memoryStream);
+            var fileBytes = memoryStream.ToArray();
+
+            var decodedContent = DecodeQrCodeFromImage(fileBytes);
+            if (string.IsNullOrEmpty(decodedContent))
+                return ApiResponse<TicketIssuedResponse>.Fail("Could not decode QR code from the image.");
+
+            var ticketIssuedResponse = await _ticketIssuedService.GetByQrCodeAsync(decodedContent);
+            return ticketIssuedResponse;
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<TicketIssuedResponse>.Fail("An error occurred while processing the image.");
+        }
+    }
+    private string? DecodeQrCodeFromImage(byte[] imageBytes)
+    {
+        using var ms = new MemoryStream(imageBytes);
+        using var bitmap = new Bitmap(ms);
+
+        var reader = new BarcodeReader
+        {
+            AutoRotate = true,
+            TryInverted = true
+        };
+
+        var result = reader.Decode(bitmap);
+        return result?.Text;
+    }
+
+    [HttpPost("checkinMobile")]
+    [Authorize(Roles = "Admin,EventManager")]
+    public async Task<ApiResponse<TicketIssuedResponse>> CheckInByQrContent([FromBody] QrContentRequest request)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(request.QrContent))
+                return ApiResponse<TicketIssuedResponse>.Fail("QR content is required");
+
+            var ticketIssuedResponse = await _ticketIssuedService.GetByQrCodeAsync(request.QrContent);
+            return ticketIssuedResponse;
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<TicketIssuedResponse>.Fail("An error occurred during check-in");
+        }
+    }
+
+    public class QrContentRequest
+    {
+        public string QrContent { get; set; }
+    }
+}
