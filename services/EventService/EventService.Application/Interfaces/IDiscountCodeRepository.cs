@@ -13,5 +13,6 @@ namespace EventService.Application.Interfaces
         Task<bool> IsDiscountCodeExistsAsync(string eventId, string code, Guid? excludeId = null);
         Task<List<DiscountCode>> GetActiveDiscountCodesAsync(string eventId);
         Task<bool> IncrementUsageCountAsync(Guid discountId);
+        Task<List<DiscountCode>> GetAllDiscountCodesAsync();
     }
 } 

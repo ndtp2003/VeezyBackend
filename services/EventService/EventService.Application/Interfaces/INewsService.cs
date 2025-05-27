@@ -1,0 +1,21 @@
+using EventService.Application.DTOs.Requests;
+using EventService.Application.DTOs.Responses;
+using EventService.Application.Common;
+using Data.Mongo.Entities;
+
+namespace EventService.Application.Interfaces
+{
+    public interface INewsService
+    {
+        Task<ApiResponse<NewsResponseDto>> CreateNewsAsync(CreateNewsDto news);
+        Task<ApiResponse<NewsResponseDto>> GetNewsByIdAsync(Guid newsId);
+        Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetNewsByAuthorAsync(PaginationRequestDto pagination, string authorId);
+        Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetNewsByEventAsync(PaginationRequestDto pagination, string eventId);
+        Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetAllNewsAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<NewsResponseHomeDto>>> GetAllNewsHomeAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetAllNewsActiveAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetAllNewsInactiveAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<NewsResponseDto>> UpdateNewsAsync(Guid newsId, UpdateNewsDto updateNewsDto);
+        Task<ApiResponse<bool>> DeleteNewsAsync(Guid newsId);
+    }
+} 

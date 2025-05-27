@@ -13,11 +13,13 @@ namespace EventService.Infrastructure
             services.AddScoped<IEventRepository, EventRepository>();
             services.AddScoped<ICategoryRepository, CategoryRepository>();
             services.AddScoped<IDiscountCodeRepository, DiscountCodeRepository>();
+            services.AddScoped<INewsRepository, NewsRepository>();
 
             // Register services
             services.AddScoped<IEventService, Services.EventService>();
             services.AddScoped<ICategoryService, CategoryService>();
             services.AddScoped<IDiscountCodeService, DiscountCodeService>();
+            services.AddScoped<INewsService, NewsService>();
             services.AddScoped<IStorageService, StorageService>();
 
             return services;

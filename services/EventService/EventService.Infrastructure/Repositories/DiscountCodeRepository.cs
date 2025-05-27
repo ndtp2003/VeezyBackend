@@ -37,6 +37,10 @@ namespace EventService.Infrastructure.Repositories
         {
             return await _discountCodes.Find(d => d.EventId == eventId).ToListAsync();
         }
+        public async Task<List<DiscountCode>> GetAllDiscountCodesAsync()
+        {
+            return await _discountCodes.Find(_ => true).ToListAsync();
+        }
 
         public async Task<DiscountCode> UpdateDiscountCodeAsync(DiscountCode discountCode)
         {

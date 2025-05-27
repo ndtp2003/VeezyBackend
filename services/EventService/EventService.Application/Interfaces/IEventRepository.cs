@@ -5,6 +5,7 @@ namespace EventService.Application.Interfaces
 {
     public interface IEventRepository
     {
+        Task<bool> CheckUserExist(string userId);
         Task<Event> CreateEventAsync(Event @event);
         Task<Event?> GetEventByIdAsync(Guid eventId);
         Task<Account?> GetAccountByAccountId(string accountId);
