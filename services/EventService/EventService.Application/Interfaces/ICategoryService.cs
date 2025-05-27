@@ -1,6 +1,4 @@
-using EventService.Application.DTOs.Requests;
-using EventService.Application.DTOs.Responses;
-using EventService.Application.Common;
+using EventService.Application.DTOs;
 
 namespace EventService.Application.Interfaces
 {

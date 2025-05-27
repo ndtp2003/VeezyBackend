@@ -55,8 +55,6 @@ builder.Services.AddScoped<IEventService, EventService.Infrastructure.Services.E
 builder.Services.AddScoped<IStorageService, StorageService>();
 builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
-builder.Services.AddScoped<IDiscountCodeRepository, DiscountCodeRepository>();
-builder.Services.AddScoped<IDiscountCodeService, DiscountCodeService>();
 
 // Configure Swagger with OAuth 2.0
 builder.Services.AddEndpointsApiExplorer();
