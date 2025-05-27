@@ -14,5 +14,6 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<DiscountValidationResponseDto>> ValidateDiscountCodeAsync(ValidateDiscountCodeDto validateDiscountCodeDto);
         Task<ApiResponse<bool>> UseDiscountCodeAsync(string eventId, string code);
         Task<ApiResponse<List<DiscountCodeResponseDto>>> GetActiveDiscountCodesAsync(string eventId);
+        Task<ApiResponse<PaginatedResponseDto<DiscountCodeResponseDto>>> GetAllDiscountCodesAsync(PaginationRequestDto pagination);
     }
 } 

@@ -114,7 +114,5 @@ namespace EventService.Infrastructure.Services
                 return ApiResponse<bool>.Fail(500, "An error occurred while deleting the category.");
             }
         }
-
-
     }
 } 

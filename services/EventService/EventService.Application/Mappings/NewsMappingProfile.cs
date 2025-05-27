@@ -1,0 +1,41 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using Data.Mongo.Entities;
+using EventService.Application.DTOs.Responses;
+
+namespace EventService.Application.Mappings
+{
+    public class NewsMappingProfile
+    {
+        public static NewsResponseDto MapToResponseDto(News news)
+        {
+            return new NewsResponseDto
+            {
+                NewsId = news.NewsId,
+                EventId = news.EventId,
+                NewsDescription = news.NewsDescription,
+                NewsTitle = news.NewsTitle,
+                NewsContent = news.NewsContent,
+                AuthorId = news.AuthorId,
+                Status = news.Status,
+                CreatedAt = news.GetCreatedAtInVietnamTime(),
+                UpdatedAt = news.GetUpdatedAtInVietnamTime()
+            };
+        }
+
+        public static NewsResponseHomeDto MapToResponseHomeDto(News news)
+        {
+            return new NewsResponseHomeDto
+            {
+                NewsId = news.NewsId,
+                NewsDescription = news.NewsDescription,
+                NewsTitle = news.NewsTitle,
+                CreatedAt = news.GetCreatedAtInVietnamTime(),
+                UpdatedAt = news.GetUpdatedAtInVietnamTime()
+            };
+        }
+    }
+}

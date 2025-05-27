@@ -102,6 +102,43 @@ namespace EventService.Infrastructure.Services
             }
         }
 
+        public async Task<ApiResponse<PaginatedResponseDto<DiscountCodeResponseDto>>> GetAllDiscountCodesAsync(PaginationRequestDto pagination)
+        {
+            try
+            {
+                var discountCodes = await _discountCodeRepository.GetAllDiscountCodesAsync();
+                var paginatedDiscountCodes = PaginateDiscountCodes(discountCodes, pagination);
+                return ApiResponse<PaginatedResponseDto<DiscountCodeResponseDto>>.Success(paginatedDiscountCodes);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<DiscountCodeResponseDto>>.Fail(500, "An error occurred while searching events.");
+            }
+        }
+
+        private PaginatedResponseDto<DiscountCodeResponseDto> PaginateDiscountCodes(List<DiscountCode> discountCodes, PaginationRequestDto pagination)
+        {
+            var totalItems = discountCodes.Count;
+            var totalPages = (int)Math.Ceiling(totalItems / (double)pagination.PageSize);
+            var currentPage = pagination.Page;
+
+            var paginatedItems = discountCodes
+                .Skip((currentPage - 1) * pagination.PageSize)
+                .Take(pagination.PageSize)
+                .Select(DiscountCodeMappingProfile.MapToResponseDto)
+                .ToList();
+
+            return new PaginatedResponseDto<DiscountCodeResponseDto>
+            {
+                Items = paginatedItems,
+                TotalItems = totalItems,
+                TotalPages = totalPages,
+                CurrentPage = currentPage,
+                HasNextPage = currentPage < totalPages,
+                HasPreviousPage = currentPage > 1
+            };
+        }
+
         public async Task<ApiResponse<List<DiscountCodeResponseDto>>> GetDiscountCodesByEventIdAsync(string eventId)
         {
             try
