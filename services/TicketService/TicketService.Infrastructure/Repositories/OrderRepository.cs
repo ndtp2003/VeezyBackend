@@ -1,0 +1,128 @@
+using Data.Mongo;
+using Data.Mongo.Entities;
+using MongoDB.Driver;
+using TicketService.Application.DTOs.Responses;
+using TicketService.Domain.Interfaces;
+using TicketService.Domain.Models;
+
+namespace TicketService.Infrastructure.Repositories;
+
+public class OrderRepository : IOrderRepository
+{
+    private readonly IMongoCollection<TicketOrder> _orders;
+    private readonly IMongoCollection<Event> _events;
+    private readonly IMongoCollection<User> _users;
+    private readonly IMongoCollection<Payment> _payments;
+    private readonly IMongoCollection<DiscountCode> _discountCodes;
+
+    public OrderRepository(MongoDbContext context)
+    {
+        _orders = context.GetCollection<TicketOrder>("TicketOrders");
+        _events = context.GetCollection<Event>("Events");
+        _users = context.GetCollection<User>("Users");
+        _payments = context.GetCollection<Payment>("Payments");
+        _discountCodes = context.GetCollection<DiscountCode>("DiscountCodes");
+    }
+
+    public async Task<TicketOrder?> GetByIdAsync(string id)
+    {
+        return await _orders.Find(o => o.OrderId.ToString() == id).FirstOrDefaultAsync();
+    }
+
+    public async Task<DiscountCode?> GetDiscountByCodeAsync(string code, string eventId)
+    {
+        return await _discountCodes
+            .Find(d => d.Code == code && d.EventId == eventId)
+            .FirstOrDefaultAsync();
+    }
+
+
+    public async Task<Payment?> GetPaymentByOrderIdAsync(string id)
+    {
+        return await _payments.Find(p => p.OrderId.ToString() == id).FirstOrDefaultAsync();
+    }
+
+    public async Task<Payment?> GetPaymentByPaymentIdAsync(string id)
+    {
+        return await _payments.Find(p => p.PaymentId.ToString() == id).FirstOrDefaultAsync();
+    }
+
+    public async Task<List<TicketOrder>> GetAllAsync(int pageNumber, int pageSize)
+    {
+        return await _orders.Find(_ => true)
+            .Skip((pageNumber - 1) * pageSize)
+            .Limit(pageSize)
+            .ToListAsync();
+    }
+
+    public async Task<List<TicketOrder>> GetByCustomerIdAsync(string customerId, int pageNumber, int pageSize)
+    {
+        return await _orders.Find(o => o.CustomerId == customerId)
+            .Skip((pageNumber - 1) * pageSize)
+            .Limit(pageSize)
+            .ToListAsync();
+    }
+
+    public async Task<List<TicketOrder>> GetByEventIdAsync(string eventId, int pageNumber, int pageSize)
+    {
+        return await _orders.Find(o => o.EventId.ToString() == eventId)
+            .Skip((pageNumber - 1) * pageSize)
+            .Limit(pageSize)
+            .ToListAsync();
+    }
+
+    public async Task<TicketOrder> CreateAsync(TicketOrder order)
+    {
+        await _orders.InsertOneAsync(order);
+        return order;
+    }
+
+    public async Task<TicketOrder> UpdateAsync(TicketOrder order)
+    {
+        await _orders.ReplaceOneAsync(o => o.OrderId == order.OrderId, order);
+        return order;
+    }
+
+    public async Task<DiscountCode> UpdateDiscountAsync(DiscountCode discount)
+    {
+        await _discountCodes.ReplaceOneAsync(d => d.DiscountId == discount.DiscountId, discount);
+        return discount;
+    }
+
+    public async Task<bool> DeleteAsync(string id)
+    {
+        var result = await _orders.DeleteOneAsync(o => o.OrderId.ToString() == id);
+        return result.DeletedCount > 0;
+    }
+
+    public async Task<long> GetTotalCountAsync()
+    {
+        return await _orders.CountDocumentsAsync(_ => true);
+    }
+
+    public async Task<long> GetTotalCountByCustomerIdAsync(string customerId)
+    {
+        return await _orders.CountDocumentsAsync(o => o.CustomerId == customerId);
+    }
+
+    public async Task<long> GetTotalCountByEventIdAsync(string eventId)
+    {
+        return await _orders.CountDocumentsAsync(o => o.EventId.ToString() == eventId);
+    }
+
+    public async Task<Event?> GetEventByIdAsync(string eventId)
+    {
+        return await _events.Find(e => e.EventId.ToString() == eventId).FirstOrDefaultAsync();
+    }
+
+    public async Task<User?> GetUserByIdAsync(string userId)
+    {
+        return await _users.Find(u => u.UserId.ToString() == userId).FirstOrDefaultAsync();
+    }
+
+    public async Task<Payment?> CreatePaymentVnPayAsync(Payment payment)
+    {
+        await _payments.InsertOneAsync(payment);
+        return payment;
+    }
+} 

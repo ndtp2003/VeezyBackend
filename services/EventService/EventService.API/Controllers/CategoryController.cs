@@ -1,4 +1,6 @@
-using EventService.Application.DTOs;
+using EventService.Application.DTOs.Requests;
+using EventService.Application.DTOs.Responses;
+using EventService.Application.Common;
 using EventService.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;

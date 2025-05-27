@@ -1,10 +1,12 @@
 using Data.Mongo.Entities;
-using IdentityService.Application.DTOs;
+using IdentityService.Application.DTOs.Requests;
+using IdentityService.Application.Common;
 using IdentityService.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SharedPref.Enums;
 using Microsoft.AspNetCore.Http;
+using System.Security.Claims;
 
 namespace IdentityService.API.Controllers
 {
@@ -22,269 +24,142 @@ namespace IdentityService.API.Controllers
 
         [HttpGet]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<PaginatedResponseDto<User>>> GetAllUsers([FromQuery] PaginationRequestDto request)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllUsers([FromQuery] PaginationRequestDto request)
         {
-            try
+            var result = await _userService.GetAllUsersAsync(request.Page, request.PageSize);
+            if (!result.Flag)
             {
-                var result = await _userService.GetAllUsersAsync(request.Page, request.PageSize);
-                return Ok(result);
+                return StatusCode(result.Code, result);
             }
-            catch (Exception ex)
-            {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
-            }
+            return Ok(result);
         }
 
         [HttpGet("event-managers")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<PaginatedResponseDto<User>>> GetAllEventManagers([FromQuery] PaginationRequestDto request)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllEventManagers([FromQuery] PaginationRequestDto request)
         {
-            try
+            var result = await _userService.GetUsersByRoleAsync(Role.EventManager, request.Page, request.PageSize);
+            if (!result.Flag)
             {
-                var result = await _userService.GetUsersByRoleAsync(Role.EventManager, request.Page, request.PageSize);
-                return Ok(result);
+                return StatusCode(result.Code, result);
             }
-            catch (Exception ex)
-            {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
-            }
+            return Ok(result);
         }
 
         [HttpGet("collaborators")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<PaginatedResponseDto<User>>> GetAllCollaborators([FromQuery] PaginationRequestDto request)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllCollaborators([FromQuery] PaginationRequestDto request)
         {
-            try
+            var result = await _userService.GetUsersByRoleAsync(Role.Collaborator, request.Page, request.PageSize);
+            if (!result.Flag)
             {
-                var result = await _userService.GetUsersByRoleAsync(Role.Collaborator, request.Page, request.PageSize);
-                return Ok(result);
+                return StatusCode(result.Code, result);
             }
-            catch (Exception ex)
-            {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
-            }
+            return Ok(result);
         }
 
         [HttpGet("inactive")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<PaginatedResponseDto<User>>> GetAllInactiveUsers([FromQuery] PaginationRequestDto request)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllInactiveUsers([FromQuery] PaginationRequestDto request)
         {
-            try
+            var result = await _userService.GetAllInactiveUsersAsync(request.Page, request.PageSize);
+            if (!result.Flag)
             {
-                var result = await _userService.GetAllInactiveUsersAsync(request.Page, request.PageSize);
-                return Ok(result);
+                return StatusCode(result.Code, result);
             }
-            catch (Exception ex)
-            {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
-            }
+            return Ok(result);
         }
 
         [HttpGet("{userId}")]
-        public async Task<ActionResult<User>> GetUserById(Guid userId)
+        public async Task<ActionResult<ApiResponse<User>>> GetUserById(Guid userId)
         {
-            try
+            var result = await _userService.GetUserByIdAsync(userId);
+            if (!result.Flag)
             {
-                var result = await _userService.GetUserByIdAsync(userId);
-                if (result == null)
-                {
-                    return NotFound(new Messenger
-                    {
-                        Code = 404,
-                        Flag = false,
-                        Status = "User not found"
-                    });
-                }
-                return Ok(result);
+                return StatusCode(result.Code, result);
             }
-            catch (Exception ex)
-            {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
-            }
+            return Ok(result);
         }
 
         [HttpPut("{userId}")]
-        public async Task<ActionResult> UpdateUser(Guid userId, User updateDto)
+        [Authorize]
+        public async Task<ActionResult<ApiResponse<bool>>> UpdateUser(Guid userId, [FromBody] UpdateUserDto updateDto)
         {
-            try
+            // Get current user ID from token
+            var currentUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(currentUserId))
             {
-                var result = await _userService.UpdateUserAsync(userId, updateDto);
-                if (!result)
-                {
-                    return NotFound(new Messenger
-                    {
-                        Code = 404,
-                        Flag = false,
-                        Status = "User not found"
-                    });
-                }
-                return Ok(new Messenger
-                {
-                    Code = 200,
-                    Flag = true,
-                    Status = "User updated successfully"
-                });
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
-            catch (Exception ex)
+
+            // Check if user is trying to update their own profile or is an admin
+            var isAdmin = User.IsInRole("Admin");
+            if (currentUserId != userId.ToString() && !isAdmin)
             {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
+                return Forbid();
             }
+
+            var result = await _userService.UpdateUserAsync(userId, updateDto);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
         }
 
         [HttpPut("{userId}/categories")]
-        public async Task<ActionResult> UpdateUserCategories(Guid userId, List<Category> categories)
+        public async Task<ActionResult<ApiResponse<bool>>> UpdateUserCategories(Guid userId, List<Category> categories)
         {
-            try
+            var result = await _userService.UpdateUserCategoriesAsync(userId, categories);
+            if (!result.Flag)
             {
-                var result = await _userService.UpdateUserCategoriesAsync(userId, categories);
-                if (!result)
-                {
-                    return NotFound(new Messenger
-                    {
-                        Code = 404,
-                        Flag = false,
-                        Status = "User not found"
-                    });
-                }
-                return Ok(new Messenger
-                {
-                    Code = 200,
-                    Flag = true,
-                    Status = "User categories updated successfully"
-                });
+                return StatusCode(result.Code, result);
             }
-            catch (Exception ex)
-            {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
-            }
+            return Ok(result);
         }
 
         [HttpGet("{userId}/config")]
-        public async Task<ActionResult<UserConfigDto>> GetUserConfig(Guid userId)
+        public async Task<ActionResult<ApiResponse<UserConfigDto>>> GetUserConfig(Guid userId)
         {
-            try
+            var result = await _userService.GetUserConfigAsync(userId);
+            if (!result.Flag)
             {
-                var result = await _userService.GetUserConfigAsync(userId);
-                return Ok(result);
+                return StatusCode(result.Code, result);
             }
-            catch (Exception ex)
-            {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
-            }
+            return Ok(result);
         }
 
         [HttpPut("{userId}/config")]
-        public async Task<ActionResult> UpdateUserConfig(Guid userId, UserConfigDto configDto)
+        public async Task<ActionResult<ApiResponse<bool>>> UpdateUserConfig(Guid userId, UserConfigDto configDto)
         {
-            try
+            var result = await _userService.UpdateUserConfigAsync(userId, configDto);
+            if (!result.Flag)
             {
-                var result = await _userService.UpdateUserConfigAsync(userId, configDto);
-                if (!result)
-                {
-                    return NotFound(new Messenger
-                    {
-                        Code = 404,
-                        Flag = false,
-                        Status = "User config not found"
-                    });
-                }
-                return Ok(new Messenger
-                {
-                    Code = 200,
-                    Flag = true,
-                    Status = "User config updated successfully"
-                });
+                return StatusCode(result.Code, result);
             }
-            catch (Exception ex)
-            {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
-            }
+            return Ok(result);
         }
 
-        [HttpPut("{userId}/avatar")]
-        [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> UpdateAvatar(Guid userId, IFormFile avatarFile)
+        [HttpPost("{userId}/avatar")]
+        public async Task<ActionResult<ApiResponse<string>>> UpdateAvatar(Guid userId, IFormFile avatarFile)
         {
-            try
+            var result = await _userService.UpdateAvatarUrlAsync(userId, avatarFile);
+            if (!result.Flag)
             {
-                if (avatarFile == null || avatarFile.Length == 0)
-                    return BadRequest(new Messenger { Code = 400, Status = "No file uploaded" });
-
-                var newAvatarUrl = await _userService.UpdateAvatarUrlAsync(userId, avatarFile);
-                return Ok(new Messenger { Code = 200, Status = "Avatar updated successfully", Data = new { AvatarUrl = newAvatarUrl } });
+                return StatusCode(result.Code, result);
             }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new Messenger { Code = 500, Status = ex.Message });
-            }
+            return Ok(result);
         }
 
         [HttpGet("{userId}/avatar")]
-        public async Task<IActionResult> GetUserAvatar(Guid userId)
+        public async Task<ActionResult<ApiResponse<string>>> GetAvatar(Guid userId)
         {
-            try
+            var result = await _userService.GetUserAvatarUrlAsync(userId);
+            if (!result.Flag)
             {
-                var avatarUrl = await _userService.GetUserAvatarUrlAsync(userId);
-                return Ok(new Messenger 
-                { 
-                    Code = 200, 
-                    Status = "Success", 
-                    Data = new { AvatarUrl = avatarUrl } 
-                });
+                return StatusCode(result.Code, result);
             }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new Messenger 
-                { 
-                    Code = 500, 
-                    Status = ex.Message 
-                });
-            }
+            return Ok(result);
         }
     }
 } 

@@ -1,6 +1,7 @@
-﻿using SharedPref.Utils;
-using MongoDB.Bson;
+﻿using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
+using SharedPref.Enums;
+using SharedPref.Utils;
 using System;
 
 namespace Data.Mongo.Entities
@@ -41,7 +42,8 @@ namespace Data.Mongo.Entities
         public List<EventContent> Contents { get; set; } = new();
 
         [BsonElement("isApproved")]
-        public bool IsApproved { get; set; }
+        [BsonRepresentation(BsonType.String)]
+        public EventTime IsApproved { get; set; }
 
         [BsonElement("approvedBy")]
         [BsonIgnoreIfNull]
@@ -105,5 +107,12 @@ namespace Data.Mongo.Entities
             return positions.Distinct().Count() == positions.Count &&
                    positions.All(p => p >= 1 && p <= 5);
         }
+
+        public bool ValidateDateTime()
+        {
+            // EndAt phải >= StartAt và >= thời điểm hiện tại
+            return EndAt >= StartAt && EndAt >= DateTime.UtcNow;
+        }
+
     }
 }

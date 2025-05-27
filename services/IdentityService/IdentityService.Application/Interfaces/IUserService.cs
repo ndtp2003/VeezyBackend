@@ -1,5 +1,6 @@
 using Data.Mongo.Entities;
-using IdentityService.Application.DTOs;
+using IdentityService.Application.DTOs.Requests;
+using IdentityService.Application.Common;
 using SharedPref.Enums;
 using Microsoft.AspNetCore.Http;
 
@@ -7,18 +8,19 @@ namespace IdentityService.Application.Interfaces
 {
     public interface IUserService
     {
-        Task<User> GetUserByIdAsync(Guid userId);
-        Task<User> GetUserByAccountIdAsync(string accountId);
-        Task<PaginatedResponseDto<User>> GetAllUsersAsync(int page, int pageSize);
-        Task<PaginatedResponseDto<User>> GetAllAdminUsersAsync(int page, int pageSize);
-        Task<PaginatedResponseDto<User>> GetAllCustomerUsersAsync(int page, int pageSize);
-        Task<PaginatedResponseDto<User>> GetAllInactiveUsersAsync(int page, int pageSize);
-        Task<PaginatedResponseDto<User>> GetUsersByRoleAsync(Role role, int page, int pageSize);
-        Task<bool> UpdateUserAsync(Guid userId, User updateDto);
-        Task<bool> UpdateUserCategoriesAsync(Guid userId, List<Category> categories);
-        Task<UserConfigDto> GetUserConfigAsync(Guid userId);
-        Task<bool> UpdateUserConfigAsync(Guid userId, UserConfigDto configDto);
-        Task<string> UpdateAvatarUrlAsync(Guid userId, IFormFile avatarFile);
-        Task<string> GetUserAvatarUrlAsync(Guid userId);
+        Task<ApiResponse<User>> GetUserByIdAsync(Guid userId);
+        Task<ApiResponse<User>> GetUserByEmailAsync(string email);
+        Task<ApiResponse<User>> GetUserByAccountIdAsync(string accountId);
+        Task<ApiResponse<PaginatedResponseDto<User>>> GetAllUsersAsync(int page, int pageSize);
+        Task<ApiResponse<PaginatedResponseDto<User>>> GetAllAdminUsersAsync(int page, int pageSize);
+        Task<ApiResponse<PaginatedResponseDto<User>>> GetAllCustomerUsersAsync(int page, int pageSize);
+        Task<ApiResponse<PaginatedResponseDto<User>>> GetAllInactiveUsersAsync(int page, int pageSize);
+        Task<ApiResponse<PaginatedResponseDto<User>>> GetUsersByRoleAsync(Role role, int page, int pageSize);
+        Task<ApiResponse<bool>> UpdateUserAsync(Guid userId, UpdateUserDto updateDto);
+        Task<ApiResponse<bool>> UpdateUserCategoriesAsync(Guid userId, List<Category> categories);
+        Task<ApiResponse<UserConfigDto>> GetUserConfigAsync(Guid userId);
+        Task<ApiResponse<bool>> UpdateUserConfigAsync(Guid userId, UserConfigDto configDto);
+        Task<ApiResponse<string>> UpdateAvatarUrlAsync(Guid userId, IFormFile avatarFile);
+        Task<ApiResponse<string>> GetUserAvatarUrlAsync(Guid userId);
     }
 } 

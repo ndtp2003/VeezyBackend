@@ -1,4 +1,5 @@
-using IdentityService.Application.DTOs;
+using IdentityService.Application.DTOs.Requests;
+using IdentityService.Application.DTOs.Responses;
 using IdentityService.Application.Common;
 
 namespace IdentityService.Application.Interfaces
@@ -8,7 +9,7 @@ namespace IdentityService.Application.Interfaces
         Task<ApiResponse<AuthResponseDto>> RegisterAsync(RegisterAccountDto registerDto);
         Task<ApiResponse<AuthResponseDto>> LoginAsync(LoginAccountDto loginDto);
         Task<ApiResponse<AccountResponseDto>> GetAccountByIdAsync(Guid accountId);
-        Task<ApiResponse<AccountResponseDto>> UpdateAccountAsync(Guid accountId, UpdateAccountDto updateDto);
+        Task<ApiResponse<AccountResponseDto>> UpdateAccountAsync(Guid accountId, RegisterAccountDto updateDto);
         Task<ApiResponse<bool>> ChangePasswordAsync(Guid accountId, ChangePasswordDto changePasswordDto);
         Task<ApiResponse<bool>> DeactivateAccountAsync(Guid accountId);
         Task<ApiResponse<bool>> ActivateAccountAsync(Guid accountId);
@@ -17,7 +18,7 @@ namespace IdentityService.Application.Interfaces
         
         // Email verification and password reset
         Task<ApiResponse<bool>> VerifyEmailAsync(VerifyEmailDto verifyEmailDto);
-        Task<ApiResponse<bool>> ResendVerificationAsync(ResendVerificationDto resendDto);
+        Task<ApiResponse<bool>> ResendVerificationCodeAsync(ResendVerificationDto resendDto);
         Task<ApiResponse<bool>> ForgotPasswordAsync(ForgotPasswordDto forgotPasswordDto);
         Task<ApiResponse<bool>> ResetPasswordAsync(ResetPasswordDto resetPasswordDto);
         

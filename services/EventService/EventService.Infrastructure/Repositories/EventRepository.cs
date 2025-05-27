@@ -1,21 +1,33 @@
 using Data.Mongo;
 using Data.Mongo.Entities;
 using EventService.Application.Interfaces;
+using EventService.Domain.Models;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 using MongoDB.Bson;
+using SharedPref.Enums;
 
 namespace EventService.Infrastructure.Repositories
 {
     public class EventRepository : IEventRepository
     {
         private readonly IMongoCollection<Event> _events;
+        private readonly IMongoCollection<Category> _categories;
+        private readonly IMongoCollection<Account> _accounts;
 
         public EventRepository(IOptions<MongoDbSettings> settings)
         {
             var client = new MongoClient(settings.Value.ConnectionString);
             var database = client.GetDatabase(settings.Value.DatabaseName);
             _events = database.GetCollection<Event>("Events");
+            _categories = database.GetCollection<Category>("Categories");
+            _accounts = database.GetCollection<Account>("Accounts");
+        }
+
+        public async Task<Account?> GetAccountByAccountId(string accountId)
+        {
+            return await _accounts.Find(a => a.AccountId.ToString() == accountId).FirstOrDefaultAsync() 
+                   ?? throw new KeyNotFoundException($"Account with ID {accountId} not found.");
         }
 
         public async Task<Event> CreateEventAsync(Event @event)
@@ -29,6 +41,11 @@ namespace EventService.Infrastructure.Repositories
             return await _events.Find(e => e.EventId == eventId).FirstOrDefaultAsync();
         }
 
+        public async Task<Category?> GetCategoryByIdAsync(Guid categoryId)
+        {
+            return await _categories.Find(c => c.CategoryId == categoryId).FirstOrDefaultAsync();
+        }
+
         public async Task<List<Event>> GetEventsByCreatorAsync(string creatorId)
         {
             return await _events.Find(e => e.CreatedBy == creatorId).ToListAsync();
@@ -36,7 +53,7 @@ namespace EventService.Infrastructure.Repositories
 
         public async Task<List<Event>> GetPendingEventsAsync()
         {
-            return await _events.Find(e => !e.IsApproved && !e.IsCancelled && e.IsActive).ToListAsync();
+            return await _events.Find(e => e.IsApproved == EventTime.Pending && !e.IsCancelled && e.IsActive).ToListAsync();
         }
 
         public async Task<Event> UpdateEventAsync(Event @event)
@@ -47,17 +64,17 @@ namespace EventService.Infrastructure.Repositories
 
         public async Task<List<Event>> GetApprovedEventsAsync()
         {
-            return await _events.Find(e => e.IsApproved && !e.IsCancelled && e.IsActive).ToListAsync();
+            return await _events.Find(e => e.IsApproved == EventTime.Approved && !e.IsCancelled && e.IsActive).ToListAsync();
         }
 
         public async Task<List<Event>> GetRejectedEventsAsync()
         {
-            return await _events.Find(e => !e.IsApproved && !e.IsCancelled && e.RejectionReason != null).ToListAsync();
+            return await _events.Find(e => e.IsApproved == EventTime.Rejected && !e.IsCancelled).ToListAsync();
         }
 
         public async Task<List<Event>> GetEventsByCategoryAsync(string categoryId)
         {
-            return await _events.Find(e => e.CategoryIds.Contains(categoryId) && e.IsApproved && !e.IsCancelled && e.IsActive).ToListAsync();
+            return await _events.Find(e => e.CategoryIds.Contains(categoryId) && e.IsApproved == EventTime.Approved && !e.IsCancelled && e.IsActive).ToListAsync();
         }
 
         public async Task<List<Event>> SearchEventsAsync(EventSearchCriteria criteria)
@@ -109,7 +126,7 @@ namespace EventService.Infrastructure.Repositories
             // Lọc theo trạng thái
             if (criteria.IsApproved.HasValue)
             {
-                filters.Add(builder.Eq(e => e.IsApproved, criteria.IsApproved.Value));
+                filters.Add(builder.Eq(e => e.IsApproved == EventTime.Approved, criteria.IsApproved.Value));
             }
             if (criteria.IsActive.HasValue)
             {
@@ -133,6 +150,21 @@ namespace EventService.Infrastructure.Repositories
                 .Find(combinedFilter)
                 .SortBy(e => e.StartAt)
                 .ToListAsync();
+        }
+
+        public async Task<List<Event>> GetAllEventsAsync()
+        {
+            return await _events.Find(_ => true).ToListAsync();
+        }
+
+        public async Task<List<Event>> GetCanceledEventsAsync()
+        {
+            return await _events.Find(e => e.IsCancelled == true).ToListAsync();
+        }
+
+        public async Task<List<Event>> GetEventsByAccountIdAsync(string accountId)
+        {
+            return await _events.Find(e => e.CreatedBy == accountId).ToListAsync();
         }
     }
 } 

@@ -1,0 +1,55 @@
+using Data.Mongo.Entities;
+using IdentityService.Application.DTOs.Responses;
+using IdentityService.Application.Common;
+
+namespace IdentityService.Application.Mappings
+{
+    public static class IdentityMappingProfile
+    {
+        public static AccountResponseDto MapToResponseDto(Account account, User user)
+        {
+            return new AccountResponseDto
+            {
+                AccountId = account.AccountId,
+                UserId = user.UserId,
+                Username = account.Username,
+                Email = account.Email,
+                Phone = user.Phone,
+                Role = account.Role,
+                Gender = user.Gender,
+                Avatar = user.AvatarUrl,
+                IsActive = account.IsActive,
+                IsEmailVerified = account.IsEmailVerified,
+                CreatedAt = account.GetCreatedAtInVietnamTime(),
+                LastLogin = account.GetLastLoginInVietnamTime(),
+                IsOnline = account.IsOnline,
+                LastActiveAt = account.GetLastActiveAtInVietnamTime(),
+                LastLoginDevice = account.LastLoginDevice,
+                LastLoginIP = account.LastLoginIP,
+                LastLoginLocation = account.LastLoginLocation,
+                UserConfig = null, // Will be populated separately if needed
+                CurrentSession = null, // Will be populated separately if needed
+                Categories = user.Categories ?? new List<Category>()
+            };
+        }
+
+        public static AuthResponseDto MapToAuthResponseDto(string accessToken, string refreshToken, Account account, User user)
+        {
+            return new AuthResponseDto
+            {
+                AccessToken = accessToken,
+                RefreshToken = refreshToken,
+                Account = MapToResponseDto(account, user)
+            };
+        }
+
+        public static UserCategoryDto MapToUserCategoryDto(Category category)
+        {
+            return new UserCategoryDto
+            {
+                CategoryId = category.CategoryId,
+                CategoryName = category.CategoryName
+            };
+        }
+    }
+} 

@@ -1,5 +1,8 @@
-using EventService.Application.DTOs;
+using EventService.Application.DTOs.Requests;
+using EventService.Application.DTOs.Responses;
+using EventService.Application.Common;
 using EventService.Application.Interfaces;
+using EventService.Domain.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -213,6 +216,45 @@ namespace EventService.API.Controllers
             {
                 return StatusCode(500, ApiResponse<bool>.Fail(500, "An error occurred while deleting the image"));
             }
+        }
+
+        [HttpGet]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetAllEvents([FromQuery] PaginationRequestDto pagination)
+        {
+            var result = await _eventService.GetAllEventsAsync(pagination);
+            return Ok(result);
+        }
+
+        [HttpGet("canceled")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetCanceledEvents([FromQuery] PaginationRequestDto pagination)
+        {
+            var result = await _eventService.GetCanceledEventsAsync(pagination);
+            return Ok(result);
+        }
+
+        [HttpGet("account/{accountId}")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetEventsByAccountId(string accountId, [FromQuery] PaginationRequestDto pagination)
+        {
+            var result = await _eventService.GetEventsByAccountIdAsync(accountId, pagination);
+            return Ok(result);
+        }
+
+        [HttpPut("{eventId}")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<EventResponseDto>>> UpdateEvent(Guid eventId, [FromBody] UpdateEventDto updateEventDto)
+        {
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(userId))
+            {
+                return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "Invalid token: missing user id"));
+            }
+
+            var result = await _eventService.UpdateEventAsync(eventId, updateEventDto, userId);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
         }
     }
 } 

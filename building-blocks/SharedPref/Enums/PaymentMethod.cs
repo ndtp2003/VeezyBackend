@@ -2,8 +2,9 @@
 {
     public enum PaymentMethod
     {
-        VNPay = 0,
+        VietQR = 0,
         Momo = 1,
-        Other = 2
+        VnPay = 2,
+        Other = 3
     }
 }

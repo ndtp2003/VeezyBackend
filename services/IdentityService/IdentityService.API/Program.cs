@@ -1,14 +1,12 @@
 using Data.Mongo;
 using Data.Postgre;
-using IdentityService.Application.Interfaces;
-using IdentityService.Infrastructure.Repositories;
+using IdentityService.Infrastructure;
 using IdentityService.Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Text;
-using IdentityService.API.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -49,14 +47,8 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
-// Đăng ký repositories
-builder.Services.AddScoped<IAccountRepository, AccountRepository>();
-
-// Đăng ký services
-builder.Services.AddScoped<IAccountService, AccountService>();
-builder.Services.AddScoped<IUserService, UserService>();
-builder.Services.AddScoped<IJwtService, JwtService>();
-builder.Services.AddScoped<IEmailService, EmailService>();
+// Đăng ký Infrastructure services
+builder.Services.AddInfrastructureServices();
 
 // Đăng ký HttpClient và SupabaseStorageService
 builder.Services.AddHttpClient();
@@ -118,7 +110,6 @@ builder.Services.AddCors(options =>
     });
 });*/
 
-builder.Services.AddSignalR();
 
 var app = builder.Build();
 
@@ -138,6 +129,5 @@ app.UseCors("AllowLocalhost5173");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-app.MapHub<NotificationHub>("/notificationHub");
 
 app.Run();
