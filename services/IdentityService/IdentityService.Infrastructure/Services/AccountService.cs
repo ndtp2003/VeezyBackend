@@ -344,8 +344,8 @@ namespace IdentityService.Infrastructure.Services
             try
             {
                 var verificationCode = await GetValidVerificationCodeAsync(
-                    resetPasswordDto.Email,
-                    resetPasswordDto.VerificationCode,
+                    resetPasswordDto.Email, 
+                    resetPasswordDto.VerificationCode, 
                     "PasswordReset");
 
                 if (verificationCode == null)
