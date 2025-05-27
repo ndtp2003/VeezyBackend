@@ -6,6 +6,7 @@ using System.Security.Claims;
 using System.Linq;
 using Microsoft.AspNetCore.SignalR;
 using IdentityService.API.Hubs;
+using IdentityService.Application.Common;
 
 namespace IdentityService.API.Controllers
 {
@@ -23,511 +24,516 @@ namespace IdentityService.API.Controllers
         }
 
         [HttpPost("register")]
-        public async Task<ActionResult<Messenger>> Register(RegisterAccountDto registerDto)
+        public async Task<ActionResult<ApiResponse<AuthResponseDto>>> Register(RegisterAccountDto registerDto)
         {
             try
             {
                 var result = await _accountService.RegisterAsync(registerDto);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message,
-                });
+                return BadRequest(ApiResponse<AuthResponseDto>.Fail(400, ex.Message));
             }
         }
 
         [HttpPost("create-admin")]
-        //[Authorize(Roles = "Admin")]
-        public async Task<ActionResult<AuthResponseDto>> CreateAdmin(RegisterAccountDto registerDto)
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<AuthResponseDto>>> CreateAdmin(RegisterAccountDto registerDto)
         {
             try
             {
                 var result = await _accountService.CreateAdminAsync(registerDto);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(ApiResponse<AuthResponseDto>.Fail(400, ex.Message));
             }
         }
 
         [HttpGet]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<PaginatedResponseDto<AccountResponseDto>>> GetAllAccounts([FromQuery] PaginationRequestDto request)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<AccountResponseDto>>>> GetAllAccounts([FromQuery] PaginationRequestDto request)
         {
             try
             {
                 var result = await _accountService.GetAllAccountsAsync(request.Page, request.PageSize);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
+                return BadRequest(ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Fail(400, ex.Message));
             }
         }
 
         [HttpGet("admins")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<PaginatedResponseDto<AccountResponseDto>>> GetAllAdmins([FromQuery] PaginationRequestDto request)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<AccountResponseDto>>>> GetAllAdmins([FromQuery] PaginationRequestDto request)
         {
             try
             {
                 var result = await _accountService.GetAllAdminsAsync(request.Page, request.PageSize);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new Messenger
+                return BadRequest(ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Fail(400, ex.Message));
+            }
+        }
+
+        [HttpGet("users")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<AccountResponseDto>>>> GetAllUsers([FromQuery] PaginationRequestDto request)
+        {
+            try
+            {
+                var result = await _accountService.GetAllUsersAsync(request.Page, request.PageSize);
+                if (!result.Flag)
                 {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
+                    return StatusCode(result.Code, result);
+                }
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Fail(400, ex.Message));
+            }
+        }
+
+        [HttpGet("event-managers")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<AccountResponseDto>>>> GetAllEventManagers([FromQuery] PaginationRequestDto request)
+        {
+            try
+            {
+                var result = await _accountService.GetAllEventManagersAsync(request.Page, request.PageSize);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Fail(400, ex.Message));
+            }
+        }
+
+        [HttpGet("collaborators")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<AccountResponseDto>>>> GetAllCollaborators([FromQuery] PaginationRequestDto request)
+        {
+            try
+            {
+                var result = await _accountService.GetAllCollaboratorsAsync(request.Page, request.PageSize);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Fail(400, ex.Message));
             }
         }
 
         [HttpGet("{accountId}")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<AccountResponseDto>> GetAccountById(Guid accountId)
+        public async Task<ActionResult<ApiResponse<AccountResponseDto>>> GetAccountById(Guid accountId)
         {
             try
             {
                 var result = await _accountService.GetAccountByIdAsync(accountId);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(ApiResponse<AccountResponseDto>.Fail(400, ex.Message));
             }
         }
 
         [HttpPost("login")]
-        public async Task<ActionResult<AuthResponseDto>> Login(LoginAccountDto loginDto)
+        public async Task<ActionResult<ApiResponse<AuthResponseDto>>> Login(LoginAccountDto loginDto)
         {
             try
             {
                 var result = await _accountService.LoginAsync(loginDto);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(ApiResponse<AuthResponseDto>.Fail(400, ex.Message));
             }
         }
 
         [HttpGet("profile")]
         [Authorize]
-        public async Task<IActionResult> GetProfile()
+        public async Task<ActionResult<ApiResponse<AccountResponseDto>>> GetProfile()
         {
             try
             {
                 var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
                 if (string.IsNullOrEmpty(subClaim))
                 {
-                    return BadRequest(new Messenger
-                    {
-                        Code = 400,
-                        Flag = false,
-                        Status = "Invalid token: missing sub claim"
-                    });
+                    return BadRequest(ApiResponse<AccountResponseDto>.Fail(400, "Invalid token: missing user id"));
                 }
 
                 if (!Guid.TryParse(subClaim, out Guid accountId))
                 {
-                    return BadRequest(new Messenger
-                    {
-                        Code = 400,
-                        Flag = false,
-                        Status = "Invalid token: sub claim is not a valid GUID"
-                    });
+                    return BadRequest(ApiResponse<AccountResponseDto>.Fail(400, "Invalid token: user id is not a valid GUID"));
                 }
 
-                var account = await _accountService.GetAccountByIdAsync(accountId);
-                return Ok(new Messenger
+                var result = await _accountService.GetAccountByIdAsync(accountId);
+                if (!result.Flag)
                 {
-                    Code = 200,
-                    Flag = true,
-                    Status = "Get profile successfully",
-                    Data = account
-                });
+                    return StatusCode(result.Code, result);
+                }
+                return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
+                return BadRequest(ApiResponse<AccountResponseDto>.Fail(400, ex.Message));
             }
         }
 
         [Authorize]
         [HttpPut("profile")]
-        public async Task<ActionResult<AccountResponseDto>> UpdateProfile([FromBody] UpdateAccountDto updateDto)
+        public async Task<ActionResult<ApiResponse<AccountResponseDto>>> UpdateProfile(UpdateAccountDto updateDto)
         {
-            if (updateDto == null)
-            {
-                return BadRequest(new { message = "Input is null" });
-            }
-            if (!ModelState.IsValid)
-            {
-                var errors = ModelState
-                    .Where(x => x.Value.Errors.Count > 0)
-                    .Select(x => new
-                    {
-                        Field = x.Key,
-                        Errors = x.Value.Errors.Select(e => e.ErrorMessage).ToArray()
-                    });
-                return BadRequest(new
-                {
-                    message = "Invalid input",
-                    details = errors
-                });
-            }
             try
             {
                 var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
                 if (string.IsNullOrEmpty(userId))
                 {
-                    return BadRequest(new Messenger
-                    {
-                        Code = 400,
-                        Flag = false,
-                        Status = "Invalid token: missing sub claim"
-                    });
+                    return BadRequest(ApiResponse<AccountResponseDto>.Fail(400, "Invalid token: missing user id"));
                 }
 
                 if (!Guid.TryParse(userId, out Guid accountId))
                 {
-                    return BadRequest(new Messenger
-                    {
-                        Code = 400,
-                        Flag = false,
-                        Status = "Invalid token: sub claim is not a valid GUID"
-                    });
+                    return BadRequest(ApiResponse<AccountResponseDto>.Fail(400, "Invalid token: user id is not a valid GUID"));
                 }
 
                 var result = await _accountService.UpdateAccountAsync(accountId, updateDto);
-                await _hubContext.Clients.All.SendAsync("ReceiveNotification", $"User {result.Username} updated profile.");
-                return Ok(new { message = "User information updated successfully", data = result });
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
+                await _hubContext.Clients.All.SendAsync("ReceiveNotification", $"User {result.Data.Username} updated profile.");
+                return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(ApiResponse<AccountResponseDto>.Fail(400, ex.Message));
             }
         }
 
         [Authorize]
         [HttpPost("change-password")]
-        public async Task<ActionResult> ChangePassword(ChangePasswordDto changePasswordDto)
+        public async Task<ActionResult<ApiResponse<bool>>> ChangePassword(ChangePasswordDto changePasswordDto)
         {
             try
             {
                 var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
                 if (string.IsNullOrEmpty(userId))
                 {
-                    return BadRequest(new Messenger
-                    {
-                        Code = 400,
-                        Flag = false,
-                        Status = "Invalid token: missing sub claim"
-                    });
+                    return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
                 }
 
                 if (!Guid.TryParse(userId, out Guid accountId))
                 {
-                    return BadRequest(new Messenger
-                    {
-                        Code = 400,
-                        Flag = false,
-                        Status = "Invalid token: sub claim is not a valid GUID"
-                    });
+                    return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: user id is not a valid GUID"));
                 }
 
                 var result = await _accountService.ChangePasswordAsync(accountId, changePasswordDto);
-                return Ok(new { message = "Password changed successfully" });
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
+                return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(ApiResponse<bool>.Fail(400, ex.Message));
             }
         }
 
         [Authorize]
         [HttpPost("logout")]
-        public async Task<ActionResult> Logout()
+        public async Task<ActionResult<ApiResponse<bool>>> Logout()
         {
             try
             {
-                var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-                if (string.IsNullOrEmpty(subClaim))
+                var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(userId))
                 {
-                    return BadRequest(new Messenger
-                    {
-                        Code = 400,
-                        Flag = false,
-                        Status = "Invalid token: missing sub claim"
-                    });
+                    return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
                 }
 
-                if (!Guid.TryParse(subClaim, out Guid accountId))
+                if (!Guid.TryParse(userId, out Guid accountId))
                 {
-                    return BadRequest(new Messenger
-                    {
-                        Code = 400,
-                        Flag = false,
-                        Status = "Invalid token: sub claim is not a valid GUID"
-                    });
+                    return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: user id is not a valid GUID"));
                 }
 
                 var result = await _accountService.LogoutAsync(accountId);
-                return Ok(new Messenger
+                if (!result.Flag)
                 {
-                    Code = 200,
-                    Flag = true,
-                    Status = "Logged out successfully"
-                });
-            }
-            catch (Exception ex)
-            {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
-            }
-        }
-
-        [HttpPost("refresh-token")]
-        public async Task<ActionResult<AuthResponseDto>> RefreshToken([FromBody] string refreshToken)
-        {
-            try
-            {
-                var result = await _accountService.RefreshTokenAsync(refreshToken);
+                    return StatusCode(result.Code, result);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(ApiResponse<bool>.Fail(400, ex.Message));
+            }
+        }
+
+        [HttpPost("refresh-token")]
+        public async Task<ActionResult<ApiResponse<AuthResponseDto>>> RefreshToken([FromBody] RefreshTokenDto refreshTokenDto)
+        {
+            try
+            {
+                var result = await _accountService.RefreshTokenAsync(refreshTokenDto.RefreshToken);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(ApiResponse<AuthResponseDto>.Fail(400, ex.Message));
             }
         }
 
         [Authorize(Roles = "Admin")]
         [HttpPost("{accountId}/deactivate")]
-        public async Task<ActionResult> DeactivateAccount(Guid accountId)
+        public async Task<ActionResult<ApiResponse<bool>>> DeactivateAccount(Guid accountId)
         {
             try
             {
                 var result = await _accountService.DeactivateAccountAsync(accountId);
-                return Ok(new { message = "Account deactivated successfully" });
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
+                return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(ApiResponse<bool>.Fail(400, ex.Message));
             }
         }
 
         [Authorize(Roles = "Admin")]
         [HttpPost("{accountId}/activate")]
-        public async Task<ActionResult> ActivateAccount(Guid accountId)
+        public async Task<ActionResult<ApiResponse<bool>>> ActivateAccount(Guid accountId)
         {
             try
             {
                 var result = await _accountService.ActivateAccountAsync(accountId);
-                return Ok(new { message = "Account activated successfully" });
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
+                return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(ApiResponse<bool>.Fail(400, ex.Message));
             }
         }
 
         [HttpGet("blocked")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<PaginatedResponseDto<AccountResponseDto>>> GetAllBlockedUsers([FromQuery] PaginationRequestDto request)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<AccountResponseDto>>>> GetAllBlockedUsers([FromQuery] PaginationRequestDto request)
         {
             try
             {
                 var result = await _accountService.GetAllBlockedUsersAsync(request.Page, request.PageSize);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
+                return BadRequest(ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Fail(400, ex.Message));
             }
         }
 
         [HttpGet("inactive")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<PaginatedResponseDto<AccountResponseDto>>> GetAllInactiveAccounts([FromQuery] PaginationRequestDto request)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<AccountResponseDto>>>> GetAllInactiveAccounts([FromQuery] PaginationRequestDto request)
         {
             try
             {
                 var result = await _accountService.GetAllInactiveAccountsAsync(request.Page, request.PageSize);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
+                return BadRequest(ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Fail(400, ex.Message));
             }
         }
 
         [HttpGet("online")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<PaginatedResponseDto<AccountResponseDto>>> GetAllOnlineAccounts([FromQuery] PaginationRequestDto request)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<AccountResponseDto>>>> GetAllOnlineAccounts([FromQuery] PaginationRequestDto request)
         {
             try
             {
                 var result = await _accountService.GetAllOnlineAccountsAsync(request.Page, request.PageSize);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
+                return BadRequest(ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Fail(400, ex.Message));
             }
         }
 
         [HttpGet("offline")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<PaginatedResponseDto<AccountResponseDto>>> GetAllOfflineAccounts([FromQuery] PaginationRequestDto request)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<AccountResponseDto>>>> GetAllOfflineAccounts([FromQuery] PaginationRequestDto request)
         {
             try
             {
                 var result = await _accountService.GetAllOfflineAccountsAsync(request.Page, request.PageSize);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
+                return BadRequest(ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Fail(400, ex.Message));
             }
         }
 
         [HttpPut("{accountId}")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<AccountResponseDto>> UpdateAccount(Guid accountId, [FromBody] UpdateAccountDto updateDto)
+        public async Task<ActionResult<ApiResponse<AccountResponseDto>>> UpdateAccount(Guid accountId, UpdateAccountDto updateDto)
         {
             try
             {
                 var result = await _accountService.UpdateAccountAsync(accountId, updateDto);
-                await _hubContext.Clients.All.SendAsync("ReceiveNotification", $"User {result.Username} updated profile.");
-                return Ok(new { message = "User information updated successfully", data = result });
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
+                await _hubContext.Clients.All.SendAsync("ReceiveNotification", $"Admin updated account {result.Data.Username}.");
+                return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
+                return BadRequest(ApiResponse<AccountResponseDto>.Fail(400, ex.Message));
             }
         }
 
         [HttpPost("resend-verification")]
-        public async Task<ActionResult<Messenger>> ResendVerification(ResendVerificationDto resendDto)
+        public async Task<ActionResult<ApiResponse<bool>>> ResendVerification(ResendVerificationDto resendDto)
         {
             try
             {
-                var result = await _accountService.ResendVerificationCodeAsync(resendDto);
+                var result = await _accountService.ResendVerificationAsync(resendDto);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
+                return BadRequest(ApiResponse<bool>.Fail(400, ex.Message));
             }
         }
 
         [HttpPost("verify-email")]
-        public async Task<ActionResult<Messenger>> VerifyEmail(VerifyEmailDto verifyEmailDto)
+        public async Task<ActionResult<ApiResponse<bool>>> VerifyEmail(VerifyEmailDto verifyEmailDto)
         {
             try
             {
                 var result = await _accountService.VerifyEmailAsync(verifyEmailDto);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
+                return BadRequest(ApiResponse<bool>.Fail(400, ex.Message));
             }
         }
 
         [HttpPost("forgot-password")]
-        public async Task<ActionResult<Messenger>> ForgotPassword(ForgotPasswordDto forgotPasswordDto)
+        public async Task<ActionResult<ApiResponse<bool>>> ForgotPassword(ForgotPasswordDto forgotPasswordDto)
         {
             try
             {
                 var result = await _accountService.ForgotPasswordAsync(forgotPasswordDto);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
+                return BadRequest(ApiResponse<bool>.Fail(400, ex.Message));
             }
         }
 
         [HttpPost("reset-password")]
-        public async Task<ActionResult<Messenger>> ResetPassword(ResetPasswordDto resetPasswordDto)
+        public async Task<ActionResult<ApiResponse<bool>>> ResetPassword(ResetPasswordDto resetPasswordDto)
         {
             try
             {
                 var result = await _accountService.ResetPasswordAsync(resetPasswordDto);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                return BadRequest(new Messenger
-                {
-                    Code = 400,
-                    Flag = false,
-                    Status = ex.Message
-                });
+                return BadRequest(ApiResponse<bool>.Fail(400, ex.Message));
             }
         }
 
@@ -535,8 +541,7 @@ namespace IdentityService.API.Controllers
         [HttpGet("check-token")]
         public IActionResult CheckToken()
         {
-            var claims = User.Claims.Select(c => new { c.Type, c.Value }).ToList();
-            return Ok(new { message = "Token is valid", claims });
+            return Ok(ApiResponse<bool>.Success(200, "Token is valid", true));
         }
     }
 } 
