@@ -169,7 +169,7 @@ namespace IdentityService.API.Controllers
 
         [Authorize]
         [HttpPut("profile")]
-        public async Task<ActionResult<AccountResponseDto>> UpdateProfile(RegisterAccountDto updateDto)
+        public async Task<ActionResult<AccountResponseDto>> UpdateProfile(UpdateProfileDto updateDto)
         {
             try
             {
@@ -371,7 +371,7 @@ namespace IdentityService.API.Controllers
 
         [HttpPut("{accountId}")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<AccountResponseDto>> UpdateAccount(Guid accountId, RegisterAccountDto updateDto)
+        public async Task<ActionResult<AccountResponseDto>> UpdateAccount(Guid accountId, UpdateProfileDto updateDto)
         {
             try
             {

@@ -8,6 +8,8 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Text;
+using IdentityService.Application.Hubs;
+using IdentityService.API.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -98,25 +100,29 @@ builder.Services.AddControllers();
 
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowLocalhost5173", builder =>
+    options.AddPolicy("AllowDevOrigins", builder =>
     {
-        builder.WithOrigins("http://localhost:5173")
-               .AllowAnyHeader()
-               .AllowAnyMethod()
-               .AllowCredentials(); // nếu dùng cookie hoặc auth header
+        builder.WithOrigins(
+            "http://localhost:5173",
+            "http://localhost:5000",
+            "https://localhost:5001"
+        )
+        .AllowAnyHeader()
+        .AllowAnyMethod()
+        .AllowCredentials();
     });
 });
 
-/*builder.Services.AddCors(options =>
+builder.Services.AddHttpsRedirection(options =>
 {
-    options.AddPolicy("AllowAll", builder =>
-    {
-        builder.AllowAnyOrigin()   // Cho phép tất cả origin
-               .AllowAnyHeader()
-               .AllowAnyMethod();
-    });
-});*/
+    options.HttpsPort = 5001;
+});
 
+// Add SignalR
+builder.Services.AddSignalR();
+
+// Add SignalR Service
+builder.Services.AddScoped<IdentityService.Application.Interfaces.ISignalRService, IdentityService.Infrastructure.Services.SignalRService>();
 
 var app = builder.Build();
 
@@ -130,11 +136,14 @@ if (app.Environment.IsDevelopment())
 // Middleware
 app.UseHttpsRedirection();
 
-app.UseCors("AllowLocalhost5173");
-//app.UseCors("AllowAll");
+app.UseCors("AllowDevOrigins");
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Configure SignalR
+app.MapHub<AccountHub>("/hubs/account");
+
 app.MapControllers();
 
 app.Run();

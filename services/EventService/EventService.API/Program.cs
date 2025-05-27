@@ -8,6 +8,7 @@ using EventService.Application.Interfaces;
 using EventService.Infrastructure.Repositories;
 using EventService.Infrastructure.Services;
 using IdentityService.Infrastructure.Services;
+using EventService.Application.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -87,6 +88,12 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
+// Add SignalR
+builder.Services.AddSignalR();
+
+// Add SignalR Service
+builder.Services.AddScoped<EventService.Application.Interfaces.IEventSignalRService, EventService.Infrastructure.Services.EventSignalRService>();
+
 builder.Services.AddControllers();
 
 builder.Services.AddCors(options =>
@@ -117,6 +124,10 @@ else
 app.UseCors("AllowLocalhost5173");
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Configure SignalR
+app.MapHub<EventHub>("/hubs/event");
+
 app.MapControllers();
 
 await app.RunAsync();

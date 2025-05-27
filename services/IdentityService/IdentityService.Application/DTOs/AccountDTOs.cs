@@ -35,6 +35,22 @@ namespace IdentityService.Application.DTOs
         public string? Location { get; set; }
     }
 
+    public class UpdateProfileDto
+    {
+        public string? Username { get; set; }
+        [EmailAddress]
+        public string? Email { get; set; }
+        public string? Phone { get; set; }
+        public string? Password { get; set; }
+        public Role? Role { get; set; }
+        public Gender? Gender { get; set; }
+        public string? FullName { get; set; }
+        public DateOnly? DateOfBirth { get; set; }
+        public string? DeviceInfo { get; set; }
+        public string? IpAddress { get; set; }
+        public string? Location { get; set; }
+    }
+
     public class LoginAccountDto
     {
         [Required]

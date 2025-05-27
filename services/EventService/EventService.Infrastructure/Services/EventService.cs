@@ -9,12 +9,17 @@ namespace EventService.Infrastructure.Services
     public class EventService : IEventService
     {
         private readonly IEventRepository _eventRepository;
-        private readonly IStorageService _storageService;
+        private readonly ITicketRepository _ticketRepository;
+        private readonly IEventSignalRService _signalRService;
 
-        public EventService(IEventRepository eventRepository, IStorageService storageService)
+        public EventService(
+            IEventRepository eventRepository,
+            ITicketRepository ticketRepository,
+            IEventSignalRService signalRService)
         {
             _eventRepository = eventRepository;
-            _storageService = storageService;
+            _ticketRepository = ticketRepository;
+            _signalRService = signalRService;
         }
 
         public async Task<ApiResponse<EventResponseDto>> CreateEventAsync(CreateEventDto createEventDto, string createdBy)
