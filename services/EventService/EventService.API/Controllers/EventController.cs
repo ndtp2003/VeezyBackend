@@ -256,5 +256,103 @@ namespace EventService.API.Controllers
             }
             return Ok(result);
         }
+
+
+        //new
+        [HttpPost("{eventId}/add-manager")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<bool>>> AddEventManagerToEvent(Guid eventId, [FromBody] string newEMId)
+        {
+            var eventOwner = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(eventOwner))
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
+            }
+
+            var result = await _eventService.AddEventManagerToEventAsync(eventId, newEMId, eventOwner);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpPost("{eventId}/add-collaborator")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<bool>>> AddEventCollaboratorToEvent(Guid eventId, [FromBody] string newECId)
+        {
+            var eventOwner = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(eventOwner))
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
+            }
+
+            var result = await _eventService.AddEventCollaboratorToEventAsync(eventId, newECId, eventOwner);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpDelete("manager/{id}")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<bool>>> DeleteEventManager(string id)
+        {
+            try
+            {
+                var result = await _eventService.DeleteEventManagerAsync(id);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<bool>.Fail(500, "An error occurred while deleting the event manager"));
+            }
+        }
+
+        [HttpDelete("collaborator/{id}")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<bool>>> DeleteEventCollaborator(string id)
+        {
+            try
+            {
+                var result = await _eventService.DeleteEventCollaboratorAsync(id);
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<bool>.Fail(500, "An error occurred while deleting the event collaborator"));
+            }
+        }
+
+        [HttpGet("manager/{accountId}/events")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<List<Event>>> GetEventsByEventManager(string accountId)
+        {
+            var result = await _eventService.GetEventsByEventManagerAsync(accountId);
+            return Ok(result);
+        }
+
+        [HttpGet("{eventId}/collaborators")]
+        public async Task<ActionResult<List<EventCollaboratorResponseDto>>> GetEventCollaboratorsByEventId(string eventId)
+        {
+            var result = await _eventService.GetEventCollaboratorsByEventIdAsync(eventId);
+            return Ok(result);
+        }
+
+        [HttpGet("{eventId}/managers")]
+        public async Task<ActionResult<List<EventManagerResponseDto>>> GetEventManagersByEventId(string eventId)
+        {
+            var result = await _eventService.GetEventManagersByEventIdAsync(eventId);
+            return Ok(result);
+        }
     }
 } 

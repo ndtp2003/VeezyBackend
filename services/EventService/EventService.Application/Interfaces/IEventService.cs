@@ -24,5 +24,15 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetCanceledEventsAsync(PaginationRequestDto pagination);
         Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetEventsByAccountIdAsync(string accountId, PaginationRequestDto pagination);
         Task<ApiResponse<EventResponseDto>> UpdateEventAsync(Guid eventId, UpdateEventDto updateEventDto, string userId);
+
+        //new methods for event managers and collaborators
+        Task<ApiResponse<bool>> AddEventManagerToEventAsync(Guid eventId, string newEMId, string eventOwner);
+        Task<ApiResponse<bool>> AddEventCollaboratorToEventAsync(Guid eventId, string newECId, string eventOwner);
+        Task<ApiResponse<bool>> DeleteEventManagerAsync(string id);
+        Task<ApiResponse<bool>> DeleteEventCollaboratorAsync(string id);
+        Task<List<Event>> GetEventsByEventManagerAsync(string accountId);
+        Task<List<EventCollaboratorResponseDto>> GetEventCollaboratorsByEventIdAsync(string eventId);
+        Task<List<EventManagerResponseDto>> GetEventManagersByEventIdAsync(string eventId);
+        //Task<List<EventManagerResponseDto>> GetEventManagerByIdAsync(string id);
     }
 } 

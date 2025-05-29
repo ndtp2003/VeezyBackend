@@ -5,6 +5,7 @@ namespace TicketService.Domain.Interfaces;
 public interface ITicketIssuedRepository
 {
     Task<TicketIssued> CreateAsync(TicketIssued ticketIssued);
+    Task<CheckInLog> CreateCheckInLogAsync(CheckInLog checkInLog);
     Task<List<TicketIssued>> CreateBulkAsync(List<TicketIssued> ticketIssued);
     Task<TicketIssued?> GetByIdAsync(string issuedId);
     Task<List<TicketIssued>> GetByOrderIdAsync(string orderId);

@@ -12,5 +12,6 @@ public interface ITicketIssuedService
     Task<ApiResponse<List<TicketIssuedResponse>>> GetByEventIdAsync(string eventId);
     Task<ApiResponse<TicketIssuedResponse>> GetByQrCodeAsync(string qrCode);
     Task<ApiResponse<List<TicketIssuedResponse>>> GetByEmailAsync(string email);
+    Task<ApiResponse<bool>> CheckinByQrCodeAsync(Guid accountId, string decodedContent);
     //Task<ApiResponse<CheckInResponse>> CheckInAsync(CheckInRequest request);
 } 

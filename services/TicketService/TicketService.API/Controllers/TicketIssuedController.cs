@@ -6,6 +6,8 @@ using TicketService.Application.Interfaces;
 //using ZXing;
 using System.Drawing;
 using ZXing.Windows.Compatibility;
+using IdentityService.Application.DTOs.Responses;
+using System.Security.Claims;
 
 namespace TicketService.API.Controllers;
 
@@ -102,18 +104,29 @@ public class TicketIssuedController : ControllerBase
         }
     }*/
 
-    [HttpPost("checkin")]
+    [HttpPost("checkinByQrCodeWeb")]
     [Authorize(Roles = "Admin,EventManager")]
-    public async Task<ApiResponse<TicketIssuedResponse>> UploadImage(IFormFile file)
+    public async Task<ApiResponse<bool>> UploadImage(IFormFile file)
     {
         try
         {
+            var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(subClaim))
+            {
+                return ApiResponse<bool>.Fail("Invalid token: missing user id");
+            }
+
+            if (!Guid.TryParse(subClaim, out Guid accountId))
+            {
+                return ApiResponse<bool>.Fail("Invalid token: user id is not a valid GUID");
+            }
+
             if (file == null || file.Length == 0)
-                return ApiResponse<TicketIssuedResponse>.Fail("No file was uploaded");
+                return ApiResponse<bool>.Fail("No file was uploaded");
 
             var extension = Path.GetExtension(file.FileName).ToLower();
             if (!new[] { ".jpg", ".jpeg", ".png", ".gif" }.Contains(extension))
-                return ApiResponse<TicketIssuedResponse>.Fail("Invalid file format. Only jpg, jpeg, png, and gif are allowed.");
+                return ApiResponse<bool>.Fail("Invalid file format. Only jpg, jpeg, png, and gif are allowed.");
 
             using var memoryStream = new MemoryStream();
             await file.CopyToAsync(memoryStream);
@@ -121,14 +134,15 @@ public class TicketIssuedController : ControllerBase
 
             var decodedContent = DecodeQrCodeFromImage(fileBytes);
             if (string.IsNullOrEmpty(decodedContent))
-                return ApiResponse<TicketIssuedResponse>.Fail("Could not decode QR code from the image.");
+                return ApiResponse<bool>.Fail("Could not decode QR code from the image.");
 
             var ticketIssuedResponse = await _ticketIssuedService.GetByQrCodeAsync(decodedContent);
-            return ticketIssuedResponse;
+            var checkin = await _ticketIssuedService.CheckinByQrCodeAsync(accountId, decodedContent);
+            return checkin;
         }
         catch (Exception ex)
         {
-            return ApiResponse<TicketIssuedResponse>.Fail("An error occurred while processing the image.");
+            return ApiResponse<bool>.Fail("An error occurred while processing the image.");
         }
     }
     private string? DecodeQrCodeFromImage(byte[] imageBytes)

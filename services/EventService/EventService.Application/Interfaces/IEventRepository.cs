@@ -1,4 +1,5 @@
 using Data.Mongo.Entities;
+using EventService.Application.DTOs.Responses;
 using EventService.Domain.Models;
 
 namespace EventService.Application.Interfaces
@@ -6,7 +7,14 @@ namespace EventService.Application.Interfaces
     public interface IEventRepository
     {
         Task<bool> CheckUserExist(string userId);
+        Task<bool> DeleteEventManagerAsync(string id);
+        Task<bool> DeleteEventCollaboratorAsync(string id);
+        Task<bool> CheckEventManagerExistInEvent(string eventId, string accountId);
+        Task<bool> CheckEventCollaboratorExistInEvent(string eventId, string accountId);
         Task<Event> CreateEventAsync(Event @event);
+        Task<EventManager> CreateEventManagerAsync(EventManager em);
+        Task<EventCollaborator> CreateEventCollaboratorAsync(EventCollaborator ec);
+        Task<Attendance> CreateAttendanceAsync(Attendance attendance);
         Task<Event?> GetEventByIdAsync(Guid eventId);
         Task<Account?> GetAccountByAccountId(string accountId);
         Task<Category?> GetCategoryByIdAsync(Guid categoryId);
@@ -22,6 +30,10 @@ namespace EventService.Application.Interfaces
         Task<List<Event>> GetAllEventsAsync();
         Task<List<Event>> GetCanceledEventsAsync();
         Task<List<Event>> GetEventsByAccountIdAsync(string accountId);
+
+        Task<List<Event>> GetEventsByEventManagerAsync(string accountId);
+        Task<List<EventCollaboratorResponseDto>> GetEventCollaboratorsByEventIdAsync(string eventId);
+        Task<List<EventManagerResponseDto>> GetEventManagersByEventIdAsync(string eventId);
     }
 
 

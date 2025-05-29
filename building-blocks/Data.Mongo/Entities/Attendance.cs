@@ -14,8 +14,8 @@ namespace Data.Mongo.Entities
         [BsonElement("eventId")]
         public string EventId { get; set; } = null!;
 
-        [BsonElement("userId")]
-        public string UserId { get; set; } = null!;
+        [BsonElement("accountId")]
+        public string AccountId { get; set; } = null!;
 
         [BsonElement("role")]
         [BsonRepresentation(BsonType.String)]

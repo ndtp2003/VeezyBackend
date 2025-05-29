@@ -1,5 +1,6 @@
 using Data.Mongo.Entities;
 using QRCoder;
+using SharedPref.Enums;
 using TicketService.Application.Common;
 using TicketService.Application.DTOs.Requests;
 using TicketService.Application.DTOs.Responses;
@@ -165,6 +166,49 @@ public class TicketIssuedService : ITicketIssuedService
         catch (Exception ex)
         {
             return ApiResponse<TicketIssuedResponse>.Fail($"Failed to get ticket: {ex.Message}");
+        }
+    }
+
+    public async Task<ApiResponse<bool>> CheckinByQrCodeAsync(Guid accountId, string qrCode)
+    {
+        try
+        {
+            var ticket = await _ticketIssuedRepository.GetByQrCodeAsync(qrCode);
+            if (ticket == null)
+            {
+                return ApiResponse<bool>.Fail("Ticket not found");
+            }
+            if (ticket.Used is true)
+            {
+                return ApiResponse<bool>.Fail("Ticket has already been used");
+            }
+            ticket.Used = true;
+            ticket.CheckedInAt = DateTime.UtcNow;
+            ticket.CheckedInBy = accountId.ToString();
+            var updateTicket = await _ticketIssuedRepository.UpdateAsync(ticket);
+            if (updateTicket == null)
+            {
+                return ApiResponse<bool>.Fail("Failed to update ticket status");
+            }
+            var checkIn = new CheckInLog
+            {
+                CheckInLogId = Guid.NewGuid(),
+                TicketIssuedId = ticket.IssuedId.ToString(),
+                CheckInAt = DateTime.UtcNow,
+                CheckInBy = accountId.ToString(),
+                CheckInMethod = CheckInMethod.QrCode,
+            };
+            var checkInLog = await _ticketIssuedRepository.CreateCheckInLogAsync(checkIn);
+            if (checkInLog == null)
+            {
+                return ApiResponse<bool>.Fail("Failed to create check-in log");
+            }
+
+            return ApiResponse<bool>.Succeed(true);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<bool>.Fail($"Failed to get ticket: {ex.Message}");
         }
     }
 

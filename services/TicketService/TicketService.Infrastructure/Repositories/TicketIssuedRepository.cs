@@ -9,18 +9,26 @@ namespace TicketService.Infrastructure.Repositories;
 public class TicketIssuedRepository : ITicketIssuedRepository
 {
     private readonly IMongoCollection<TicketIssued> _ticketIssued;
+    private readonly IMongoCollection<CheckInLog> _checkInLog;
 
     public TicketIssuedRepository(IOptions<MongoDbSettings> settings)
     {
         var client = new MongoClient(settings.Value.ConnectionString);
         var database = client.GetDatabase(settings.Value.DatabaseName);
-        _ticketIssued = database.GetCollection<TicketIssued>("TicketIssued");
+        _ticketIssued = database.GetCollection<TicketIssued>("TicketIssueds");
+        _checkInLog = database.GetCollection<CheckInLog>("CheckInLogs");
     }
 
     public async Task<TicketIssued> CreateAsync(TicketIssued ticketIssued)
     {
         await _ticketIssued.InsertOneAsync(ticketIssued);
         return ticketIssued;
+    }
+
+    public async Task<CheckInLog> CreateCheckInLogAsync(CheckInLog checkInLog)
+    {
+        await _checkInLog.InsertOneAsync(checkInLog);
+        return checkInLog;
     }
 
     public async Task<List<TicketIssued>> CreateBulkAsync(List<TicketIssued> ticketIssued)

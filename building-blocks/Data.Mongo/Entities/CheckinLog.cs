@@ -9,7 +9,7 @@ namespace Data.Mongo.Entities
     {
         [BsonId]
         [BsonRepresentation(BsonType.String)]
-        public Guid CheckinLogId { get; set; }
+        public Guid CheckInLogId { get; set; }
 
         [BsonElement("ticketIssuedId")]
         public string TicketIssuedId { get; set; } = null!;
@@ -18,12 +18,12 @@ namespace Data.Mongo.Entities
         [BsonRepresentation(BsonType.String)]
         public CheckInMethod CheckInMethod { get; set; }  // Enum
 
-        [BsonElement("checkinAt")]
-        public DateTime CheckinAt { get; set; }
+        [BsonElement("checkInAt")]
+        public DateTime CheckInAt { get; set; }
 
-        [BsonElement("checkinBy")]
-        public string CheckinBy { get; set; } = null!;
+        [BsonElement("checkInBy")]
+        public string CheckInBy { get; set; } = null!;
 
-        public DateTime GetCheckinAtVietnamTime() => TimeUtils.ConvertToVietnamTime(CheckinAt);
+        public DateTime GetCheckinAtVietnamTime() => TimeUtils.ConvertToVietnamTime(CheckInAt);
     }
 }
