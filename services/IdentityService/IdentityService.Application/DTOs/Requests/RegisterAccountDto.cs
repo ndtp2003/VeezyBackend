@@ -28,7 +28,7 @@ namespace IdentityService.Application.DTOs.Requests
         public string FullName { get; set; } = null!;
 
         [Required]
-        public DateOnly DateOfBirth { get; set; }
+        public DateTime DateOfBirth { get; set; }
 
         public string? DeviceInfo { get; set; }
         public string? IpAddress { get; set; }

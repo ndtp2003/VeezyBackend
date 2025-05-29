@@ -367,25 +367,45 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
+                Console.WriteLine($"[LoginAsync] Start login for: {loginDto?.Username}");
                 var account = await _accountRepository.GetByUsernameOrEmailAsync(loginDto.Username);
+                Console.WriteLine($"[LoginAsync] Account found: {account != null}");
                 if (account == null)
+                {
+                    Console.WriteLine("[LoginAsync] Invalid username or email");
                     return ApiResponse<AuthResponseDto>.Fail(401, "Invalid username or password");
+                }
 
-                if (!BCrypt.Net.BCrypt.Verify(loginDto.Password, account.PasswordHash))
+                var passwordValid = BCrypt.Net.BCrypt.Verify(loginDto.Password, account.PasswordHash);
+                Console.WriteLine($"[LoginAsync] Password valid: {passwordValid}");
+                if (!passwordValid)
+                {
+                    Console.WriteLine("[LoginAsync] Invalid password");
                     return ApiResponse<AuthResponseDto>.Fail(401, "Invalid username or password");
+                }
 
+                Console.WriteLine($"[LoginAsync] Account active: {account.IsActive}");
                 if (!account.IsActive)
+                {
+                    Console.WriteLine("[LoginAsync] Account is not active");
                     return ApiResponse<AuthResponseDto>.Fail(403, "Account is not active");
+                }
 
+                Console.WriteLine($"[LoginAsync] Email verified: {account.IsEmailVerified}");
                 if (!account.IsEmailVerified)
+                {
+                    Console.WriteLine("[LoginAsync] Email is not verified");
                     return ApiResponse<AuthResponseDto>.Fail(403, "Email is not verified. Please verify your email first.");
+                }
 
                 // Delete all existing sessions for this account
                 await _mongoDbContext.AuthSessions.DeleteManyAsync(s => s.AccountId == account.AccountId);
+                Console.WriteLine("[LoginAsync] Deleted old sessions");
 
                 // Generate tokens
                 var accessToken = _jwtService.GenerateAccessToken(account);
                 var refreshToken = _jwtService.GenerateRefreshToken();
+                Console.WriteLine("[LoginAsync] Generated tokens");
 
                 // Create new auth session
                 var authSession = new AuthSession
@@ -403,6 +423,7 @@ namespace IdentityService.Infrastructure.Services
                 };
 
                 await _mongoDbContext.AuthSessions.InsertOneAsync(authSession);
+                Console.WriteLine("[LoginAsync] Created new session");
 
                 // Update account with last login info
                 await _accountRepository.UpdateAsync(account.AccountId, a => 
@@ -414,17 +435,24 @@ namespace IdentityService.Infrastructure.Services
                     a.IsOnline = true;
                     a.LastActiveAt = DateTime.UtcNow;
                 });
+                Console.WriteLine("[LoginAsync] Updated account login info");
 
                 // Get user info
                 var user = await _mongoDbContext.Users.Find(u => u.AccountId == account.AccountId.ToString()).FirstOrDefaultAsync();
+                Console.WriteLine($"[LoginAsync] User found: {user != null}");
                 if (user == null)
+                {
+                    Console.WriteLine("[LoginAsync] User profile not found");
                     return ApiResponse<AuthResponseDto>.Fail(404, "User profile not found");
+                }
 
                 var authResponse = IdentityMappingProfile.MapToAuthResponseDto(accessToken, refreshToken, account, user);
+                Console.WriteLine("[LoginAsync] Login success");
                 return ApiResponse<AuthResponseDto>.Success(authResponse);
             }
             catch (Exception ex)
             {
+                Console.WriteLine($"[LoginAsync] Exception: {ex}");
                 return ApiResponse<AuthResponseDto>.Fail(500, "An error occurred during login. Please try again.");
             }
         }
@@ -450,18 +478,13 @@ namespace IdentityService.Infrastructure.Services
             }
         }
 
-        public async Task<ApiResponse<AccountResponseDto>> UpdateAccountAsync(Guid accountId, RegisterAccountDto updateDto)
+        public async Task<ApiResponse<AccountResponseDto>> UpdateAccountAsync(Guid accountId, UpdateProfileDto updateDto)
         {
             try
             {
                 var account = await _accountRepository.GetByIdAsync(accountId);
                 if (account == null)
                     return ApiResponse<AccountResponseDto>.Fail(404, "Account not found");
-
-                // Check if new username already exists (excluding current account)
-                var existingUsername = await _accountRepository.GetByUsernameAsync(updateDto.Username);
-                if (existingUsername != null && existingUsername.AccountId != accountId)
-                    return ApiResponse<AccountResponseDto>.Fail(400, "Username already exists");
 
                 // Check if new email already exists (excluding current account)
                 var existingEmail = await _accountRepository.GetByEmailAsync(updateDto.Email);
@@ -471,9 +494,7 @@ namespace IdentityService.Infrastructure.Services
                 // Update account
                 await _accountRepository.UpdateAsync(accountId, acc =>
                 {
-                    acc.Username = updateDto.Username;
                     acc.Email = updateDto.Email;
-                    acc.Role = updateDto.Role;
                 });
 
                 // Update user
@@ -485,7 +506,8 @@ namespace IdentityService.Infrastructure.Services
                         .Set(u => u.Email, updateDto.Email)
                         .Set(u => u.Phone, updateDto.Phone)
                         .Set(u => u.Gender, updateDto.Gender)
-                        .Set(u => u.Dob, updateDto.DateOfBirth);
+                        .Set(u => u.Dob, updateDto.Dob)
+                        .Set(u => u.AvatarUrl, updateDto.AvatarUrl);
 
                     await _mongoDbContext.Users.UpdateOneAsync(u => u.UserId == user.UserId, userUpdate);
                 }
