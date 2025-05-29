@@ -11,7 +11,7 @@ namespace Data.Mongo.Entities
         public Guid NewsId { get; set; }
 
         [BsonElement("eventId")]
-        public string EventId { get; set; } = null!;
+        public string? EventId { get; set; }
 
         [BsonElement("newsDescription")]
         public string NewsDescription { get; set; } = null!;
@@ -24,6 +24,9 @@ namespace Data.Mongo.Entities
 
         [BsonElement("authorId")]
         public string AuthorId { get; set; } = null!;
+
+        [BsonElement("status")]
+        public bool Status { get; set; }
 
         [BsonElement("createdAt")]
         public DateTime CreatedAt { get; set; }

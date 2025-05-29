@@ -5,6 +5,7 @@ using EventService.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using EventService.Infrastructure.Services;
 
 namespace EventService.API.Controllers
 {
@@ -17,6 +18,13 @@ namespace EventService.API.Controllers
         public DiscountCodeController(IDiscountCodeService discountCodeService)
         {
             _discountCodeService = discountCodeService;
+        }
+
+        [HttpGet]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<DiscountCodeResponseDto>>>> GetAllDiscountCodes([FromQuery] PaginationRequestDto pagination)
+        {
+            var result = await _discountCodeService.GetAllDiscountCodesAsync(pagination);
+            return Ok(result);
         }
 
         [HttpPost]

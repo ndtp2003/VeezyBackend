@@ -1,0 +1,21 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace EventService.Application.DTOs.Responses
+{
+    public class NewsResponseDto
+    {
+        public Guid NewsId { get; set; }
+        public string? EventId { get; set; }
+        public string NewsDescription { get; set; } = null!;
+        public string NewsTitle { get; set; } = null!;
+        public string NewsContent { get; set; } = null!;
+        public string AuthorId { get; set; } = null!;
+        public bool Status { get; set; } = true; // Default to true, indicating the news is active or published
+        public DateTime CreatedAt { get; set; }
+        public DateTime? UpdatedAt { get; set; }
+    }
+}

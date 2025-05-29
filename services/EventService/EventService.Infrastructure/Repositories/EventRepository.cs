@@ -14,6 +14,7 @@ namespace EventService.Infrastructure.Repositories
         private readonly IMongoCollection<Event> _events;
         private readonly IMongoCollection<Category> _categories;
         private readonly IMongoCollection<Account> _accounts;
+        private readonly IMongoCollection<User> _user;
 
         public EventRepository(IOptions<MongoDbSettings> settings)
         {
@@ -22,6 +23,7 @@ namespace EventService.Infrastructure.Repositories
             _events = database.GetCollection<Event>("Events");
             _categories = database.GetCollection<Category>("Categories");
             _accounts = database.GetCollection<Account>("Accounts");
+            _user = database.GetCollection<User>("Users");
         }
 
         public async Task<Account?> GetAccountByAccountId(string accountId)
@@ -165,6 +167,10 @@ namespace EventService.Infrastructure.Repositories
         public async Task<List<Event>> GetEventsByAccountIdAsync(string accountId)
         {
             return await _events.Find(e => e.CreatedBy == accountId).ToListAsync();
+        }
+        public async Task<bool> CheckUserExist(string userId)
+        {
+            return await _user.Find(u => u.UserId.ToString() == userId).AnyAsync();
         }
     }
 } 
