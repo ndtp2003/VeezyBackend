@@ -219,6 +219,111 @@ namespace IdentityService.Infrastructure.Services
             }
         }
 
+        public async Task<ApiResponse<AuthResponseDto>> RegisterWithFaceAsync(RegisterAccountWithFaceDto registerDto)
+        {
+            try
+            {
+                // Check if username already exists
+                var existingUsername = await _accountRepository.GetByUsernameAsync(registerDto.Username);
+                if (existingUsername != null)
+                    return ApiResponse<AuthResponseDto>.Fail(400, "Username already exists");
+
+                // Check if email can be used
+                var (canUseEmail, errorMessage) = await CanUseEmailForRegistrationAsync(registerDto.Email);
+                if (!canUseEmail)
+                    return ApiResponse<AuthResponseDto>.Fail(400, errorMessage!);
+
+                // Validate role
+                if (registerDto.Role != Role.Customer && registerDto.Role != Role.EventManager)
+                    return ApiResponse<AuthResponseDto>.Fail(400, "Invalid role");
+
+                // Create account
+                var account = new Account
+                {
+                    AccountId = Guid.NewGuid(),
+                    Username = registerDto.Username,
+                    Email = registerDto.Email,
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword(registerDto.Password),
+                    Role = registerDto.Role,
+                    IsActive = true,
+                    IsEmailVerified = false,
+                    FaceEmbedding = registerDto.FaceEmbedding,
+                    IsOnline = false,
+                    LastActiveAt = DateTime.UtcNow,
+                    LastLoginDevice = registerDto.DeviceInfo ?? "Unknown",
+                    LastLoginIP = registerDto.IpAddress,
+                    LastLoginLocation = registerDto.Location,
+                    CurrentTokenId = null,
+                    CreatedAt = DateTime.UtcNow,
+                    LastLogin = DateTime.UtcNow
+                };
+
+                await _accountRepository.CreateAsync(account);
+
+                // Create user
+                var user = new User
+                {
+                    UserId = Guid.NewGuid(),
+                    AccountId = account.AccountId.ToString(),
+                    FullName = registerDto.FullName,
+                    Email = registerDto.Email,
+                    Phone = registerDto.Phone,
+                    Gender = registerDto.Gender,
+                    Dob = registerDto.DateOfBirth,
+                    AvatarUrl = GetDefaultAvatar(registerDto.Gender),
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                await _mongoDbContext.Users.InsertOneAsync(user);
+
+                // Create user config
+                var userConfig = new UserConfig
+                {
+                    UserConfigId = Guid.NewGuid(),
+                    UserId = user.UserId.ToString(),
+                    Language = Language.Vie,
+                    Theme = Theme.Light,
+                    ReceiveEmail = true,
+                    ReceiveNotify = true,
+                    UpdatedAt = DateTime.UtcNow
+                };
+
+                await _mongoDbContext.UserConfigs.InsertOneAsync(userConfig);
+
+                // Generate tokens
+                var accessToken = _jwtService.GenerateAccessToken(account);
+                var refreshToken = _jwtService.GenerateRefreshToken();
+
+                // Create auth session
+                var authSession = new AuthSession
+                {
+                    SessionId = Guid.NewGuid(),
+                    AccountId = account.AccountId,
+                    RefreshToken = refreshToken,
+                    DeviceInfo = registerDto.DeviceInfo ?? "Unknown",
+                    IpAddress = registerDto.IpAddress ?? "Unknown",
+                    Location = registerDto.Location ?? "Unknown",
+                    IsActive = true,
+                    ExpiresAt = DateTime.UtcNow.AddDays(7),
+                    CreatedAt = DateTime.UtcNow,
+                    LastUsedAt = DateTime.UtcNow
+                };
+
+                await _mongoDbContext.AuthSessions.InsertOneAsync(authSession);
+
+                // Send verification email
+                var verificationCode = await CreateVerificationCodeAsync(registerDto.Email, "EmailVerification");
+                await _emailService.SendVerificationEmailAsync(registerDto.Email, verificationCode.Code);
+
+                var authResponse = IdentityMappingProfile.MapToAuthResponseDto(accessToken, refreshToken, account, user);
+                return ApiResponse<AuthResponseDto>.Success(authResponse);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<AuthResponseDto>.Fail(500, "An error occurred during registration. Please try again.");
+            }
+        }
+
         public async Task<ApiResponse<bool>> VerifyEmailAsync(VerifyEmailDto verifyEmailDto)
         {
             try

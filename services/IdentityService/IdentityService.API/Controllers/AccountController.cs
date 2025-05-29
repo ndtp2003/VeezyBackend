@@ -5,6 +5,8 @@ using IdentityService.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using System.Text.Json;
+using System.Net.Http.Headers;
 
 namespace IdentityService.API.Controllers
 {
@@ -28,6 +30,208 @@ namespace IdentityService.API.Controllers
                 return StatusCode(result.Code, result);
             }
             return Ok(result);
+        }
+
+        /*[HttpPost("registerWithFace")]
+        public async Task<ActionResult<ApiResponse<AuthResponseDto>>> RegisterWithFace(RegisterAccountWithFaceDto registerDto)
+        {
+
+            var result = await _accountService.RegisterWithFaceAsync(registerDto);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }*/
+        [HttpPost("registerWithFace")]
+        public async Task<ActionResult<ApiResponse<AuthResponseDto>>> RegisterWithFace([FromForm] RegisterAccountWithFaceDto registerDto)
+        {
+            try
+            {
+                if (!ModelState.IsValid)
+                {
+                    var errors = ModelState
+                        .Where(x => x.Value.Errors.Count > 0)
+                        .Select(x => new { Field = x.Key, Errors = x.Value.Errors.Select(e => e.ErrorMessage) })
+                        .ToList();
+
+                    return BadRequest(new ApiResponse<AuthResponseDto>
+                    {
+                        Flag = false,
+                        Code = 400,
+                        Message = "Invalid Input",
+                        Data = null
+                    });
+                }
+
+                if (registerDto.FaceImage != null && registerDto.FaceImage.Length > 0)
+                {
+                    var allowedTypes = new[] { "image/jpeg", "image/jpg", "image/png" };
+                    if (!allowedTypes.Contains(registerDto.FaceImage.ContentType?.ToLower()))
+                    {
+                        return BadRequest(new ApiResponse<AuthResponseDto>
+                        {
+                            Flag = false,
+                            Code = 400,
+                            Message = "Only accept JPG, JPEG or PNG",
+                            Data = null
+                        });
+                    }
+
+                    if (registerDto.FaceImage.Length > 5 * 1024 * 1024)
+                    {
+                        return BadRequest(new ApiResponse<AuthResponseDto>
+                        {
+                            Flag = false,
+                            Code = 400,
+                            Message = "Must smaller than 5MB",
+                            Data = null
+                        });
+                    }
+
+                    try
+                    {
+                        var faceEmbedding = await GetFaceEmbeddingAsync(registerDto.FaceImage);
+
+                        if (faceEmbedding != null && faceEmbedding.Length > 0)
+                        {
+                            registerDto.FaceEmbedding = faceEmbedding;
+                        }
+                        else
+                        {
+                            return BadRequest(new ApiResponse<AuthResponseDto>
+                            {
+                                Flag = false,
+                                Code = 400,
+                                Message = "Failed to get face embedding from AI service",
+                                Data = null
+                            });
+                        }
+                    }
+                    catch (HttpRequestException httpEx)
+                    {
+                        registerDto.FaceEmbedding = null;
+                        return BadRequest(new ApiResponse<AuthResponseDto>
+                        {
+                            Flag = false,
+                            Code = 503,
+                            Message = "AI service not response",
+                            Data = null
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        registerDto.FaceEmbedding = null;
+                        return StatusCode(500, new ApiResponse<AuthResponseDto>
+                        {
+                            Flag = false,
+                            Code = 500,
+                            Message = "An error occurred while processing the face image",
+                            Data = null
+                        });
+                    }
+                }
+                else
+                {
+                    registerDto.FaceEmbedding = null;
+                    return BadRequest(new ApiResponse<AuthResponseDto>
+                    {
+                        Flag = false,
+                        Code = 400,
+                        Message = "Face image is required",
+                        Data = null
+                    });
+                }
+
+                var result = await _accountService.RegisterWithFaceAsync(registerDto);
+
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
+
+                if (registerDto.FaceEmbedding != null)
+                {
+                    return Ok(new ApiResponse<AuthResponseDto>
+                    {
+                        Flag = true,
+                        Code = 200,
+                        Message = "Ok",
+                        Data = result.Data
+                    });
+                }
+                else
+                {
+                    return BadRequest(new ApiResponse<AuthResponseDto>
+                    {
+                        Flag = false,
+                        Code = 400,
+                        Message = "Face embedding is null",
+                        Data = null
+                    });
+                }
+
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new ApiResponse<AuthResponseDto>
+                {
+                    Flag = false,
+                    Code = 500,
+                    Message = "An error while register",
+                    Data = null
+                });
+            }
+        }
+
+        private async Task<float[]?> GetFaceEmbeddingAsync(IFormFile imageFile)
+        {
+            const string aiServiceUrl = "https://08af-14-160-189-236.ngrok-free.app/ai/enroll";
+
+            try
+            {
+                using var multipartFormContent = new MultipartFormDataContent();
+                using var memoryStream = new MemoryStream();
+
+                await imageFile.CopyToAsync(memoryStream);
+                memoryStream.Position = 0;
+
+                var streamContent = new StreamContent(memoryStream);
+                streamContent.Headers.ContentDisposition = new ContentDispositionHeaderValue("form-data")
+                {
+                    Name = "file",
+                    FileName = imageFile.FileName
+                };
+                streamContent.Headers.ContentType = new MediaTypeHeaderValue(imageFile.ContentType ?? "application/octet-stream");
+
+                multipartFormContent.Add(streamContent, "file", imageFile.FileName);
+
+                using var httpClient = new HttpClient();
+                httpClient.Timeout = TimeSpan.FromSeconds(30); // Set timeout
+
+                var response = await httpClient.PostAsync(aiServiceUrl, multipartFormContent);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var jsonResponse = await response.Content.ReadAsStringAsync();
+
+                    var embeddingResponse = JsonSerializer.Deserialize<EmbeddingResponse>(jsonResponse,
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+                    return embeddingResponse?.Embedding;
+                }
+                else
+                {
+                    var errorContent = await response.Content.ReadAsStringAsync();
+                    return null;
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Exception in GetFaceEmbeddingAsync: {ex.Message}");
+                throw;
+            }
         }
 
         [HttpPost("create-admin")]

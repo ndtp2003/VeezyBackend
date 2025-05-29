@@ -7,6 +7,7 @@ namespace IdentityService.Application.Interfaces
     public interface IAccountService
     {
         Task<ApiResponse<AuthResponseDto>> RegisterAsync(RegisterAccountDto registerDto);
+        Task<ApiResponse<AuthResponseDto>> RegisterWithFaceAsync(RegisterAccountWithFaceDto registerDto);
         Task<ApiResponse<AuthResponseDto>> LoginAsync(LoginAccountDto loginDto);
         Task<ApiResponse<AccountResponseDto>> GetAccountByIdAsync(Guid accountId);
         Task<ApiResponse<AccountResponseDto>> UpdateAccountAsync(Guid accountId, UpdateProfileDto updateDto);
