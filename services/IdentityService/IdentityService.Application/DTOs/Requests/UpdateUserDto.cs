@@ -18,9 +18,11 @@ namespace IdentityService.Application.DTOs.Requests
         
         public string? Location { get; set; }
         
-        public DateOnly? Dob { get; set; }
+        public DateTime? Dob { get; set; }
         
         public Gender Gender { get; set; }
+        
+        public Role Role { get; set; }
         
         public string? AvatarUrl { get; set; }
         

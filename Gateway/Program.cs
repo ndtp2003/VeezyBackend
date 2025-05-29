@@ -10,7 +10,7 @@ using Gateway.Hubs;
 var builder = WebApplication.CreateBuilder(args);
 
 // Configure default URLs
-builder.WebHost.UseUrls("http://localhost:5000", "https://localhost:5000");
+builder.WebHost.UseUrls("http://localhost:5000");
 
 // Add Ocelot
 builder.Services.AddOcelot();
@@ -104,7 +104,6 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
 app.UseRouting();
 app.UseCors("Cors");
 app.UseAuthentication();
