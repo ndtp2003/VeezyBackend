@@ -33,7 +33,7 @@ namespace Data.Mongo.Entities
 
         [BsonElement("dob")]
         [BsonIgnoreIfNull]
-        public DateOnly? Dob { get; set; }
+        public DateTime? Dob { get; set; }
 
         [BsonElement("location")]
         [BsonIgnoreIfNull]

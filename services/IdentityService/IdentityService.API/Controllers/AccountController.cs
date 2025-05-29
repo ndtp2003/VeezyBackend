@@ -117,12 +117,22 @@ namespace IdentityService.API.Controllers
         [HttpPost("login")]
         public async Task<ActionResult<ApiResponse<AuthResponseDto>>> Login(LoginAccountDto loginDto)
         {
-            var result = await _accountService.LoginAsync(loginDto);
-            if (!result.Flag)
+            Console.WriteLine($"[LOGIN] Endpoint hit with username: {loginDto?.Username}");
+            try
             {
-                return StatusCode(result.Code, result);
+                var result = await _accountService.LoginAsync(loginDto);
+                Console.WriteLine($"[LOGIN] Service result: Flag={result.Flag}, Code={result.Code}, Message={result.Message}");
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
+                return Ok(result);
             }
-            return Ok(result);
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[LOGIN] Exception: {ex}");
+                return StatusCode(500, new { flag = false, code = 500, data = (object)null, message = ex.Message, detail = ex.ToString() });
+            }
         }
 
         [HttpGet("profile")]
@@ -150,7 +160,7 @@ namespace IdentityService.API.Controllers
 
         [Authorize]
         [HttpPut("profile")]
-        public async Task<ActionResult<ApiResponse<AccountResponseDto>>> UpdateProfile(RegisterAccountDto updateDto)
+        public async Task<ActionResult<ApiResponse<AccountResponseDto>>> UpdateProfile(UpdateProfileDto updateDto)
         {
             var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(subClaim))
@@ -302,7 +312,7 @@ namespace IdentityService.API.Controllers
 
         [HttpPut("{accountId}")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<AccountResponseDto>>> UpdateAccount(Guid accountId, RegisterAccountDto updateDto)
+        public async Task<ActionResult<ApiResponse<AccountResponseDto>>> UpdateAccount(Guid accountId, UpdateProfileDto updateDto)
         {
             var result = await _accountService.UpdateAccountAsync(accountId, updateDto);
             if (!result.Flag)

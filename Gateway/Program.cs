@@ -5,14 +5,18 @@ using Ocelot.DependencyInjection;
 using Ocelot.Middleware;
 using System.Text;
 using System.Text.Json;
+using Gateway.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Configure default URLs
-builder.WebHost.UseUrls("http://localhost:5000", "https://localhost:5000");
+builder.WebHost.UseUrls("http://localhost:5000");
 
 // Add Ocelot
 builder.Services.AddOcelot();
+
+// Add SignalR
+builder.Services.AddSignalR();
 
 // Add CORS
 builder.Services.AddCors(options =>
@@ -100,11 +104,14 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
 app.UseRouting();
 app.UseCors("Cors");
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Map SignalR Hub
+app.MapHub<NotificationHub>("/notificationHub");
+app.MapHub<EventHub>("/eventHub");
 
 // Use Ocelot
 await app.UseOcelot();
