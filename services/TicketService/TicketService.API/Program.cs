@@ -88,16 +88,27 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
+//// Add CORS
+//builder.Services.AddCors(options =>
+//{
+//    options.AddPolicy("AllowLocalhost5173", builder =>
+//    {
+//        builder.WithOrigins("http://localhost:5173")
+//               .AllowAnyHeader()
+//               .AllowAnyMethod()
+//               .AllowCredentials()
+//               .WithExposedHeaders("Content-Disposition", "Content-Length");
+//    });
+//});
+
 // Add CORS
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowLocalhost5173", builder =>
+    options.AddPolicy("AllowAll", builder =>
     {
-        builder.WithOrigins("http://localhost:5173")
-               .AllowAnyHeader()
+        builder.AllowAnyOrigin()
                .AllowAnyMethod()
-               .AllowCredentials()
-               .WithExposedHeaders("Content-Disposition", "Content-Length");
+               .AllowAnyHeader();
     });
 });
 
@@ -116,7 +127,7 @@ else
     app.UseHttpsRedirection();
 }
 
-app.UseCors("AllowLocalhost5173");
+app.UseCors("AllowAll");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
