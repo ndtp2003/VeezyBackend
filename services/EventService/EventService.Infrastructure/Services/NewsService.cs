@@ -47,6 +47,11 @@ namespace EventService.Infrastructure.Services
                     NewsDescription = newsDto.NewsDescription,
                     NewsContent = newsDto.NewsContent,
                     Status = true,
+
+                    ImageUrl = string.IsNullOrWhiteSpace(newsDto.ImageUrl)
+                    ? "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/public/avatars/f2247cf7-105b-439d-a2a1-d7490fca53b1.jpg" :
+                    newsDto.ImageUrl,
+
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow
                 };

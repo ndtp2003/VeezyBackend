@@ -20,6 +20,7 @@ namespace EventService.Application.Mappings
                 NewsTitle = news.NewsTitle,
                 NewsContent = news.NewsContent,
                 AuthorId = news.AuthorId,
+                ImageUrl = news.ImageUrl,
                 Status = news.Status,
                 CreatedAt = news.GetCreatedAtInVietnamTime(),
                 UpdatedAt = news.GetUpdatedAtInVietnamTime()
@@ -33,6 +34,7 @@ namespace EventService.Application.Mappings
                 NewsId = news.NewsId,
                 NewsDescription = news.NewsDescription,
                 NewsTitle = news.NewsTitle,
+                ImageUrl = news.ImageUrl,
                 CreatedAt = news.GetCreatedAtInVietnamTime(),
                 UpdatedAt = news.GetUpdatedAtInVietnamTime()
             };

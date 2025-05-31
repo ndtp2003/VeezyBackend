@@ -11,6 +11,7 @@ namespace EventService.Application.DTOs.Responses
         public Guid NewsId { get; set; }
         public string NewsDescription { get; set; } = null!;
         public string NewsTitle { get; set; } = null!;
+        public string? ImageUrl { get; set; } = null!;
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
     }

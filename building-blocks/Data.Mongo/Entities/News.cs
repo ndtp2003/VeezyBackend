@@ -25,6 +25,9 @@ namespace Data.Mongo.Entities
         [BsonElement("authorId")]
         public string AuthorId { get; set; } = null!;
 
+        [BsonElement("imageUrl")]
+        public string? ImageUrl { get; set; } = null!;
+
         [BsonElement("status")]
         public bool Status { get; set; }
 
