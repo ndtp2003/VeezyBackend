@@ -6,7 +6,7 @@ namespace IdentityService.Application.Mappings
 {
     public static class IdentityMappingProfile
     {
-        public static AccountResponseDto MapToResponseDto(Account account, User user)
+        public static AccountResponseDto MapToResponseDto(Account account, User user, UserConfig userConfig)
         {
             return new AccountResponseDto
             {
@@ -27,19 +27,19 @@ namespace IdentityService.Application.Mappings
                 LastLoginDevice = account.LastLoginDevice,
                 LastLoginIP = account.LastLoginIP,
                 LastLoginLocation = account.LastLoginLocation,
-                UserConfig = null, // Will be populated separately if needed
+                UserConfig = MapToUserConfigDto(userConfig), // Will be populated separately if needed
                 CurrentSession = null, // Will be populated separately if needed
                 Categories = user.Categories ?? new List<Category>()
             };
         }
 
-        public static AuthResponseDto MapToAuthResponseDto(string accessToken, string refreshToken, Account account, User user)
+        public static AuthResponseDto MapToAuthResponseDto(string accessToken, string refreshToken, Account account, User user, UserConfig userConfig)
         {
             return new AuthResponseDto
             {
                 AccessToken = accessToken,
                 RefreshToken = refreshToken,
-                Account = MapToResponseDto(account, user)
+                Account = MapToResponseDto(account, user, userConfig)
             };
         }
 
@@ -51,5 +51,17 @@ namespace IdentityService.Application.Mappings
                 CategoryName = category.CategoryName
             };
         }
+
+        public static UserConfigDto MapToUserConfigDto(UserConfig config)
+        {
+            return new UserConfigDto
+            {
+                Language = config.Language,
+                Theme = config.Theme,
+                ReceiveEmail = config.ReceiveEmail,
+                ReceiveNotify = config.ReceiveNotify,
+            };
+        }
+
     }
 } 

@@ -36,7 +36,6 @@ public class OrderRepository : IOrderRepository
             .FirstOrDefaultAsync();
     }
 
-
     public async Task<Payment?> GetPaymentByOrderIdAsync(string id)
     {
         return await _payments.Find(p => p.OrderId.ToString() == id).FirstOrDefaultAsync();
@@ -45,6 +44,14 @@ public class OrderRepository : IOrderRepository
     public async Task<Payment?> GetPaymentByPaymentIdAsync(string id)
     {
         return await _payments.Find(p => p.PaymentId.ToString() == id).FirstOrDefaultAsync();
+    }
+
+    public async Task<List<Payment>> GetAllPaymentAsync(int pageNumber, int pageSize)
+    {
+        return await _payments.Find(_ => true)
+            .Skip((pageNumber - 1) * pageSize)
+            .Limit(pageSize)
+            .ToListAsync();
     }
 
     public async Task<List<TicketOrder>> GetAllAsync(int pageNumber, int pageSize)
@@ -98,6 +105,10 @@ public class OrderRepository : IOrderRepository
     public async Task<long> GetTotalCountAsync()
     {
         return await _orders.CountDocumentsAsync(_ => true);
+    }
+    public async Task<long> GetTotalPaymentCountAsync()
+    {
+        return await _payments.CountDocumentsAsync(_ => true);
     }
 
     public async Task<long> GetTotalCountByCustomerIdAsync(string customerId)

@@ -8,6 +8,7 @@ namespace TicketService.Application.Interfaces;
 public interface IPaymentService
 {
     //Task<ApiResponse<PaymentResponse>> CreatePaymentAsync(string orderId);
+    Task<ApiResponse<PaginatedResponseDto<PaymentFinalResponse>>> GetAllPaymentAsync(PaginationRequestDto request);
     Task<ApiResponse<PaymentFinalResponse>> CreatePaymentVnPayAsync(PaymentFinalResponse payment);
     Task<ApiResponse<PaymentFinalResponse>> GetPaymentByOrderIdAsync(string orderId);
     Task<ApiResponse<PaymentFinalResponse>> GetPaymentByPaymentIdAsync(string paymentId);

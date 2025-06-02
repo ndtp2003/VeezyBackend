@@ -39,53 +39,53 @@ public class PaymentController : ControllerBase
         _ticketIssuedService = ticketIssuedService;
     }
 
-/*    [HttpPost("test-qr")]
-    [AllowAnonymous]
-    public async Task<ApiResponse<PaymentResponse>> TestCreateQR([FromBody] TestPaymentRequest testRequest)
-    {
-        try
+    /*    [HttpPost("test-qr")]
+        [AllowAnonymous]
+        public async Task<ApiResponse<PaymentResponse>> TestCreateQR([FromBody] TestPaymentRequest testRequest)
         {
-            var client = _httpClientFactory.CreateClient("VietQR");
-            client.DefaultRequestHeaders.Add("x-client-id", _configuration["VietQR:ClientId"]);
-            client.DefaultRequestHeaders.Add("x-api-key", _configuration["VietQR:ApiKey"]);
-
-            var qrRequest = new
+            try
             {
-                accountNo = _configuration["VietQR:AccountNo"],
-                accountName = _configuration["VietQR:AccountName"],
-                acqId = int.Parse(_configuration["VietQR:BankBin"]),
-                amount = (int)testRequest.Amount,
-                addInfo = "Test payment",
-                format = "text",
-                template = "compact"
-            };
+                var client = _httpClientFactory.CreateClient("VietQR");
+                client.DefaultRequestHeaders.Add("x-client-id", _configuration["VietQR:ClientId"]);
+                client.DefaultRequestHeaders.Add("x-api-key", _configuration["VietQR:ApiKey"]);
 
-            var response = await client.PostAsJsonAsync("https://api.vietqr.io/v2/generate", qrRequest);
-            response.EnsureSuccessStatusCode();
+                var qrRequest = new
+                {
+                    accountNo = _configuration["VietQR:AccountNo"],
+                    accountName = _configuration["VietQR:AccountName"],
+                    acqId = int.Parse(_configuration["VietQR:BankBin"]),
+                    amount = (int)testRequest.Amount,
+                    addInfo = "Test payment",
+                    format = "text",
+                    template = "compact"
+                };
 
-            var content = await response.Content.ReadFromJsonAsync<JsonElement>();
-            var data = content.GetProperty("data");
+                var response = await client.PostAsJsonAsync("https://api.vietqr.io/v2/generate", qrRequest);
+                response.EnsureSuccessStatusCode();
 
-            var paymentResponse = new PaymentResponse
+                var content = await response.Content.ReadFromJsonAsync<JsonElement>();
+                var data = content.GetProperty("data");
+
+                var paymentResponse = new PaymentResponse
+                {
+                    OrderId = Guid.NewGuid().ToString(),
+                    QrCode = data.GetProperty("qrCode").GetString()!,
+                    QrDataUrl = data.GetProperty("qrDataURL").GetString()!,
+                    Amount = testRequest.Amount,
+                    AccountNo = _configuration["VietQR:AccountNo"]!,
+                    AccountName = _configuration["VietQR:AccountName"]!,
+                    BankName = _configuration["VietQR:BankName"]!,
+                    AddInfo = "Test payment",
+                    ExpiredAt = DateTime.UtcNow.AddMinutes(30)
+                };
+
+                return ApiResponse<PaymentResponse>.Succeed(paymentResponse);
+            }
+            catch (Exception ex)
             {
-                OrderId = Guid.NewGuid().ToString(),
-                QrCode = data.GetProperty("qrCode").GetString()!,
-                QrDataUrl = data.GetProperty("qrDataURL").GetString()!,
-                Amount = testRequest.Amount,
-                AccountNo = _configuration["VietQR:AccountNo"]!,
-                AccountName = _configuration["VietQR:AccountName"]!,
-                BankName = _configuration["VietQR:BankName"]!,
-                AddInfo = "Test payment",
-                ExpiredAt = DateTime.UtcNow.AddMinutes(30)
-            };
-
-            return ApiResponse<PaymentResponse>.Succeed(paymentResponse);
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<PaymentResponse>.Fail(ex.Message);
-        }
-    }*/
+                return ApiResponse<PaymentResponse>.Fail(ex.Message);
+            }
+        }*/
 
     /*[HttpPost("test-qr2")]
     [AllowAnonymous]
@@ -104,6 +104,13 @@ public class PaymentController : ControllerBase
 
         return Ok(new { qrUrl = url });
     }*/
+
+    [HttpGet]
+    [Authorize(Roles = "Admin")]
+    public async Task<ApiResponse<PaginatedResponseDto<PaymentFinalResponse>>> GetAll([FromQuery] PaginationRequestDto pagination)
+    {
+        return await _paymentService.GetAllPaymentAsync(pagination);
+    }
 
     [HttpPost("test-VnPay-Sanbox")]
     public IActionResult CreatePaymentUrlVnpay(PaymentInformationModel model)

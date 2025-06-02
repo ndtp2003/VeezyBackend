@@ -222,4 +222,48 @@ public class PaymentService : IPaymentService
             return ApiResponse<PaymentFinalResponse>.Fail(ex.Message);
         }
     }
+
+    public async Task<ApiResponse<PaginatedResponseDto<PaymentFinalResponse>>> GetAllPaymentAsync(PaginationRequestDto request)
+    {
+        try
+        {
+            var payments = await _orderRepository.GetAllPaymentAsync(request.PageNumber, request.PageSize);
+            var totalItems = await _orderRepository.GetTotalPaymentCountAsync();
+
+            var response = new PaginatedResponseDto<PaymentFinalResponse>(
+                _mapper.Map<List<PaymentFinalResponse>>(payments),
+                request.PageNumber,
+                request.PageSize,
+                int.Parse(totalItems.ToString())
+            );
+
+            return ApiResponse<PaginatedResponseDto<PaymentFinalResponse>>.Succeed(response);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<PaginatedResponseDto<PaymentFinalResponse>>.Fail(ex.Message);
+        }
+    }
+
+    /*public async Task<ApiResponse<PaginatedResponseDto<OrderResponse>>> GetByCustomerIdAsync(string customerId, PaginationRequestDto request)
+    {
+        try
+        {
+            var orders = await _orderRepository.GetByCustomerIdAsync(customerId, request.PageNumber, request.PageSize);
+            var totalItems = await _orderRepository.GetTotalCountByCustomerIdAsync(customerId);
+
+            var response = new PaginatedResponseDto<OrderResponse>(
+                _mapper.Map<List<OrderResponse>>(orders),
+                request.PageNumber,
+                request.PageSize,
+                int.Parse(totalItems.ToString())
+            );
+
+            return ApiResponse<PaginatedResponseDto<OrderResponse>>.Succeed(response);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<PaginatedResponseDto<OrderResponse>>.Fail(ex.Message);
+        }
+    }*/
 }
