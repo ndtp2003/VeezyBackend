@@ -25,7 +25,7 @@ public class MongoDbContext
         Tickets = _database.GetCollection<Ticket>("Tickets");
         TicketOrders = _database.GetCollection<TicketOrder>("TicketOrders");
         TicketOrderItems = _database.GetCollection<TicketOrderItem>("TicketOrderItems");
-        TicketsIssued = _database.GetCollection<TicketIssued>("TicketsIssued");
+        TicketsIssued = _database.GetCollection<TicketIssued>("TicketsIssueds");
         Payments = _database.GetCollection<Payment>("Payments");
         CheckInLogs = _database.GetCollection<CheckInLog>("CheckInLogs");
         WishLists = _database.GetCollection<WishList>("WishLists");

@@ -197,7 +197,7 @@ namespace IdentityService.Infrastructure.Services
                     .Set(u => u.FullName, updateDto.FullName)
                     .Set(u => u.Phone, updateDto.Phone)
                     .Set(u => u.Email, updateDto.Email)
-                    .Set(u => u.AvatarUrl, updateDto.AvatarUrl)
+                    //.Set(u => u.AvatarUrl, updateDto.AvatarUrl)
                     .Set(u => u.Gender, updateDto.Gender)
                     .Set(u => u.Dob, updateDto.Dob)
                     .Set(u => u.Location, updateDto.Location)
@@ -205,8 +205,8 @@ namespace IdentityService.Infrastructure.Services
 
                 var result = await _mongoDbContext.Users.UpdateOneAsync(u => u.UserId == userId, update);
                 
-                if (result.ModifiedCount == 0)
-                    return ApiResponse<bool>.Fail(400, "No changes were made to the user");
+                /*if (result.ModifiedCount == 0)
+                    return ApiResponse<bool>.Fail(400, "No changes were made to the user");*/
 
                 return ApiResponse<bool>.Success(true);
             }
