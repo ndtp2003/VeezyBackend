@@ -1,31 +1,30 @@
 ﻿using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
-using SharedPref.Enums;
 using SharedPref.Utils;
 
-namespace Data.Mongo.Entities
+namespace Data.Mongo.Entities;
+
+public class Follow
 {
-    public class Follow
-    {
-        [BsonId]
-        [BsonRepresentation(BsonType.String)]
-        public Guid FollowId { get; set; }
+    [BsonId]
+    [BsonRepresentation(BsonType.String)]
+    public Guid FollowId { get; set; }
 
-        [BsonElement("customerId")]
-        public string CustomerId { get; set; } = null!;
+    [BsonElement("followerId")]
+    [BsonRepresentation(BsonType.String)]
+    public Guid FollowerId { get; set; }  // User who follows
 
-        [BsonElement("managerId")]
-        public string ManagerId { get; set; } = null!;
+    [BsonElement("followingId")]
+    [BsonRepresentation(BsonType.String)]
+    public Guid FollowingId { get; set; }  // Event Manager being followed
 
-        [BsonElement("createdAt")]
-        public DateTime CreatedAt { get; set; }
+    [BsonElement("createdAt")]
+    public DateTime CreatedAt { get; set; }
 
+    [BsonElement("isActive")]
+    public bool IsActive { get; set; }
 
-        // Phương thức lấy thời gian theo giờ Việt Nam (UTC+7)
-        public DateTime GetCreatedAtInVietnamTime()
-        {
-            return TimeUtils.ConvertToVietnamTime(CreatedAt);
-        }
-    }
+    // Phương thức lấy thời gian theo giờ Việt Nam (UTC+7)
+    public DateTime GetCreatedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(CreatedAt);
 }
 
