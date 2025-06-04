@@ -1,11 +1,14 @@
 using Data.Mongo;
 using Data.Postgre;
+using IdentityService.Application.Interfaces;
 using IdentityService.Infrastructure;
+using IdentityService.Infrastructure.Repositories;
 using IdentityService.Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using SharedPref.Hubs;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -99,6 +102,13 @@ builder.Services.AddInfrastructureServices();
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<IdentityService.Infrastructure.Services.SupabaseStorageService>();
 
+// Add SignalR
+builder.Services.AddSignalR();
+
+// Add Follow services
+builder.Services.AddScoped<IFollowRepository, FollowRepository>();
+builder.Services.AddScoped<IFollowService, FollowService>();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline
@@ -113,5 +123,8 @@ app.UseCors("AllowAll");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+
+// Add SignalR hub
+app.MapHub<NotificationHub>("/hubs/notifications");
 
 app.Run();
