@@ -254,10 +254,6 @@ namespace EventService.Infrastructure.Services
                 @event.ApprovedAt = DateTime.UtcNow;
                 @event.RejectionReason = approveEventDto.IsApproved == EventTime.Rejected ? approveEventDto.RejectionReason : null;
 
-                // Log before creating event manager
-                _logger.LogInformation("Creating event manager record. EventId: {EventId}, AccountId: {AccountId}", 
-                    eventId, @event.CreatedBy);
-
                 var em = new EventManager
                 {
                     EMId = Guid.NewGuid(),
