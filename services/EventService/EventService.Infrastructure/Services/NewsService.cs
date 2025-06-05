@@ -5,6 +5,7 @@ using EventService.Application.Common;
 using EventService.Application.Interfaces;
 using EventService.Application.Mappings;
 using EventService.Infrastructure.Repositories;
+using NotificationService.Application.Interfaces;
 
 namespace EventService.Infrastructure.Services
 {
@@ -12,55 +13,87 @@ namespace EventService.Infrastructure.Services
     {
         private readonly INewsRepository _newsRepository;
         private readonly IEventRepository _eventRepository;
+        private readonly INotificationService _notificationService;
 
-        public NewsService(INewsRepository newsRepository, IEventRepository eventRepository)
+        public NewsService(INewsRepository newsRepository, IEventRepository eventRepository, INotificationService notificationService)
         {
             _newsRepository = newsRepository;
             _eventRepository = eventRepository;
+            _notificationService = notificationService;
         }
 
         public async Task<ApiResponse<NewsResponseDto>> CreateNewsAsync(CreateNewsDto newsDto)
         {
             try
             {
+                // Log bắt đầu tạo bài viết
+                Console.WriteLine($"[CreateNewsAsync] Start. newsDto: {{ Title: {newsDto.NewsTitle}, AuthorId: {newsDto.AuthorId}, EventId: {newsDto.EventId} }}");
+
                 if (!string.IsNullOrWhiteSpace(newsDto.EventId))
                 {
                     Guid eventId = Guid.Parse(newsDto.EventId);
                     var eventDetail = _eventRepository.GetEventByIdAsync(eventId);
                     if (eventDetail == null) {
+                        Console.WriteLine($"[CreateNewsAsync] Event not found. EventId: {newsDto.EventId}");
                         return ApiResponse<NewsResponseDto>.Fail(404, $"Event with ID {newsDto.EventId} not found.");
                     }
                 }
 
-                bool check = await _eventRepository.CheckUserExist(newsDto.AuthorId);
-                if (!check)
+                // Kiểm tra accountId tồn tại
+                var account = await _eventRepository.GetAccountByAccountId(newsDto.AuthorId);
+                if (account == null)
                 {
-                    return ApiResponse<NewsResponseDto>.Fail(404, $"User with ID {newsDto.AuthorId} not found.");
+                    Console.WriteLine($"[CreateNewsAsync] Account not found. AccountId: {newsDto.AuthorId}");
+                    return ApiResponse<NewsResponseDto>.Fail(404, $"Account with ID {newsDto.AuthorId} not found.");
                 }
+                Console.WriteLine($"[CreateNewsAsync] Account found. AccountId: {newsDto.AuthorId}");
 
                 var news = new News
                 {
                     NewsId = Guid.NewGuid(),
-                    AuthorId = newsDto.AuthorId,
+                    AuthorId = newsDto.AuthorId, // accountId
                     EventId = newsDto.EventId,
                     NewsTitle = newsDto.NewsTitle,
                     NewsDescription = newsDto.NewsDescription,
                     NewsContent = newsDto.NewsContent,
                     Status = true,
-
                     ImageUrl = string.IsNullOrWhiteSpace(newsDto.ImageUrl)
-                    ? "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/public/avatars/f2247cf7-105b-439d-a2a1-d7490fca53b1.jpg" :
-                    newsDto.ImageUrl,
-
+                        ? "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/public/avatars/f2247cf7-105b-439d-a2a1-d7490fca53b1.jpg"
+                        : newsDto.ImageUrl,
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow
                 };
 
+                Console.WriteLine($"[CreateNewsAsync] Saving news to DB. NewsId: {news.NewsId}");
                 var result = await _newsRepository.CreateNewsAsync(news);
+                Console.WriteLine($"[CreateNewsAsync] News saved. NewsId: {news.NewsId}");
+
+                // Gửi notification cho followers của event manager (accountId)
+                if (!string.IsNullOrEmpty(newsDto.AuthorId))
+                {
+                    Guid eventManagerAccountId;
+                    if (Guid.TryParse(newsDto.AuthorId, out eventManagerAccountId))
+                    {
+                        Console.WriteLine($"[CreateNewsAsync] Sending notification to followers. EventManagerAccountId: {eventManagerAccountId}");
+                        await _notificationService.SendEventManagerNewPostNotificationAsync(
+                            eventManagerAccountId,
+                            news.NewsTitle,
+                            news.NewsId
+                        );
+                        Console.WriteLine($"[CreateNewsAsync] Notification sent.");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"[CreateNewsAsync] AuthorId is not a valid Guid: {newsDto.AuthorId}");
+                    }
+                }
+
+                Console.WriteLine($"[CreateNewsAsync] Success. NewsId: {news.NewsId}");
                 return ApiResponse<NewsResponseDto>.Success(NewsMappingProfile.MapToResponseDto(result));
             }
             catch (Exception ex)
             {
+                Console.WriteLine($"[CreateNewsAsync] Exception: {ex.Message}\n{ex.StackTrace}");
                 return ApiResponse<NewsResponseDto>.Fail(500, "An error occurred while creating the news.");
             }
         }

@@ -253,22 +253,6 @@
                 "AllowedScopes": []
             }
         },
-        //{
-        //    "DownstreamPathTemplate": "/api/Order",
-        //    "UpstreamPathTemplate": "/api/Order",
-        //    "DownstreamScheme": "http",
-        //    "DownstreamHostAndPorts": [
-        //        {
-        //            "Host": "localhost",
-        //            "Port": 5005
-        //        }
-        //    ],
-        //    "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
-        //    "AuthenticationOptions": {
-        //        "AuthenticationProviderKey": "Bearer",
-        //        "AllowedScopes": []
-        //    }
-        //},
         {
             "DownstreamPathTemplate": "/api/Order/{everything}",
             "DownstreamScheme": "http",
@@ -349,22 +333,6 @@
             "UpstreamPathTemplate": "/api/Identity/",
             "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ]
         }
-        //{
-        //    "DownstreamPathTemplate": "/api/User/{everything}",
-        //    "DownstreamScheme": "http",
-        //    "DownstreamHostAndPorts": [
-        //        {
-        //            "Host": "localhost",
-        //            "Port": 5001
-        //        }
-        //    ],
-        //    "UpstreamPathTemplate": "/api/User/{everything}",
-        //    "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
-        //    "AuthenticationOptions": {
-        //        "AuthenticationProviderKey": "Bearer",
-        //        "AllowedScopes": []
-        //    }
-        //}
     ],
   "GlobalConfiguration": {
     "BaseUrl": "http://localhost:5000"

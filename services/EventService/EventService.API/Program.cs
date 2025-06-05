@@ -8,6 +8,9 @@ using EventService.Application.Interfaces;
 using EventService.Infrastructure.Repositories;
 using EventService.Infrastructure.Services;
 using IdentityService.Infrastructure.Services;
+using NotificationService.Infrastructure.Services;
+using NotificationService.Application.Interfaces;
+using SharedPref.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -59,6 +62,8 @@ builder.Services.AddScoped<IDiscountCodeRepository, DiscountCodeRepository>();
 builder.Services.AddScoped<IDiscountCodeService, DiscountCodeService>();
 builder.Services.AddScoped<INewsRepository, NewsRepository>();
 builder.Services.AddScoped<INewsService, NewsService>();
+builder.Services.AddScoped<INotificationService, NotificationServiceImpl>();
+builder.Services.AddScoped<IdentityService.Application.Interfaces.IFollowRepository, IdentityService.Infrastructure.Repositories.FollowRepository>();
 
 // Configure Swagger with OAuth 2.0
 builder.Services.AddEndpointsApiExplorer();
@@ -105,6 +110,8 @@ builder.Services.AddCors(options =>
     });
 });
 
+builder.Services.AddSignalR();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline
@@ -122,5 +129,6 @@ app.UseCors("AllowLocalhost5173");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<NotificationHub>("/notificationHub");
 
 await app.RunAsync();

@@ -4,16 +4,44 @@ using MongoDB.Driver;
 using NotificationService.Application.Common;
 using NotificationService.Application.DTOs.Responses;
 using NotificationService.Application.Interfaces;
+using SharedPref.Enums;
+using Microsoft.AspNetCore.SignalR;
+using SharedPref.Hubs;
+using IdentityService.Application.Interfaces;
+using System.Threading.Channels;
+using Microsoft.Extensions.Logging;
 
 namespace NotificationService.Infrastructure.Services
 {
     public class NotificationServiceImpl : INotificationService
     {
         private readonly MongoDbContext _mongoDbContext;
+        private readonly IHubContext<NotificationHub> _hubContext;
+        private readonly IFollowRepository _followRepository;
+        private readonly ILogger<NotificationServiceImpl> _logger;
+        private readonly Channel<NotificationBatch> _notificationQueue;
+        private readonly SemaphoreSlim _processingLock = new SemaphoreSlim(1, 1);
 
-        public NotificationServiceImpl(MongoDbContext mongoDbContext)
+        public NotificationServiceImpl(
+            MongoDbContext mongoDbContext,
+            IHubContext<NotificationHub> hubContext,
+            IFollowRepository followRepository,
+            ILogger<NotificationServiceImpl> logger)
         {
             _mongoDbContext = mongoDbContext;
+            _hubContext = hubContext;
+            _followRepository = followRepository;
+            _logger = logger;
+            
+            // Create an unbounded channel for notification batches
+            _notificationQueue = Channel.CreateUnbounded<NotificationBatch>(new UnboundedChannelOptions 
+            { 
+                SingleReader = true,
+                SingleWriter = false
+            });
+
+            // Start the background processor
+            _ = ProcessNotificationQueueAsync();
         }
 
         public async Task<ApiResponse<PaginatedResponseDto<NotificationResponseDto>>> GetUserNotificationsAsync(string userId, int page, int pageSize)
@@ -84,6 +112,682 @@ namespace NotificationService.Infrastructure.Services
             catch (Exception ex)
             {
                 return ApiResponse<PaginatedResponseDto<NotificationResponseDto>>.Fail(500, "An error occurred while retrieving notifications.");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> SendEventManagerNotificationAsync(
+            Guid eventManagerId,
+            string title,
+            string message,
+            NotificationType notificationType,
+            string? redirectUrl = null)
+        {
+            try
+            {
+                // Get all active followers of the event manager
+                var followers = await _followRepository.GetFollowersByEventManagerIdAsync(eventManagerId);
+                if (!followers.Any())
+                {
+                    return ApiResponse<bool>.Success(true, "No active followers found");
+                }
+
+                var notifications = new List<Notification>();
+                var notificationTasks = new List<Task>();
+
+                foreach (var follow in followers)
+                {
+                    var notification = new Notification
+                    {
+                        NotificationId = Guid.NewGuid(),
+                        UserId = follow.FollowerId.ToString(),
+                        NotificationTitle = title,
+                        NotificationMessage = message,
+                        NotificationType = notificationType,
+                        IsRead = false,
+                        RedirectUrl = redirectUrl,
+                        CreatedAt = DateTime.UtcNow
+                    };
+
+                    notifications.Add(notification);
+
+                    // Add task to send real-time notification
+                    notificationTasks.Add(_hubContext.Clients
+                        .Group($"User_{follow.FollowerId}")
+                        .SendAsync("ReceiveNotification", notification));
+                }
+
+                // Save all notifications to database
+                if (notifications.Any())
+                {
+                    await _mongoDbContext.Notifications.InsertManyAsync(notifications);
+                }
+
+                // Send all real-time notifications
+                await Task.WhenAll(notificationTasks);
+
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error sending notifications: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> SendEventManagerNewPostNotificationAsync(
+            Guid eventManagerId,
+            string postTitle,
+            Guid postId)
+        {
+            // Truy vấn username một lần
+            var eventManagerAccount = await _mongoDbContext.Accounts
+                .Find(a => a.AccountId == eventManagerId)
+                .FirstOrDefaultAsync();
+            var eventManagerName = eventManagerAccount?.Username ?? eventManagerId.ToString();
+
+            var title = "New Post";
+            var message = $"Event manager {eventManagerName} has created a new post: {postTitle}";
+            var redirectUrl = $"/posts/{postId}";
+
+            return await SendEventManagerNotificationAsync(
+                eventManagerId,
+                title,
+                message,
+                NotificationType.EventManagerNewPost,
+                redirectUrl);
+        }
+
+        public async Task<ApiResponse<bool>> SendEventManagerNewEventNotificationAsync(
+            Guid eventManagerId,
+            string eventName,
+            Guid eventId)
+        {
+            // Truy vấn username một lần
+            var eventManagerAccount = await _mongoDbContext.Accounts
+                .Find(a => a.AccountId == eventManagerId)
+                .FirstOrDefaultAsync();
+            var eventManagerName = eventManagerAccount?.Username ?? eventManagerId.ToString();
+
+            var title = "New Event Created";
+            var message = $"Event manager {eventManagerName} has created a new event: {eventName}";
+            var redirectUrl = $"/events/{eventId}";
+
+            return await SendEventManagerNotificationAsync(
+                eventManagerId,
+                title,
+                message,
+                NotificationType.EventManagerNewEvent,
+                redirectUrl);
+        }
+
+        public async Task<ApiResponse<bool>> SendEventManagerUpdateEventNotificationAsync(
+            Guid eventManagerId,
+            string eventName,
+            Guid eventId)
+        {
+            var title = "Event Updated";
+            var message = $"Event manager has updated the event: {eventName}";
+            var redirectUrl = $"/events/{eventId}";
+
+            return await SendEventManagerNotificationAsync(
+                eventManagerId,
+                title,
+                message,
+                NotificationType.EventManagerUpdateEvent,
+                redirectUrl);
+        }
+
+        public async Task<ApiResponse<bool>> SendAdminNewEventNotificationAsync(
+            string eventName,
+            Guid eventId,
+            string createdBy)
+        {
+            try
+            {
+                // Chuyển createdBy sang Guid
+                var createdByGuid = Guid.Parse(createdBy);
+                var eventManagerAccount = await _mongoDbContext.Accounts
+                    .Find(a => a.AccountId == createdByGuid)
+                    .FirstOrDefaultAsync();
+                var eventManagerName = eventManagerAccount?.Username ?? createdBy;
+
+                // Get all admin accounts
+                var adminAccounts = await _mongoDbContext.Accounts
+                    .Find(a => a.Role == SharedPref.Enums.Role.Admin)
+                    .ToListAsync();
+
+                if (!adminAccounts.Any())
+                {
+                    return ApiResponse<bool>.Success(true, "No admin accounts found");
+                }
+
+                var title = "New Event Pending Approval";
+                var message = $"Event manager {eventManagerName} has created a new event: {eventName}";
+                var redirectUrl = $"/events/{eventId}";
+
+                var notifications = new List<Notification>();
+                var notificationTasks = new List<Task>();
+
+                foreach (var admin in adminAccounts)
+                {
+                    var notification = new Notification
+                    {
+                        NotificationId = Guid.NewGuid(),
+                        UserId = admin.AccountId.ToString(),
+                        NotificationTitle = title,
+                        NotificationMessage = message,
+                        NotificationType = NotificationType.AdminNewEvent,
+                        IsRead = false,
+                        RedirectUrl = redirectUrl,
+                        CreatedAt = DateTime.UtcNow
+                    };
+
+                    notifications.Add(notification);
+
+                    // Add task to send real-time notification
+                    notificationTasks.Add(_hubContext.Clients
+                        .Group($"User_{admin.AccountId}")
+                        .SendAsync("ReceiveNotification", notification));
+                }
+
+                // Save all notifications to database
+                if (notifications.Any())
+                {
+                    await _mongoDbContext.Notifications.InsertManyAsync(notifications);
+                }
+
+                // Send all real-time notifications
+                await Task.WhenAll(notificationTasks);
+
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error sending notifications to admin");
+                return ApiResponse<bool>.Fail(500, $"Error sending notifications: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> SendNotificationToUsersAsync(
+            IEnumerable<string> userIds,
+            string title,
+            string message,
+            NotificationType notificationType,
+            string? redirectUrl = null)
+        {
+            try
+            {
+                if (!userIds.Any())
+                {
+                    return ApiResponse<bool>.Success(true, "No users to send notifications to");
+                }
+
+                var notifications = new List<Notification>();
+                var notificationTasks = new List<Task>();
+
+                foreach (var userId in userIds.Distinct()) // Ensure unique userIds
+                {
+                    var notification = new Notification
+                    {
+                        NotificationId = Guid.NewGuid(),
+                        UserId = userId,
+                        NotificationTitle = title,
+                        NotificationMessage = message,
+                        NotificationType = notificationType,
+                        IsRead = false,
+                        RedirectUrl = redirectUrl,
+                        CreatedAt = DateTime.UtcNow
+                    };
+
+                    notifications.Add(notification);
+
+                    // Add task to send real-time notification
+                    notificationTasks.Add(_hubContext.Clients
+                        .Group($"User_{userId}")
+                        .SendAsync("ReceiveNotification", notification));
+                }
+
+                // Save all notifications to database in batches of 100
+                const int batchSize = 100;
+                for (int i = 0; i < notifications.Count; i += batchSize)
+                {
+                    var batch = notifications.Skip(i).Take(batchSize);
+                    await _mongoDbContext.Notifications.InsertManyAsync(batch);
+                }
+
+                // Send all real-time notifications
+                await Task.WhenAll(notificationTasks);
+
+                return ApiResponse<bool>.Success(true, $"Successfully sent notifications to {notifications.Count} users");
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error sending notifications: {ex.Message}");
+            }
+        }
+
+        // Helper method to send notifications to multiple users with custom message for each user
+        public async Task<ApiResponse<bool>> SendCustomNotificationsToUsersAsync(
+            IEnumerable<(string userId, string title, string message)> userNotifications,
+            NotificationType notificationType,
+            string? redirectUrl = null)
+        {
+            try
+            {
+                if (!userNotifications.Any())
+                {
+                    return ApiResponse<bool>.Success(true, "No users to send notifications to");
+                }
+
+                var notifications = new List<Notification>();
+                var notificationTasks = new List<Task>();
+
+                foreach (var (userId, title, message) in userNotifications)
+                {
+                    var notification = new Notification
+                    {
+                        NotificationId = Guid.NewGuid(),
+                        UserId = userId,
+                        NotificationTitle = title,
+                        NotificationMessage = message,
+                        NotificationType = notificationType,
+                        IsRead = false,
+                        RedirectUrl = redirectUrl,
+                        CreatedAt = DateTime.UtcNow
+                    };
+
+                    notifications.Add(notification);
+
+                    // Add task to send real-time notification
+                    notificationTasks.Add(_hubContext.Clients
+                        .Group($"User_{userId}")
+                        .SendAsync("ReceiveNotification", notification));
+                }
+
+                // Save all notifications to database in batches of 100
+                const int batchSize = 100;
+                for (int i = 0; i < notifications.Count; i += batchSize)
+                {
+                    var batch = notifications.Skip(i).Take(batchSize);
+                    await _mongoDbContext.Notifications.InsertManyAsync(batch);
+                }
+
+                // Send all real-time notifications
+                await Task.WhenAll(notificationTasks);
+
+                return ApiResponse<bool>.Success(true, $"Successfully sent notifications to {notifications.Count} users");
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error sending notifications: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<string>> QueueNotificationBatchAsync(
+            IEnumerable<string> userIds,
+            string title,
+            string message,
+            NotificationType notificationType,
+            string? redirectUrl = null,
+            int batchSize = 100)
+        {
+            try
+            {
+                var distinctUserIds = userIds.Distinct().ToList();
+                if (!distinctUserIds.Any())
+                {
+                    return ApiResponse<string>.Success("", "No users to send notifications to");
+                }
+
+                var batch = new NotificationBatch
+                {
+                    BatchId = Guid.NewGuid().ToString(),
+                    Status = NotificationBatchStatus.Queued,
+                    TotalUsers = distinctUserIds.Count,
+                    ProcessedUsers = 0,
+                    FailedUsers = 0,
+                    BatchSize = batchSize,
+                    NotificationType = notificationType,
+                    Title = title,
+                    Message = message,
+                    RedirectUrl = redirectUrl,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+
+                // Save batch information to database
+                await _mongoDbContext.NotificationBatches.InsertOneAsync(batch);
+
+                // Queue the batch for processing
+                await _notificationQueue.Writer.WriteAsync(batch);
+
+                return ApiResponse<string>.Success(batch.BatchId, "Notification batch queued successfully");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error queueing notification batch");
+                return ApiResponse<string>.Fail(500, $"Error queueing notification batch: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<string>> QueueCustomNotificationBatchAsync(
+            IEnumerable<(string userId, string title, string message)> userNotifications,
+            NotificationType notificationType,
+            string? redirectUrl = null,
+            int batchSize = 100)
+        {
+            try
+            {
+                var notifications = userNotifications.ToList();
+                if (!notifications.Any())
+                {
+                    return ApiResponse<string>.Success("", "No notifications to send");
+                }
+
+                var batch = new NotificationBatch
+                {
+                    BatchId = Guid.NewGuid().ToString(),
+                    Status = NotificationBatchStatus.Queued,
+                    TotalUsers = notifications.Count,
+                    ProcessedUsers = 0,
+                    FailedUsers = 0,
+                    BatchSize = batchSize,
+                    NotificationType = notificationType,
+                    Title = "Custom Notifications", // This will be overridden by custom notifications
+                    Message = "Custom Notifications", // This will be overridden by custom notifications
+                    RedirectUrl = redirectUrl,
+                    CustomNotifications = notifications.Select(n => new CustomNotification
+                    {
+                        UserId = n.userId,
+                        Title = n.title,
+                        Message = n.message
+                    }).ToList(),
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+
+                // Save batch information to database
+                await _mongoDbContext.NotificationBatches.InsertOneAsync(batch);
+
+                // Queue the batch for processing
+                await _notificationQueue.Writer.WriteAsync(batch);
+
+                return ApiResponse<string>.Success(batch.BatchId, "Custom notification batch queued successfully");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error queueing custom notification batch");
+                return ApiResponse<string>.Fail(500, $"Error queueing custom notification batch: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> ProcessNotificationBatchAsync(string batchId)
+        {
+            try
+            {
+                var batch = await _mongoDbContext.NotificationBatches
+                    .Find(b => b.BatchId == batchId)
+                    .FirstOrDefaultAsync();
+
+                if (batch == null)
+                {
+                    return ApiResponse<bool>.Fail(404, "Notification batch not found");
+                }
+
+                if (batch.Status == NotificationBatchStatus.Processing)
+                {
+                    return ApiResponse<bool>.Success(true, "Batch is already being processed");
+                }
+
+                if (batch.Status == NotificationBatchStatus.Completed)
+                {
+                    return ApiResponse<bool>.Success(true, "Batch has already been processed");
+                }
+
+                // Queue the batch for processing
+                await _notificationQueue.Writer.WriteAsync(batch);
+
+                return ApiResponse<bool>.Success(true, "Batch queued for processing");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error processing notification batch {BatchId}", batchId);
+                return ApiResponse<bool>.Fail(500, $"Error processing notification batch: {ex.Message}");
+            }
+        }
+
+        private async Task ProcessNotificationQueueAsync()
+        {
+            try
+            {
+                await foreach (var batch in _notificationQueue.Reader.ReadAllAsync())
+                {
+                    try
+                    {
+                        // Update batch status to processing
+                        await UpdateBatchStatusAsync(batch.BatchId, NotificationBatchStatus.Processing);
+
+                        if (batch.CustomNotifications != null)
+                        {
+                            await ProcessCustomNotificationBatchAsync(batch);
+                        }
+                        else
+                        {
+                            await ProcessStandardNotificationBatchAsync(batch);
+                        }
+
+                        // Update batch status to completed
+                        await UpdateBatchStatusAsync(batch.BatchId, NotificationBatchStatus.Completed);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Error processing notification batch {BatchId}", batch.BatchId);
+                        await UpdateBatchStatusAsync(batch.BatchId, NotificationBatchStatus.Failed, ex.Message);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in notification queue processor");
+            }
+        }
+
+        private async Task ProcessStandardNotificationBatchAsync(NotificationBatch batch)
+        {
+            var userIds = await GetUserIdsForBatchAsync(batch);
+            var batches = userIds.Chunk(batch.BatchSize);
+
+            foreach (var userBatch in batches)
+            {
+                var notifications = new List<Notification>();
+                var notificationTasks = new List<Task>();
+
+                foreach (var userId in userBatch)
+                {
+                    var notification = new Notification
+                    {
+                        NotificationId = Guid.NewGuid(),
+                        UserId = userId,
+                        NotificationTitle = batch.Title,
+                        NotificationMessage = batch.Message,
+                        NotificationType = batch.NotificationType,
+                        IsRead = false,
+                        RedirectUrl = batch.RedirectUrl,
+                        CreatedAt = DateTime.UtcNow
+                    };
+
+                    notifications.Add(notification);
+
+                    // Add task to send real-time notification
+                    notificationTasks.Add(_hubContext.Clients
+                        .Group($"User_{userId}")
+                        .SendAsync("ReceiveNotification", notification));
+                }
+
+                try
+                {
+                    // Save notifications to database
+                    if (notifications.Any())
+                    {
+                        await _mongoDbContext.Notifications.InsertManyAsync(notifications);
+                    }
+
+                    // Send real-time notifications
+                    await Task.WhenAll(notificationTasks);
+
+                    // Update progress
+                    batch.ProcessedUsers += userBatch.Length;
+                    await UpdateBatchProgressAsync(batch.BatchId, batch.ProcessedUsers, batch.FailedUsers);
+
+                    // Add a small delay between batches to prevent overwhelming the system
+                    await Task.Delay(100);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error processing batch chunk for batch {BatchId}", batch.BatchId);
+                    batch.FailedUsers += userBatch.Length;
+                    await UpdateBatchProgressAsync(batch.BatchId, batch.ProcessedUsers, batch.FailedUsers);
+                }
+            }
+        }
+
+        private async Task ProcessCustomNotificationBatchAsync(NotificationBatch batch)
+        {
+            if (batch.CustomNotifications == null) return;
+
+            var batches = batch.CustomNotifications.Chunk(batch.BatchSize);
+
+            foreach (var notificationBatch in batches)
+            {
+                var notifications = new List<Notification>();
+                var notificationTasks = new List<Task>();
+
+                foreach (var customNotification in notificationBatch)
+                {
+                    var notification = new Notification
+                    {
+                        NotificationId = Guid.NewGuid(),
+                        UserId = customNotification.UserId,
+                        NotificationTitle = customNotification.Title,
+                        NotificationMessage = customNotification.Message,
+                        NotificationType = batch.NotificationType,
+                        IsRead = false,
+                        RedirectUrl = batch.RedirectUrl,
+                        CreatedAt = DateTime.UtcNow
+                    };
+
+                    notifications.Add(notification);
+
+                    // Add task to send real-time notification
+                    notificationTasks.Add(_hubContext.Clients
+                        .Group($"User_{customNotification.UserId}")
+                        .SendAsync("ReceiveNotification", notification));
+                }
+
+                try
+                {
+                    // Save notifications to database
+                    if (notifications.Any())
+                    {
+                        await _mongoDbContext.Notifications.InsertManyAsync(notifications);
+                    }
+
+                    // Send real-time notifications
+                    await Task.WhenAll(notificationTasks);
+
+                    // Update progress
+                    batch.ProcessedUsers += notificationBatch.Length;
+                    await UpdateBatchProgressAsync(batch.BatchId, batch.ProcessedUsers, batch.FailedUsers);
+
+                    // Add a small delay between batches to prevent overwhelming the system
+                    await Task.Delay(100);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error processing custom notification batch chunk for batch {BatchId}", batch.BatchId);
+                    batch.FailedUsers += notificationBatch.Length;
+                    await UpdateBatchProgressAsync(batch.BatchId, batch.ProcessedUsers, batch.FailedUsers);
+                }
+            }
+        }
+
+        private async Task<List<string>> GetUserIdsForBatchAsync(NotificationBatch batch)
+        {
+            // This method should be implemented based on your specific requirements
+            // For example, you might want to get users from a specific group, role, etc.
+            // For now, we'll return an empty list
+            return new List<string>();
+        }
+
+        private async Task UpdateBatchStatusAsync(string batchId, NotificationBatchStatus status, string? error = null)
+        {
+            var update = Builders<NotificationBatch>.Update
+                .Set(b => b.Status, status)
+                .Set(b => b.UpdatedAt, DateTime.UtcNow);
+
+            if (error != null)
+            {
+                update = update.Set(b => b.Error, error);
+            }
+
+            await _mongoDbContext.NotificationBatches.UpdateOneAsync(
+                b => b.BatchId == batchId,
+                update);
+        }
+
+        private async Task UpdateBatchProgressAsync(string batchId, int processedUsers, int failedUsers)
+        {
+            await _mongoDbContext.NotificationBatches.UpdateOneAsync(
+                b => b.BatchId == batchId,
+                Builders<NotificationBatch>.Update
+                    .Set(b => b.ProcessedUsers, processedUsers)
+                    .Set(b => b.FailedUsers, failedUsers)
+                    .Set(b => b.UpdatedAt, DateTime.UtcNow));
+        }
+
+        public async Task<ApiResponse<bool>> SendEventApprovalNotificationAsync(
+            string eventManagerId,
+            string eventName,
+            Guid eventId,
+            bool isApproved,
+            string? rejectionReason = null)
+        {
+            try
+            {
+                var title = isApproved ? "Event Approved" : "Event Rejected";
+                var message = isApproved 
+                    ? $"Your event '{eventName}' has been approved by admin"
+                    : $"Your event '{eventName}' has been rejected by admin. Reason: {rejectionReason ?? "No reason provided"}";
+                var redirectUrl = $"/events/{eventId}";
+                var notificationType = isApproved 
+                    ? NotificationType.EventApprovedByAdmin 
+                    : NotificationType.EventRejectedByAdmin;
+
+                var notification = new Notification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    UserId = eventManagerId,
+                    NotificationTitle = title,
+                    NotificationMessage = message,
+                    NotificationType = notificationType,
+                    IsRead = false,
+                    RedirectUrl = redirectUrl,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                // Save notification to database
+                await _mongoDbContext.Notifications.InsertOneAsync(notification);
+
+                // Send real-time notification
+                await _hubContext.Clients
+                    .Group($"User_{eventManagerId}")
+                    .SendAsync("ReceiveNotification", notification);
+
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error sending event approval notification to event manager {EventManagerId}", eventManagerId);
+                return ApiResponse<bool>.Fail(500, $"Error sending notification: {ex.Message}");
             }
         }
     }

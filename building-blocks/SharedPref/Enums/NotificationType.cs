@@ -5,7 +5,13 @@
         EventApproved = 0,
         PayoutProcessed = 1,
         OrderSuccess = 2,
-        Other = 3
+        EventManagerNewEvent = 3,
+        EventManagerUpdateEvent = 4,
+        EventManagerNewPost = 5,
+        AdminNewEvent = 6,
+        EventApprovedByAdmin = 7,
+        EventRejectedByAdmin = 8,
+        Other = 9
     }
 }
 
