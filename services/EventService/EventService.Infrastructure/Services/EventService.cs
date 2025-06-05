@@ -130,7 +130,7 @@ namespace EventService.Infrastructure.Services
                 @event.IsApproved = approveEventDto.IsApproved;
                 @event.ApprovedBy = adminId;
                 @event.ApprovedAt = DateTime.UtcNow;
-                @event.RejectionReason = approveEventDto.IsApproved == EventTime.Rejected ? null : approveEventDto.RejectionReason;
+                @event.RejectionReason = approveEventDto.IsApproved == EventTime.Rejected ? approveEventDto.RejectionReason : null;
 
                 var em = new EventManager
                 {
