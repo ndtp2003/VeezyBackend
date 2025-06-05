@@ -20,10 +20,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\EventService.Application\EventService.Application.csproj" />
     <ProjectReference Include="..\..\..\building-blocks\Data.Mongo\Data.Mongo.csproj" />
     <ProjectReference Include="..\..\..\building-blocks\Data.Postgre\Data.Postgre.csproj" />
-    <ProjectReference Include="..\EventService.Application\EventService.Application.csproj" />
-    <ProjectReference Include="..\EventService.Domain\EventService.Domain.csproj" />
+    <ProjectReference Include="..\..\..\building-blocks\SharedPref\SharedPref.csproj" />
+    <ProjectReference Include="..\..\NotificationService\NotificationService.Application\NotificationService.Application.csproj" />
   </ItemGroup>
 
 </Project>

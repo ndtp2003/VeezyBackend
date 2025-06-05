@@ -1,5 +1,6 @@
 using NotificationService.Application.Common;
 using NotificationService.Application.DTOs.Responses;
+using SharedPref.Enums;
 
 namespace NotificationService.Application.Interfaces
 {
@@ -7,5 +8,67 @@ namespace NotificationService.Application.Interfaces
     {
         Task<ApiResponse<PaginatedResponseDto<NotificationResponseDto>>> GetUserNotificationsAsync(string userId, int page, int pageSize);
         Task<ApiResponse<PaginatedResponseDto<NotificationResponseDto>>> GetAllNotificationsAsync(int page, int pageSize);
+        
+        // New methods for event manager notifications
+        Task<ApiResponse<bool>> SendEventManagerNotificationAsync(
+            Guid eventManagerId,
+            string title,
+            string message,
+            NotificationType notificationType,
+            string? redirectUrl = null);
+            
+        Task<ApiResponse<bool>> SendEventManagerNewEventNotificationAsync(
+            Guid eventManagerId,
+            string eventName,
+            Guid eventId);
+            
+        Task<ApiResponse<bool>> SendEventManagerUpdateEventNotificationAsync(
+            Guid eventManagerId,
+            string eventName,
+            Guid eventId);
+            
+        Task<ApiResponse<bool>> SendEventManagerNewPostNotificationAsync(
+            Guid eventManagerId,
+            string postTitle,
+            Guid postId);
+
+        // New method for sending notifications to admin
+        Task<ApiResponse<bool>> SendAdminNewEventNotificationAsync(
+            string eventName,
+            Guid eventId,
+            string createdBy);
+
+        // New method for sending notifications to multiple users
+        Task<ApiResponse<bool>> SendNotificationToUsersAsync(
+            IEnumerable<string> userIds,
+            string title,
+            string message,
+            NotificationType notificationType,
+            string? redirectUrl = null);
+
+        // New methods for batch notification processing
+        Task<ApiResponse<string>> QueueNotificationBatchAsync(
+            IEnumerable<string> userIds,
+            string title,
+            string message,
+            NotificationType notificationType,
+            string? redirectUrl = null,
+            int batchSize = 100);
+
+        Task<ApiResponse<string>> QueueCustomNotificationBatchAsync(
+            IEnumerable<(string userId, string title, string message)> userNotifications,
+            NotificationType notificationType,
+            string? redirectUrl = null,
+            int batchSize = 100);
+
+        Task<ApiResponse<bool>> ProcessNotificationBatchAsync(string batchId);
+
+        // New methods for event approval/rejection notifications
+        Task<ApiResponse<bool>> SendEventApprovalNotificationAsync(
+            string eventManagerId,
+            string eventName,
+            Guid eventId,
+            bool isApproved,
+            string? rejectionReason = null);
     }
 } 

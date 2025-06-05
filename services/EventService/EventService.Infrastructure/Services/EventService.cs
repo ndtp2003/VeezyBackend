@@ -8,6 +8,8 @@ using EventService.Domain.Models;
 using SharedPref.Utils;
 using MongoDB.Driver;
 using SharedPref.Enums;
+using Microsoft.Extensions.Logging;
+using NotificationService.Application.Interfaces;
 
 namespace EventService.Infrastructure.Services
 {
@@ -15,17 +17,73 @@ namespace EventService.Infrastructure.Services
     {
         private readonly IEventRepository _eventRepository;
         private readonly IStorageService _storageService;
+        private readonly ILogger<EventService> _logger;
+        private readonly INotificationService _notificationService;
 
-        public EventService(IEventRepository eventRepository, IStorageService storageService)
+        public EventService(
+            IEventRepository eventRepository, 
+            IStorageService storageService,
+            ILogger<EventService> logger,
+            INotificationService notificationService)
         {
             _eventRepository = eventRepository;
             _storageService = storageService;
+            _logger = logger;
+            _notificationService = notificationService;
         }
 
         public async Task<ApiResponse<EventResponseDto>> CreateEventAsync(CreateEventDto createEventDto, string createdBy)
         {
             try
             {
+                _logger.LogInformation("Starting event creation process. CreatedBy: {CreatedBy}", createdBy);
+                _logger.LogInformation("Event details: Name={EventName}, StartAt={StartAt}, EndAt={EndAt}", 
+                    createEventDto.EventName, createEventDto.StartAt, createEventDto.EndAt);
+
+                // Validate creator exists
+                var creatorExists = await _eventRepository.CheckUserExist(createdBy);
+                _logger.LogInformation("Creator existence check: {CreatorExists}", creatorExists);
+                
+                if (!creatorExists)
+                {
+                    _logger.LogWarning("Creator not found. CreatedBy: {CreatedBy}", createdBy);
+                    return ApiResponse<EventResponseDto>.Fail(404, $"Creator with ID {createdBy} not found.");
+                }
+
+                // Validate dates
+                if (createEventDto.EndAt <= createEventDto.StartAt)
+                {
+                    _logger.LogWarning("Invalid event dates. StartAt={StartAt}, EndAt={EndAt}", 
+                        createEventDto.StartAt, createEventDto.EndAt);
+                    return ApiResponse<EventResponseDto>.Fail(400, "End date must be after start date.");
+                }
+
+                if (createEventDto.StartAt <= DateTime.UtcNow)
+                {
+                    _logger.LogWarning("Start date is in the past. StartAt={StartAt}, CurrentTime={CurrentTime}", 
+                        createEventDto.StartAt, DateTime.UtcNow);
+                    return ApiResponse<EventResponseDto>.Fail(400, "Start date must be in the future.");
+                }
+
+                // Validate categories
+                _logger.LogInformation("Validating categories. CategoryIds: {@CategoryIds}", createEventDto.CategoryIds);
+                foreach (var categoryId in createEventDto.CategoryIds)
+                {
+                    if (!Guid.TryParse(categoryId, out Guid categoryGuid))
+                    {
+                        _logger.LogWarning("Invalid category ID format. CategoryId: {CategoryId}", categoryId);
+                        return ApiResponse<EventResponseDto>.Fail(400, $"Invalid category ID format: {categoryId}");
+                    }
+
+                    var category = await _eventRepository.GetCategoryByIdAsync(categoryGuid);
+                    if (category == null)
+                    {
+                        _logger.LogWarning("Category not found. CategoryId: {CategoryId}", categoryId);
+                        return ApiResponse<EventResponseDto>.Fail(404, $"Category with ID {categoryId} not found.");
+                    }
+                }
+
+                // Create event entity
                 var @event = new Event
                 {
                     EventId = Guid.NewGuid(),
@@ -51,22 +109,59 @@ namespace EventService.Infrastructure.Services
                     BankAccount = createEventDto.BankAccount
                 };
 
-                if (!@event.ValidateDateTime())
-                {
-                    return ApiResponse<EventResponseDto>.Fail(400, "Invalid event dates. End date must not be in the past and must be after start date.");
-                }
+                _logger.LogInformation("Created event entity. EventId: {EventId}", @event.EventId);
 
+                // Validate event contents
                 if (!@event.ValidateContents())
                 {
+                    _logger.LogWarning("Invalid event contents. Contents: {@Contents}", @event.Contents);
                     return ApiResponse<EventResponseDto>.Fail(400, "Invalid event contents. Maximum 5 sections allowed and positions must be unique between 1-5.");
                 }
 
+                // Save event to database
+                _logger.LogInformation("Saving event to database. EventId: {EventId}", @event.EventId);
                 var result = await _eventRepository.CreateEventAsync(@event);
+                
+                if (result == null)
+                {
+                    _logger.LogError("Failed to save event to database. EventId: {EventId}", @event.EventId);
+                    return ApiResponse<EventResponseDto>.Fail(500, "Failed to create event in database.");
+                }
+
+                _logger.LogInformation("Successfully created event. EventId: {EventId}", result.EventId);
+                // Send notification to admin
+                try
+                {
+                    _logger.LogInformation("Sending notification to admin about new event: {EventName}", result.EventName);
+                    var notificationResult = await _notificationService.SendAdminNewEventNotificationAsync(
+                        result.EventName,
+                        result.EventId,
+                        result.CreatedBy
+                    );
+
+                    if (!notificationResult.Flag)
+                    {
+                        _logger.LogWarning("Failed to send notification to admin. Error: {Error}", 
+                            notificationResult.Message);
+                        // Don't return error here as the event was created successfully
+                    }
+                    else
+                    {
+                        _logger.LogInformation("Successfully sent notification to admin");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error sending notification to admin");
+                    // Don't return error here as the event was created successfully
+                }
+
                 return ApiResponse<EventResponseDto>.Success(EventMappingProfile.MapToResponseDto(result));
             }
             catch (Exception ex)
             {
-                return ApiResponse<EventResponseDto>.Fail(500, "An error occurred while creating the event.");
+                _logger.LogError(ex, "Error creating event. CreatedBy: {CreatedBy}", createdBy);
+                return ApiResponse<EventResponseDto>.Fail(500, $"An error occurred while creating the event: {ex.Message}");
             }
         }
 
@@ -118,15 +213,42 @@ namespace EventService.Infrastructure.Services
         {
             try
             {
+                _logger.LogInformation("Starting event approval process. EventId: {EventId}, AdminId: {AdminId}, ApprovalStatus: {ApprovalStatus}", 
+                    eventId, adminId, approveEventDto.IsApproved);
+
                 if(approveEventDto.IsApproved == EventTime.Pending)
                 {
+                    _logger.LogWarning("Invalid approval status. EventId: {EventId}, Status: {Status}", 
+                        eventId, approveEventDto.IsApproved);
                     return ApiResponse<EventResponseDto>.Fail(400, "You must Approved or Rejected this event.");
                 }
+
+                // Log before fetching event
+                _logger.LogInformation("Attempting to fetch event from database. EventId: {EventId}", eventId);
+                
                 var @event = await _eventRepository.GetEventByIdAsync(eventId);
+                
+                // Log after fetching event
                 if (@event == null)
+                {
+                    _logger.LogError("Event not found in database. EventId: {EventId}", eventId);
                     return ApiResponse<EventResponseDto>.Fail(404, $"Event with ID {eventId} not found.");
+                }
+                
+                _logger.LogInformation("Successfully fetched event. EventId: {EventId}, Name: {EventName}, CurrentStatus: {CurrentStatus}", 
+                    eventId, @event.EventName, @event.IsApproved);
+
                 if (@event.IsApproved == EventTime.Approved && approveEventDto.IsApproved == EventTime.Approved)
+                {
+                    _logger.LogWarning("Event already approved. EventId: {EventId}, CurrentStatus: {CurrentStatus}", 
+                        eventId, @event.IsApproved);
                     return ApiResponse<EventResponseDto>.Fail(403, "Event has already been approved");
+                }
+
+                // Log before updating event status
+                _logger.LogInformation("Updating event status. EventId: {EventId}, NewStatus: {NewStatus}, RejectionReason: {RejectionReason}", 
+                    eventId, approveEventDto.IsApproved, approveEventDto.RejectionReason);
+
                 @event.IsApproved = approveEventDto.IsApproved;
                 @event.ApprovedBy = adminId;
                 @event.ApprovedAt = DateTime.UtcNow;
@@ -137,25 +259,79 @@ namespace EventService.Infrastructure.Services
                     EMId = Guid.NewGuid(),
                     EventId = eventId.ToString(),
                     AccountId = @event.CreatedBy,
-                    Permisson = Permisson.Owner, // Assuming admin has full permissions
+                    Permisson = Permisson.Owner,
                     AddedBy = adminId,
                     AddedAt = DateTime.UtcNow
                 };
+
                 var checkEM = await _eventRepository.CheckEventManagerExistInEvent(@event.EventId.ToString(), em.AccountId);
                 if (checkEM is true)
                 {
+                    _logger.LogWarning("Event manager already exists. EventId: {EventId}, AccountId: {AccountId}", 
+                        eventId, em.AccountId);
                     return ApiResponse<EventResponseDto>.Fail(400, "Event Manager already exists for this event.");
                 }
+
                 var eM = await _eventRepository.CreateEventManagerAsync(em);
                 if (eM == null)
                 {
+                    _logger.LogError("Failed to create event manager. EventId: {EventId}, AccountId: {AccountId}", 
+                        eventId, em.AccountId);
                     return ApiResponse<EventResponseDto>.Fail(500, "An error occurred while creating event manager.");
                 }
+
+                _logger.LogInformation("Successfully created event manager. EMId: {EMId}", eM.EMId);
+
+                // Log before updating event
+                _logger.LogInformation("Updating event in database. EventId: {EventId}", eventId);
+                
                 var result = await _eventRepository.UpdateEventAsync(@event);
+                
+                if (result == null)
+                {
+                    _logger.LogError("Failed to update event in database. EventId: {EventId}", eventId);
+                    return ApiResponse<EventResponseDto>.Fail(500, "Failed to update event in database.");
+                }
+
+                _logger.LogInformation("Successfully updated event. EventId: {EventId}, NewStatus: {NewStatus}", 
+                    eventId, result.IsApproved);
+
+                // Send notification to event manager
+                try
+                {
+                    _logger.LogInformation("Sending approval notification to event manager {EventManagerId} for event {EventName}", 
+                        @event.CreatedBy, @event.EventName);
+                    
+                    var notificationResult = await _notificationService.SendEventApprovalNotificationAsync(
+                        @event.CreatedBy,
+                        @event.EventName,
+                        @event.EventId,
+                        approveEventDto.IsApproved == EventTime.Approved,
+                        approveEventDto.RejectionReason
+                    );
+
+                    if (!notificationResult.Flag)
+                    {
+                        _logger.LogWarning("Failed to send approval notification to event manager. Error: {Error}", 
+                            notificationResult.Message);
+                    }
+                    else
+                    {
+                        _logger.LogInformation("Successfully sent approval notification to event manager");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error sending approval notification to event manager. EventId: {EventId}, EventManagerId: {EventManagerId}", 
+                        eventId, @event.CreatedBy);
+                }
+
+                _logger.LogInformation("Event approval process completed successfully. EventId: {EventId}", eventId);
                 return ApiResponse<EventResponseDto>.Success(EventMappingProfile.MapToResponseDto(result));
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "Error in ApproveEventAsync. EventId: {EventId}, AdminId: {AdminId}", eventId, adminId);
                 return ApiResponse<EventResponseDto>.Fail(500, "An error occurred while approving the event.");
             }
         }

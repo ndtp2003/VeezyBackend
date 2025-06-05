@@ -24,6 +24,8 @@
     <ProjectReference Include="..\NotificationService.Domain\NotificationService.Domain.csproj" />
     <ProjectReference Include="..\NotificationService.Application\NotificationService.Application.csproj" />
     <ProjectReference Include="..\..\..\building-blocks\Data.Mongo\Data.Mongo.csproj" />
+    <ProjectReference Include="..\..\..\Gateway\Gateway.csproj" />
+    <ProjectReference Include="..\..\IdentityService\IdentityService.Application\IdentityService.Application.csproj" />
   </ItemGroup>
 
 </Project>

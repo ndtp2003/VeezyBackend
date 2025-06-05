@@ -4,6 +4,9 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using NotificationService.Application.Interfaces;
 using NotificationService.Infrastructure.Services;
+using IdentityService.Application.Interfaces;
+using IdentityService.Infrastructure.Repositories;
+using SharedPref.Hubs;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -13,6 +16,12 @@ builder.Services.AddControllers();
 
 // Add MongoDB
 builder.Services.AddSingleton<MongoDbContext>();
+
+// Add SignalR
+builder.Services.AddSignalR();
+
+// Add Follow Repository
+builder.Services.AddScoped<IFollowRepository, FollowRepository>();
 
 // Add Notification Service
 builder.Services.AddScoped<INotificationService, NotificationServiceImpl>();
@@ -87,6 +96,7 @@ app.UseCors("Cors");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<NotificationHub>("/hubs/notifications");
 
 app.Run();
 

@@ -271,9 +271,9 @@ namespace EventService.Infrastructure.Repositories
         {
             return await _events.Find(e => e.CreatedBy == accountId).ToListAsync();
         }
-        public async Task<bool> CheckUserExist(string userId)
+        public async Task<bool> CheckUserExist(string accountId)
         {
-            return await _user.Find(u => u.UserId.ToString() == userId).AnyAsync();
+            return await _accounts.Find(a => a.AccountId.ToString() == accountId).AnyAsync();
         }
     }
 } 
