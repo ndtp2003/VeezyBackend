@@ -62,6 +62,9 @@ builder.Services.AddAuthentication(options =>
         OnMessageReceived = context =>
         {
             var path = context.HttpContext.Request.Path;
+            Console.WriteLine($"[JWT] OnMessageReceived - Path: {path}");
+            Console.WriteLine($"[JWT] Authorization header: {context.Request.Headers.Authorization}");
+            
             if (path.StartsWithSegments("/api/Account/refresh-token"))
             {
                 context.Token = null;
@@ -70,6 +73,9 @@ builder.Services.AddAuthentication(options =>
         },
         OnAuthenticationFailed = context =>
         {
+            Console.WriteLine($"[JWT] Authentication failed - Path: {context.HttpContext.Request.Path}");
+            Console.WriteLine($"[JWT] Exception: {context.Exception}");
+            
             if (context.Exception is SecurityTokenExpiredException)
             {
                 var path = context.HttpContext.Request.Path;
@@ -86,6 +92,12 @@ builder.Services.AddAuthentication(options =>
                 });
                 return context.Response.WriteAsync(result);
             }
+            return Task.CompletedTask;
+        },
+        OnTokenValidated = context =>
+        {
+            Console.WriteLine($"[JWT] Token validated - Path: {context.HttpContext.Request.Path}");
+            Console.WriteLine($"[JWT] Claims: {string.Join(", ", context.Principal?.Claims.Select(c => $"{c.Type}: {c.Value}"))}");
             return Task.CompletedTask;
         }
     };

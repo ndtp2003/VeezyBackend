@@ -34,5 +34,21 @@ namespace EventService.Application.Interfaces
         Task<List<EventCollaboratorResponseDto>> GetEventCollaboratorsByEventIdAsync(string eventId);
         Task<List<EventManagerResponseDto>> GetEventManagersByEventIdAsync(string eventId);
         //Task<List<EventManagerResponseDto>> GetEventManagerByIdAsync(string id);
+
+        // Comment methods
+        Task<ApiResponse<CommentResponseDto>> CreateCommentAsync(CreateCommentDto createCommentDto, string accountId);
+        Task<ApiResponse<CommentResponseDto>> UpdateCommentAsync(Guid commentId, UpdateCommentDto updateCommentDto, string accountId, bool isAdmin);
+        Task<ApiResponse<bool>> DeleteCommentAsync(Guid commentId, string accountId);
+        Task<ApiResponse<List<CommentResponseDto>>> GetCommentsByEventIdAsync(string eventId);
+        Task<ApiResponse<CommentResponseDto>> GetCommentByIdAsync(Guid commentId);
+
+        // Report methods
+        Task<ApiResponse<ReportResponseDto>> ReportEventAsync(Guid eventId, ReportEventDto reportDto, string reporterId);
+        Task<ApiResponse<ReportResponseDto>> ReportEventManagerAsync(string eventManagerId, ReportEventManagerDto reportDto, string reporterId);
+        Task<ApiResponse<ReportResponseDto>> ReportCommentAsync(Guid commentId, ReportCommentDto reportDto, string reporterId);
+        Task<ApiResponse<List<ReportResponseDto>>> GetReportsByTargetIdAsync(string targetId, ReportTargetType targetType);
+        Task<ApiResponse<List<ReportResponseDto>>> GetReportsByReporterIdAsync(string reporterId);
+        Task<ApiResponse<List<ReportResponseDto>>> GetAllReportsAsync();
+        Task<ApiResponse<ReportResponseDto>> UpdateReportStatusAsync(Guid reportId, ReportStatus status);
     }
 } 

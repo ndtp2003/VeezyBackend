@@ -70,5 +70,12 @@ namespace NotificationService.Application.Interfaces
             Guid eventId,
             bool isApproved,
             string? rejectionReason = null);
+
+        // New method for sending notifications to admin about new reports
+        Task<ApiResponse<bool>> SendAdminNewReportNotificationAsync(
+            string reporterId,
+            string reportType,
+            Guid targetId,
+            string reason);
     }
 } 

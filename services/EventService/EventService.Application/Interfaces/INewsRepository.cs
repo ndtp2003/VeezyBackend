@@ -1,4 +1,5 @@
 using Data.Mongo.Entities;
+using EventService.Domain.Models;
 
 namespace EventService.Application.Interfaces
 {
@@ -6,13 +7,24 @@ namespace EventService.Application.Interfaces
     {
         Task<News> CreateNewsAsync(News news);
         Task<News?> GetNewsByIdAsync(Guid newsId);
-        Task<List<News>> GetNewsByAuthorAsync(string authorId);
         Task<List<News>> GetNewsByEventAsync(string eventId);
+        Task<List<News>> GetNewsByAuthorAsync(string authorId);
         Task<List<News>> GetAllNewsAsync();
         Task<List<News>> GetAllNewsHomeAsync();
         Task<List<News>> GetAllNewsActiveAsync();
         Task<List<News>> GetAllNewsInactiveAsync();
         Task<News> UpdateNewsAsync(News news);
         Task<bool> DeleteNewsAsync(Guid newsId);
+
+        // Report methods
+        Task<Report> CreateNewsReportAsync(Report report);
+        Task<Report?> GetNewsReportByIdAsync(Guid reportId);
+        Task<List<Report>> GetNewsReportsByNewsIdAsync(string newsId);
+        Task<List<Report>> GetNewsReportsByReporterIdAsync(string reporterId);
+        Task<List<Report>> GetAllNewsReportsAsync();
+        Task<Report> UpdateNewsReportStatusAsync(Guid reportId, ReportStatus status);
+
+        // New method for getting news from followed event managers
+        Task<List<News>> GetNewsFromFollowedEventManagersAsync(string userId);
     }
 } 
