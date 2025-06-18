@@ -60,19 +60,19 @@ public class FollowRepository : IFollowRepository
         return await _follows.Find(f => f.FollowId == followId).FirstOrDefaultAsync();
     }
 
-    public async Task<Follow?> GetFollowByUserIdsAsync(Guid followerId, Guid followingId)
+    public async Task<Follow?> GetFollowByUserIdsAsync(Guid followerUserId, Guid followingUserId)
     {
         try
         {
-            _logger.LogInformation("Getting follow relationship. FollowerId: {FollowerId}, FollowingId: {FollowingId}", 
-                followerId, followingId);
+            _logger.LogInformation("Getting follow relationship. FollowerUserId: {FollowerUserId}, FollowingUserId: {FollowingUserId}", 
+                followerUserId, followingUserId);
 
-            var follow = await _follows.Find(f => f.FollowerId == followerId && f.FollowingId == followingId).FirstOrDefaultAsync();
+            var follow = await _follows.Find(f => f.FollowerId == followerUserId && f.FollowingId == followingUserId).FirstOrDefaultAsync();
             
             if (follow == null)
             {
-                _logger.LogInformation("No follow relationship found. FollowerId: {FollowerId}, FollowingId: {FollowingId}", 
-                    followerId, followingId);
+                _logger.LogInformation("No follow relationship found. FollowerUserId: {FollowerUserId}, FollowingUserId: {FollowingUserId}", 
+                    followerUserId, followingUserId);
             }
             else
             {
@@ -84,15 +84,15 @@ public class FollowRepository : IFollowRepository
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error getting follow relationship. FollowerId: {FollowerId}, FollowingId: {FollowingId}", 
-                followerId, followingId);
+            _logger.LogError(ex, "Error getting follow relationship. FollowerUserId: {FollowerUserId}, FollowingUserId: {FollowingUserId}", 
+                followerUserId, followingUserId);
             throw;
         }
     }
 
-    public async Task<List<Follow>> GetFollowersByEventManagerIdAsync(Guid eventManagerId)
+    public async Task<List<Follow>> GetFollowersByEventManagerUserIdAsync(Guid eventManagerUserId)
     {
-        return await _follows.Find(f => f.FollowingId == eventManagerId && f.IsActive).ToListAsync();
+        return await _follows.Find(f => f.FollowingId == eventManagerUserId && f.IsActive).ToListAsync();
     }
 
     public async Task<List<Follow>> GetFollowingByUserIdAsync(Guid userId)
@@ -100,9 +100,9 @@ public class FollowRepository : IFollowRepository
         return await _follows.Find(f => f.FollowerId == userId && f.IsActive).ToListAsync();
     }
 
-    public async Task<bool> IsFollowingAsync(Guid followerId, Guid followingId)
+    public async Task<bool> IsFollowingAsync(Guid followerUserId, Guid followingUserId)
     {
-        return await _follows.Find(f => f.FollowerId == followerId && f.FollowingId == followingId && f.IsActive).AnyAsync();
+        return await _follows.Find(f => f.FollowerId == followerUserId && f.FollowingId == followingUserId && f.IsActive).AnyAsync();
     }
 
     public async Task<Account?> GetAccountByIdAsync(Guid accountId)
@@ -113,6 +113,11 @@ public class FollowRepository : IFollowRepository
     public async Task<User?> GetUserByAccountIdAsync(Guid accountId)
     {
         return await _users.Find(u => u.AccountId.ToString() == accountId.ToString()).FirstOrDefaultAsync();
+    }
+
+    public async Task<User?> GetUserByUserIdAsync(Guid userId)
+    {
+        return await _users.Find(u => u.UserId == userId).FirstOrDefaultAsync();
     }
 
     public async Task<List<WishList>> GetFollowingEventByUserIdAsync(Guid userId)

@@ -5,12 +5,15 @@ namespace IdentityService.Application.Interfaces;
 
 public interface IFollowService
 {
-    Task<ApiResponse<FollowResponseDto>> FollowEventManagerAsync(Guid followerId, Guid followingId);
-    Task<ApiResponse<bool>> UnfollowEventManagerAsync(Guid followerId, Guid followingId);
-    Task<ApiResponse<PaginatedResponseDto<FollowResponseDto>>> GetFollowersAsync(Guid eventManagerId, int page, int pageSize);
+    // Follow EventManager methods (using userId)
+    Task<ApiResponse<FollowResponseDto>> FollowEventManagerAsync(Guid followerUserId, Guid followingUserId);
+    Task<ApiResponse<bool>> UnfollowEventManagerAsync(Guid followerUserId, Guid followingUserId);
+    Task<ApiResponse<PaginatedResponseDto<FollowResponseDto>>> GetFollowersAsync(Guid eventManagerUserId, int page, int pageSize);
     Task<ApiResponse<PaginatedResponseDto<FollowResponseDto>>> GetFollowingAsync(Guid userId, int page, int pageSize);
-    Task<ApiResponse<bool>> IsFollowingAsync(Guid followerId, Guid followingId);
-    Task<ApiResponse<bool>> UnfollowEventAsync(Guid accoundId, Guid eventId);
-    Task<ApiResponse<WishListResponseDto>> FollowEventAsync(Guid accoundId, Guid eventId);
+    Task<ApiResponse<bool>> IsFollowingAsync(Guid followerUserId, Guid followingUserId);
+    
+    // Follow Event methods (using accountId for API compatibility)
+    Task<ApiResponse<WishListResponseDto>> FollowEventAsync(Guid accountId, Guid eventId);
+    Task<ApiResponse<bool>> UnfollowEventAsync(Guid accountId, Guid eventId);
     Task<ApiResponse<PaginatedResponseDto<WishListResponseDto>>> GetFollowingEventByUserIdAsync(Guid accountId, int page, int pageSize);
 } 

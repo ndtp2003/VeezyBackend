@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.SignalR;
 using SharedPref.Hubs;
 using IdentityService.Application.Interfaces;
 using System.Threading.Channels;
-using Microsoft.Extensions.Logging;
 
 namespace NotificationService.Infrastructure.Services
 {
@@ -18,20 +17,17 @@ namespace NotificationService.Infrastructure.Services
         private readonly MongoDbContext _mongoDbContext;
         private readonly IHubContext<NotificationHub> _hubContext;
         private readonly IFollowRepository _followRepository;
-        private readonly ILogger<NotificationServiceImpl> _logger;
         private readonly Channel<NotificationBatch> _notificationQueue;
         private readonly SemaphoreSlim _processingLock = new SemaphoreSlim(1, 1);
 
         public NotificationServiceImpl(
             MongoDbContext mongoDbContext,
             IHubContext<NotificationHub> hubContext,
-            IFollowRepository followRepository,
-            ILogger<NotificationServiceImpl> logger)
+            IFollowRepository followRepository)
         {
             _mongoDbContext = mongoDbContext;
             _hubContext = hubContext;
             _followRepository = followRepository;
-            _logger = logger;
             
             // Create an unbounded channel for notification batches
             _notificationQueue = Channel.CreateUnbounded<NotificationBatch>(new UnboundedChannelOptions 
@@ -124,8 +120,15 @@ namespace NotificationService.Infrastructure.Services
         {
             try
             {
-                // Get all active followers of the event manager
-                var followers = await _followRepository.GetFollowersByEventManagerIdAsync(eventManagerId);
+                // Convert eventManagerId (accountId) to userId
+                var eventManagerUser = await _followRepository.GetUserByAccountIdAsync(eventManagerId);
+                if (eventManagerUser == null)
+                {
+                    return ApiResponse<bool>.Success(true, "Event manager not found");
+                }
+
+                // Get all active followers of the event manager using userId
+                var followers = await _followRepository.GetFollowersByEventManagerUserIdAsync(eventManagerUser.UserId);
                 if (!followers.Any())
                 {
                     return ApiResponse<bool>.Success(true, "No active followers found");
@@ -136,10 +139,14 @@ namespace NotificationService.Infrastructure.Services
 
                 foreach (var follow in followers)
                 {
+                    // Get follower user to get accountId for notification
+                    var followerUser = await _followRepository.GetUserByUserIdAsync(follow.FollowerId);
+                    if (followerUser == null) continue;
+
                     var notification = new Notification
                     {
                         NotificationId = Guid.NewGuid(),
-                        UserId = follow.FollowerId.ToString(),
+                        UserId = followerUser.AccountId, // Use accountId for notification
                         NotificationTitle = title,
                         NotificationMessage = message,
                         NotificationType = notificationType,
@@ -150,9 +157,9 @@ namespace NotificationService.Infrastructure.Services
 
                     notifications.Add(notification);
 
-                    // Add task to send real-time notification
+                    // Add task to send real-time notification using accountId for SignalR
                     notificationTasks.Add(_hubContext.Clients
-                        .Group($"User_{follow.FollowerId}")
+                        .Group($"User_{followerUser.AccountId}")
                         .SendAsync("ReceiveNotification", notification));
                 }
 
@@ -302,8 +309,7 @@ namespace NotificationService.Infrastructure.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error sending notifications to admin");
-                return ApiResponse<bool>.Fail(500, $"Error sending notifications: {ex.Message}");
+                return ApiResponse<bool>.Fail(500, $"Error sending notifications to admin: {ex.Message}");
             }
         }
 
@@ -464,7 +470,6 @@ namespace NotificationService.Infrastructure.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error queueing notification batch");
                 return ApiResponse<string>.Fail(500, $"Error queueing notification batch: {ex.Message}");
             }
         }
@@ -515,7 +520,6 @@ namespace NotificationService.Infrastructure.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error queueing custom notification batch");
                 return ApiResponse<string>.Fail(500, $"Error queueing custom notification batch: {ex.Message}");
             }
         }
@@ -550,7 +554,6 @@ namespace NotificationService.Infrastructure.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error processing notification batch {BatchId}", batchId);
                 return ApiResponse<bool>.Fail(500, $"Error processing notification batch: {ex.Message}");
             }
         }
@@ -580,14 +583,13 @@ namespace NotificationService.Infrastructure.Services
                     }
                     catch (Exception ex)
                     {
-                        _logger.LogError(ex, "Error processing notification batch {BatchId}", batch.BatchId);
                         await UpdateBatchStatusAsync(batch.BatchId, NotificationBatchStatus.Failed, ex.Message);
                     }
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error in notification queue processor");
+                // Handle any exceptions that occur in the notification queue processor
             }
         }
 
@@ -643,7 +645,6 @@ namespace NotificationService.Infrastructure.Services
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Error processing batch chunk for batch {BatchId}", batch.BatchId);
                     batch.FailedUsers += userBatch.Length;
                     await UpdateBatchProgressAsync(batch.BatchId, batch.ProcessedUsers, batch.FailedUsers);
                 }
@@ -703,7 +704,6 @@ namespace NotificationService.Infrastructure.Services
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Error processing custom notification batch chunk for batch {BatchId}", batch.BatchId);
                     batch.FailedUsers += notificationBatch.Length;
                     await UpdateBatchProgressAsync(batch.BatchId, batch.ProcessedUsers, batch.FailedUsers);
                 }
@@ -786,7 +786,6 @@ namespace NotificationService.Infrastructure.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error sending event approval notification to event manager {EventManagerId}", eventManagerId);
                 return ApiResponse<bool>.Fail(500, $"Error sending notification: {ex.Message}");
             }
         }
