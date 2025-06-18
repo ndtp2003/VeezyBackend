@@ -34,7 +34,23 @@ namespace EventService.Application.Interfaces
         Task<List<Event>> GetEventsByEventManagerAsync(string accountId);
         Task<List<EventCollaboratorResponseDto>> GetEventCollaboratorsByEventIdAsync(string eventId);
         Task<List<EventManagerResponseDto>> GetEventManagersByEventIdAsync(string eventId);
+
+        // Additional methods for reports
+        Task<EventManager?> GetEventManagerByIdAsync(string eventManagerId);
+        Task<Comment?> GetCommentByIdAsync(Guid commentId);
+
+        // Comment methods
+        Task<List<Comment>> GetCommentsByEventIdAsync(string eventId);
+        Task<Comment> CreateCommentAsync(Comment comment);
+        Task<Comment> UpdateCommentAsync(Guid commentId, string content);
+        Task<bool> DeleteCommentAsync(Guid commentId);
+
+        // Report methods
+        Task<Report> CreateReportAsync(Report report);
+        Task<Report?> GetReportByIdAsync(Guid reportId);
+        Task<List<Report>> GetReportsByTargetIdAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType);
+        Task<List<Report>> GetReportsByReporterIdAsync(string reporterId);
+        Task<List<Report>> GetAllReportsAsync();
+        Task<Report> UpdateReportStatusAsync(Guid reportId, Data.Mongo.Entities.ReportStatus status);
     }
-
-
 } 

@@ -17,5 +17,11 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetAllNewsInactiveAsync(PaginationRequestDto pagination);
         Task<ApiResponse<NewsResponseDto>> UpdateNewsAsync(Guid newsId, UpdateNewsDto updateNewsDto);
         Task<ApiResponse<bool>> DeleteNewsAsync(Guid newsId);
+        Task<ApiResponse<NewsReportResponseDto>> ReportNewsAsync(Guid newsId, ReportNewsDto reportDto, string reporterId);
+        Task<ApiResponse<List<NewsReportResponseDto>>> GetNewsReportsByNewsIdAsync(string newsId);
+        Task<ApiResponse<List<NewsReportResponseDto>>> GetNewsReportsByReporterIdAsync(string reporterId);
+        Task<ApiResponse<List<NewsReportResponseDto>>> GetAllNewsReportsAsync();
+        Task<ApiResponse<NewsReportResponseDto>> UpdateNewsReportStatusAsync(Guid reportId, ReportStatus status);
+        Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetNewsFromFollowedEventManagersAsync(PaginationRequestDto pagination, string userId);
     }
 } 

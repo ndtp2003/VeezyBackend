@@ -11,7 +11,8 @@
         AdminNewEvent = 6,
         EventApprovedByAdmin = 7,
         EventRejectedByAdmin = 8,
-        Other = 9
+        AdminNewReport = 9,
+        Other = 10
     }
 }
 

@@ -21,6 +21,8 @@ namespace EventService.Infrastructure.Repositories
         private readonly IMongoCollection<EventManager> _eventManagers;
         private readonly IMongoCollection<EventCollaborator> _eventCollabs;
         private readonly IMongoCollection<Attendance> _attendances;
+        private readonly IMongoCollection<Report> _reports;
+        private readonly IMongoCollection<Comment> _comments;
 
         public EventRepository(IOptions<MongoDbSettings> settings)
         {
@@ -33,6 +35,8 @@ namespace EventService.Infrastructure.Repositories
             _eventManagers = database.GetCollection<EventManager>("EventManagers");
             _eventCollabs = database.GetCollection<EventCollaborator>("EventCollaborators");
             _attendances = database.GetCollection<Attendance>("Attendances");
+            _reports = database.GetCollection<Report>("Reports");
+            _comments = database.GetCollection<Comment>("Comments");
         }
 
         public async Task<Account?> GetAccountByAccountId(string accountId)
@@ -274,6 +278,84 @@ namespace EventService.Infrastructure.Repositories
         public async Task<bool> CheckUserExist(string accountId)
         {
             return await _accounts.Find(a => a.AccountId.ToString() == accountId).AnyAsync();
+        }
+
+        // Report methods
+        public async Task<Report> CreateReportAsync(Report report)
+        {
+            await _reports.InsertOneAsync(report);
+            return report;
+        }
+
+        public async Task<Report?> GetReportByIdAsync(Guid reportId)
+        {
+            return await _reports.Find(r => r.ReportId == reportId).FirstOrDefaultAsync();
+        }
+
+        public async Task<List<Report>> GetReportsByTargetIdAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType)
+        {
+            return await _reports.Find(r => r.TargetId == targetId && r.TargetType == targetType).ToListAsync();
+        }
+
+        public async Task<List<Report>> GetReportsByReporterIdAsync(string reporterId)
+        {
+            return await _reports.Find(r => r.ReporterId == reporterId).ToListAsync();
+        }
+
+        public async Task<List<Report>> GetAllReportsAsync()
+        {
+            return await _reports.Find(_ => true).ToListAsync();
+        }
+
+        public async Task<Report> UpdateReportStatusAsync(Guid reportId, Data.Mongo.Entities.ReportStatus status)
+        {
+            var update = Builders<Report>.Update
+                .Set(r => r.Status, status)
+                .Set(r => r.UpdatedAt, DateTime.UtcNow);
+
+            await _reports.UpdateOneAsync(r => r.ReportId == reportId, update);
+            return await GetReportByIdAsync(reportId) ?? throw new Exception("Report not found");
+        }
+
+        public async Task<Comment?> GetCommentByIdAsync(Guid commentId)
+        {
+            return await _comments.Find(c => c.CommentId == commentId).FirstOrDefaultAsync();
+        }
+
+        public async Task<List<Comment>> GetCommentsByEventIdAsync(string eventId)
+        {
+            return await _comments.Find(c => c.EventId == eventId && c.IsActive).ToListAsync();
+        }
+
+        public async Task<Comment> CreateCommentAsync(Comment comment)
+        {
+            await _comments.InsertOneAsync(comment);
+            return comment;
+        }
+
+        public async Task<Comment> UpdateCommentAsync(Guid commentId, string content)
+        {
+            var update = Builders<Comment>.Update
+                .Set(c => c.Content, content)
+                .Set(c => c.UpdatedAt, DateTime.UtcNow);
+            
+            await _comments.UpdateOneAsync(c => c.CommentId == commentId, update);
+            return await GetCommentByIdAsync(commentId);
+        }
+
+        public async Task<bool> DeleteCommentAsync(Guid commentId)
+        {
+            var update = Builders<Comment>.Update
+                .Set(c => c.IsActive, false)
+                .Set(c => c.UpdatedAt, DateTime.UtcNow);
+            
+            var result = await _comments.UpdateOneAsync(c => c.CommentId == commentId, update);
+            return result.ModifiedCount > 0;
+        }
+
+        public async Task<EventManager?> GetEventManagerByIdAsync(string eventManagerId)
+        {
+            return await _eventManagers.Find(em => em.EMId.ToString() == eventManagerId).FirstOrDefaultAsync();
         }
     }
 } 

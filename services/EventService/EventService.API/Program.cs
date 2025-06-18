@@ -11,6 +11,8 @@ using IdentityService.Infrastructure.Services;
 using NotificationService.Infrastructure.Services;
 using NotificationService.Application.Interfaces;
 using SharedPref.Hubs;
+using AutoMapper;
+using EventService.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -26,6 +28,9 @@ builder.Configuration.GetSection("Supabase"));
 // Đăng ký HttpClient và SupabaseStorageService
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<Data.Postgre.SupabaseStorageService>();
+
+// Đăng ký AutoMapper
+builder.Services.AddAutoMapper(typeof(Program).Assembly, typeof(EventService.Infrastructure.MappingProfile).Assembly);
 
 // Đăng ký cấu hình JWT
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSettings"));
