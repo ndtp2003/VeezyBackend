@@ -1,5 +1,6 @@
 using Data.Mongo.Entities;
 using IdentityService.Application.DTOs.Responses;
+using Microsoft.Extensions.Logging;
 
 namespace IdentityService.Application.Interfaces;
 
@@ -14,4 +15,9 @@ public interface IFollowRepository
     Task<bool> IsFollowingAsync(Guid followerId, Guid followingId);
     Task<Account?> GetAccountByIdAsync(Guid accountId);
     Task<User?> GetUserByAccountIdAsync(Guid accountId);
+    Task<List<WishList>>GetFollowingEventByUserIdAsync(Guid userId);
+    Task<WishList?>GetFollowByUserAndEventIdsAsync(Guid userId, Guid eventId);
+    Task<bool>UnfollowEventAsync(Guid wishListId);
+    Task<WishList>CreateFollowEventAsync(WishList follow);
+    Task<Event?>GetEventByIdAsync(Guid eventId);
 } 

@@ -71,6 +71,8 @@ namespace IdentityService.Infrastructure.Services
             {
                 Gender.Male => "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/public/avatars/70105f1a-a136-43dd-b847-6d6278b646db.png",
                 Gender.Female => "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/public/avatars/eb0aca1f-4f71-46d4-90ee-e2b86a4c819f.jpg",
+                Gender.Unknow => "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/public/avatars/eb0aca1f-4f71-46d4-90ee-e2b86a4c819f.jpg",
+                Gender.Orther => "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/public/avatars/eb0aca1f-4f71-46d4-90ee-e2b86a4c819f.jpg",
                 _ => throw new ArgumentException("Invalid gender")
             };
         }
@@ -489,7 +491,6 @@ namespace IdentityService.Infrastructure.Services
                     return ApiResponse<AuthResponseDto>.Fail(403, "Account is not active");
                 }
 
-                Console.WriteLine($"[LoginAsync] Email verified: {account.IsEmailVerified}");
                 if (!account.IsEmailVerified)
                 {
                     return ApiResponse<AuthResponseDto>.Fail(403, "Email is not verified. Please verify your email first.");
@@ -908,6 +909,118 @@ namespace IdentityService.Infrastructure.Services
             }
         }
 
+        public async Task<ApiResponse<AccountResponseForCollaboratorDto>> CreateCollaboratorAsync(RegisterAccountForCollaboratorDto registerDto)
+        {
+            try
+            {
+                // Check if username already exists
+                var existingUsername = await _accountRepository.GetByUsernameAsync(registerDto.Username);
+                if (existingUsername != null)
+                    return ApiResponse<AccountResponseForCollaboratorDto>.Fail(400, "Username already exists");
+
+                // Check if email already exists
+                var existingEmail = await _accountRepository.GetByEmailAsync(registerDto.Email);
+                if (existingEmail != null)
+                    return ApiResponse<AccountResponseForCollaboratorDto>.Fail(400, "Email already exists");
+
+                // Create account
+                var account = new Account
+                {
+                    AccountId = Guid.NewGuid(),
+                    Username = registerDto.Username,
+                    Email = registerDto.Email,
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword(registerDto.Password),
+                    Role = Role.Collaborator,
+                    IsActive = true,
+                    IsEmailVerified = true, // Collaborator accounts are pre-verified
+                    FaceEmbedding = null,
+                    IsOnline = false,
+                    LastActiveAt = DateTime.UtcNow,
+                    LastLoginDevice = "Unknown",
+                    LastLoginIP = "Unknown",
+                    LastLoginLocation = "Unknown",
+                    CurrentTokenId = null,
+                    CreatedAt = DateTime.UtcNow,
+                    LastLogin = DateTime.UtcNow
+                };
+
+                await _accountRepository.CreateAsync(account);
+
+                // Create user
+                var user = new User
+                {
+                    UserId = Guid.NewGuid(),
+                    AccountId = account.AccountId.ToString(),
+                    FullName = registerDto.FullName ?? "Vezzy Collaborator Account",
+                    Email = registerDto.Email,
+                    Phone = registerDto.Phone,
+                    Gender = Gender.Unknow,
+                    Dob = registerDto.DateOfBirth,
+                    AvatarUrl = GetDefaultAvatar(Gender.Unknow),
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                await _mongoDbContext.Users.InsertOneAsync(user);
+
+                // Create user config
+                var userConfig = new UserConfig
+                {
+                    UserConfigId = Guid.NewGuid(),
+                    UserId = user.UserId.ToString(),
+                    Language = Language.Vie,
+                    Theme = Theme.Light,
+                    ReceiveEmail = true,
+                    ReceiveNotify = true,
+                    UpdatedAt = DateTime.UtcNow
+                };
+
+                await _mongoDbContext.UserConfigs.InsertOneAsync(userConfig);
+
+                var eventCollab = new EventCollaborator
+                {
+                    ECId = Guid.NewGuid(),
+                    AccountId = account.AccountId.ToString(),
+                    AddedAt = DateTime.UtcNow,
+                    AddedBy = registerDto.EMId.ToString(),
+                    EventId = new List<string>()
+                };
+
+                await _mongoDbContext.EventCollaborators.InsertOneAsync(eventCollab);
+
+                // Generate tokens
+                var accessToken = _jwtService.GenerateAccessToken(account);
+                var refreshToken = _jwtService.GenerateRefreshToken();
+
+                // Create auth session
+                var authSession = new AuthSession
+                {
+                    SessionId = Guid.NewGuid(),
+                    AccountId = account.AccountId,
+                    RefreshToken = refreshToken,
+                    DeviceInfo = "Unknown",
+                    IpAddress = "Unknown",
+                    Location = "Unknown",
+                    IsActive = true,
+                    ExpiresAt = DateTime.UtcNow.AddDays(7),
+                    CreatedAt = DateTime.UtcNow,
+                    LastUsedAt = DateTime.UtcNow
+                };
+
+                await _mongoDbContext.AuthSessions.InsertOneAsync(authSession);
+
+                var password = registerDto.Password;
+                // Send welcome email (no verification needed for admin)
+                await _emailService.SendWelcomeEmailToCollaboratorAsync(account.Email, user.FullName);
+
+                var authResponse = IdentityMappingProfile.MapToResponseCollabDto(account, user, password);
+                return ApiResponse<AccountResponseForCollaboratorDto>.Success(authResponse);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<AccountResponseForCollaboratorDto>.Fail(500, "An error occurred while creating admin account.");
+            }
+        }
+
         private async Task<ApiResponse<PaginatedResponseDto<AccountResponseDto>>> GetPaginatedAccountsAsync(
             FilterDefinition<Account> filter,
             int page,
@@ -1006,6 +1119,11 @@ namespace IdentityService.Infrastructure.Services
         {
             var filter = Builders<Account>.Filter.Eq(a => a.IsOnline, false);
             return await GetPaginatedAccountsAsync(filter, page, pageSize);
+        }
+
+        public Task<ApiResponse<PaginatedResponseDto<AccountResponseForCollaboratorDto>>> GetAllCollaboratorsByEventManagerAsync(int page, int pageSize, Guid accountId)
+        {
+            throw new NotImplementedException();
         }
     }
 } 

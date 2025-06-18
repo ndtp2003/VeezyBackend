@@ -24,7 +24,7 @@ namespace IdentityService.Application.DTOs.Responses
         public string? LastLoginIP { get; set; }
         public string? LastLoginLocation { get; set; }
         public UserConfigDto? UserConfig { get; set; }
-        public AuthSessionDto? CurrentSession { get; set; }
-        public List<Category> Categories { get; set; } = new List<Category>();
+        //public AuthSessionDto? CurrentSession { get; set; }
+        //public List<Category> Categories { get; set; } = new List<Category>();
     }
 } 

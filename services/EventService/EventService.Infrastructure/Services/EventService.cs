@@ -419,19 +419,19 @@ namespace EventService.Infrastructure.Services
 
                 if (@event.IsApproved != EventTime.Approved || @event.IsCancelled == true)
                 {
-                    return ApiResponse<bool>.Fail(403, "Only approved events that are not canceled can add new Event Manager.");
+                    return ApiResponse<bool>.Fail(403, "Only approved events that are not canceled can add new Collaborator.");
                 }
 
                 if (@event.EndAt < DateTime.UtcNow)
                 {
-                    return ApiResponse<bool>.Fail(403, "Event has already ended. Cannot add new Event Manager.");
+                    return ApiResponse<bool>.Fail(403, "Event has already ended. Cannot add new Collaborator.");
                 }
 
                 if (@event.CreatedBy != eventOwner)
                 {
                     var account = await _eventRepository.GetAccountByAccountId(eventOwner);
                     if (account == null || account.Role != Role.Admin)
-                        return ApiResponse<bool>.Fail(403, "Only the event creator or Admin can add new Event Manager.");
+                        return ApiResponse<bool>.Fail(403, "Only the event creator or Admin can add new Collaborator.");
                 }
                 var checkEM = await _eventRepository.CheckEventManagerExistInEvent(@event.EventId.ToString(), newECId);
                 if (checkEM is true)
@@ -441,8 +441,8 @@ namespace EventService.Infrastructure.Services
                 var newEc = await _eventRepository.GetAccountByAccountId(newECId);
                 if (newEc == null)
                     return ApiResponse<bool>.Fail(404, $"Account with ID {newECId} not found.");
-                if (newEc.Role != Role.Customer)
-                    return ApiResponse<bool>.Fail(403, "Can not add Event Manager or Admin as Event Collaborator.");
+                if (newEc.Role != Role.Collaborator)
+                    return ApiResponse<bool>.Fail(403, "Can not add Event Manager, Admin or Customer");
 
                 var EC = new EventCollaborator
                 {

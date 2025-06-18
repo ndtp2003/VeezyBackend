@@ -216,6 +216,17 @@ public class FollowService : IFollowService
         };
     }
 
+    private async Task<WishListResponseDto> MapToFollowEventResponseDto(WishList wishList)
+    {
+        return new WishListResponseDto
+        {
+            WishListId = wishList.WishListId,
+            UserId = wishList.UserId,
+            EventId = wishList.EventId,
+            CreatedAt = wishList.CreateAt
+        };
+    }
+
     private PaginatedResponseDto<T> PaginateResults<T>(List<T> items, int page, int pageSize)
     {
         var totalItems = items.Count;
@@ -231,5 +242,122 @@ public class FollowService : IFollowService
             TotalPages = totalPages,
             CurrentPage = currentPage
         };
+    }
+
+    public async Task<ApiResponse<WishListResponseDto>> FollowEventAsync(Guid accountId, Guid eventId)
+    {
+        try
+        {       
+            // Validate accounts
+            var user = await _followRepository.GetUserByAccountIdAsync(accountId);
+            if (user == null)
+            {
+                return ApiResponse<WishListResponseDto>.Fail(404, "User not found");
+            }
+            var followingEvent = await _followRepository.GetEventByIdAsync(eventId);
+            if (followingEvent == null)
+            {
+                return ApiResponse<WishListResponseDto>.Fail(404, "Event not found");
+            }
+            var existingFollow = await _followRepository.GetFollowByUserAndEventIdsAsync(accountId, eventId);
+            if (existingFollow != null)
+            {
+                return ApiResponse<WishListResponseDto>.Fail(400, "Already following this event");
+            }
+
+            var follow = new WishList
+            {
+                WishListId = Guid.NewGuid(),
+                UserId = user.UserId,
+                EventId = eventId,
+                CreateAt = DateTime.UtcNow
+            };
+
+            var createdFollow = await _followRepository.CreateFollowEventAsync(follow);
+            var response = await MapToFollowEventResponseDto(createdFollow);
+
+            // Send real-time notification
+            await _hubContext.Clients.User(accountId.ToString())
+                .SendAsync("ReceiveFollowNotification", new
+                {
+                    followerId = accountId,
+                    timestamp = DateTime.UtcNow
+                });
+
+            return ApiResponse<WishListResponseDto>.Success(response);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<WishListResponseDto>.Fail(500, "An error occurred while following the event");
+        }
+    }
+
+    public async Task<ApiResponse<bool>> UnfollowEventAsync(Guid accountId, Guid eventId)
+    {
+        var user = await _followRepository.GetUserByAccountIdAsync(accountId);
+        if (user == null)
+        {
+            return ApiResponse<bool>.Fail(404, "User not found");
+        }
+        var followingEvent = await _followRepository.GetEventByIdAsync(eventId);
+        if (followingEvent == null)
+        {
+            return ApiResponse<bool>.Fail(404, "Event not found");
+        }
+        var existingFollow = await _followRepository.GetFollowByUserAndEventIdsAsync(accountId, eventId);
+        if (existingFollow == null)
+        {
+            return ApiResponse<bool>.Fail(404, "Follow relationship not found");
+        }
+        try
+        {
+            var unfollow = await _followRepository.UnfollowEventAsync(existingFollow.WishListId);
+            try
+            {
+                // Send real-time notification
+                await _hubContext.Clients.User(accountId.ToString())
+                    .SendAsync("ReceiveUnfollowNotification", new
+                    {
+                        followerId = accountId,
+                        timestamp = DateTime.UtcNow
+                    });
+            }
+            catch (Exception ex)
+            {
+                // Log but don't fail the request if notification fails
+                _logger.LogError(ex, "Failed to send unfollow notification to user: {accountId}", accountId);
+            }
+            return ApiResponse<bool>.Success(true);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<bool>.Fail(500, "An error occurred while unfollowing the event");
+        }
+    }
+    public async Task<ApiResponse<PaginatedResponseDto<WishListResponseDto>>> GetFollowingEventByUserIdAsync(Guid accountId, int page, int pageSize)
+    {
+        try
+        {
+            var user = await _followRepository.GetUserByAccountIdAsync(accountId);
+            if (user == null)
+            {
+                return ApiResponse<PaginatedResponseDto<WishListResponseDto>>.Fail(404, "User not found");
+            }
+            var following = await _followRepository.GetFollowingEventByUserIdAsync(user.UserId);
+            var followingDtos = new List<WishListResponseDto>();
+
+            foreach (var follow in following)
+            {
+                var dto = await MapToFollowEventResponseDto(follow);
+                followingDtos.Add(dto);
+            }
+
+            var paginatedFollowing = PaginateResults(followingDtos, page, pageSize);
+            return ApiResponse<PaginatedResponseDto<WishListResponseDto>>.Success(paginatedFollowing);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<PaginatedResponseDto<WishListResponseDto>>.Fail(500, "An error occurred while retrieving following list");
+        }
     }
 } 

@@ -5,6 +5,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using Microsoft.Extensions.Logging;
+using Data.Mongo.Entities;
+using static System.Runtime.InteropServices.JavaScript.JSType;
+using System.Diagnostics;
 
 namespace IdentityService.API.Controllers;
 
@@ -118,5 +121,60 @@ public class FollowController : ControllerBase
             return StatusCode(result.Code, result);
 
         return Ok(result);
+    }
+
+    [HttpGet("followingEventByUserId")]
+    [Authorize(Roles = "Customer")]
+    public async Task<ActionResult<ApiResponse<PaginatedResponseDto<WishListResponseDto>>>> GetFollowingEventByUserId(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10)
+    {
+        var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrEmpty(accountId))
+            return BadRequest(ApiResponse<PaginatedResponseDto<WishListResponseDto>>.Fail(400, "Invalid token: missing account id"));
+
+        var result = await _followService.GetFollowingEventByUserIdAsync(Guid.Parse(accountId), page, pageSize);
+        if (!result.Flag)
+            return StatusCode(result.Code, result);
+
+        return Ok(result);
+    }
+
+    [HttpPost("followEvent")]
+    [Authorize(Roles = "Customer")]
+    public async Task<ActionResult<ApiResponse<WishListResponseDto>>> FollowEvent(Guid eventId)
+    {
+        var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrEmpty(accountId))
+            return BadRequest(ApiResponse<WishListResponseDto>.Fail(400, "Invalid token: missing account id"));
+        var result = await _followService.FollowEventAsync(Guid.Parse(accountId), eventId);
+        if (!result.Flag)
+            return StatusCode(result.Code, result);
+        return Ok(result);
+    }
+
+    [HttpDelete("unfollowEvent")]
+    [Authorize(Roles = "Customer")]
+    public async Task<ActionResult<ApiResponse<bool>>> UnfollowEvent(Guid eventId)
+    {
+        try
+        {
+            var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(accountId))
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing account id"));
+            }
+            var result = await _followService.UnfollowEventAsync(Guid.Parse(accountId), eventId);
+
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, ex);
+        }
     }
 } 

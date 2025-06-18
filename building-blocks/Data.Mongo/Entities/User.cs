@@ -39,8 +39,8 @@ namespace Data.Mongo.Entities
         [BsonIgnoreIfNull]
         public string? Location { get; set; }
 
-        [BsonElement("categories")]
-        public List<Category> Categories { get; set; } = new List<Category>();
+        //[BsonElement("categories")]
+        //public List<Category> Categories { get; set; } = new List<Category>();
 
         [BsonElement("createdAt")]
         public DateTime CreatedAt { get; set; }

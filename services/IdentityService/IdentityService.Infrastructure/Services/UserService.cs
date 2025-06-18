@@ -200,8 +200,8 @@ namespace IdentityService.Infrastructure.Services
                     //.Set(u => u.AvatarUrl, updateDto.AvatarUrl)
                     .Set(u => u.Gender, updateDto.Gender)
                     .Set(u => u.Dob, updateDto.Dob)
-                    .Set(u => u.Location, updateDto.Location)
-                    .Set(u => u.Categories, updateDto.Categories);
+                    .Set(u => u.Location, updateDto.Location);
+                    //.Set(u => u.Categories, updateDto.Categories);
 
                 var result = await _mongoDbContext.Users.UpdateOneAsync(u => u.UserId == userId, update);
                 
@@ -216,7 +216,7 @@ namespace IdentityService.Infrastructure.Services
             }
         }
 
-        public async Task<ApiResponse<bool>> UpdateUserCategoriesAsync(Guid userId, List<Category> categories)
+        /*public async Task<ApiResponse<bool>> UpdateUserCategoriesAsync(Guid userId, List<Category> categories)
         {
             try
             {
@@ -249,7 +249,7 @@ namespace IdentityService.Infrastructure.Services
             {
                 return ApiResponse<bool>.Fail(500, "An error occurred while updating user categories.");
             }
-        }
+        }*/
 
         public async Task<ApiResponse<UserConfigDto>> GetUserConfigAsync(Guid userId)
         {

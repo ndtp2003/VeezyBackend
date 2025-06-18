@@ -12,7 +12,7 @@ namespace Data.Mongo.Entities
         public Guid ECId { get; set; }
 
         [BsonElement("eventId")]
-        public string EventId { get; set; } = null!;
+        public List<string> EventId { get; set; } = new();
 
         [BsonElement("accountId")]
         public string AccountId { get; set; } = null!;

@@ -12,6 +12,8 @@ public class FollowRepository : IFollowRepository
     private readonly IMongoCollection<Follow> _follows;
     private readonly IMongoCollection<Account> _accounts;
     private readonly IMongoCollection<User> _users;
+    private readonly IMongoCollection<Event> _events;
+    private readonly IMongoCollection<WishList> _wishList;
     private readonly ILogger<FollowRepository> _logger;
 
     public FollowRepository(IOptions<MongoDbSettings> settings, ILogger<FollowRepository> logger)
@@ -22,6 +24,8 @@ public class FollowRepository : IFollowRepository
         _accounts = database.GetCollection<Account>("Accounts");
         _users = database.GetCollection<User>("Users");
         _logger = logger;
+        _events = database.GetCollection<Event>("Events");
+        _wishList = database.GetCollection<WishList>("WishLists");
     }
 
     public async Task<Follow> CreateFollowAsync(Follow follow)
@@ -109,5 +113,34 @@ public class FollowRepository : IFollowRepository
     public async Task<User?> GetUserByAccountIdAsync(Guid accountId)
     {
         return await _users.Find(u => u.AccountId.ToString() == accountId.ToString()).FirstOrDefaultAsync();
+    }
+
+    public async Task<List<WishList>> GetFollowingEventByUserIdAsync(Guid userId)
+    {
+        return await _wishList.Find(w => w.UserId == userId).ToListAsync();
+    }
+
+    public async Task<WishList?> GetFollowByUserAndEventIdsAsync(Guid userId, Guid eventId)
+    {
+        return await _wishList.Find(w => w.UserId == userId && w.EventId == eventId).FirstOrDefaultAsync();
+    }
+
+    public async Task<bool> UnfollowEventAsync(Guid wishListId)
+    {
+        return await _wishList.DeleteOneAsync(w => w.WishListId == wishListId).ContinueWith(task => task.Result.DeletedCount > 0);
+    }
+
+    public async Task<WishList> CreateFollowEventAsync(WishList follow)
+    {
+        return await _wishList.ReplaceOneAsync(
+            w => w.WishListId == follow.WishListId,
+            follow,
+            new ReplaceOptions { IsUpsert = true }
+        ).ContinueWith(task => follow);
+    }
+
+    public async Task<Event?> GetEventByIdAsync(Guid eventId)
+    {
+        return await _events.Find(e => e.EventId == eventId).FirstOrDefaultAsync();
     }
 } 

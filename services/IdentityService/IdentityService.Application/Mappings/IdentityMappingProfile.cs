@@ -28,8 +28,19 @@ namespace IdentityService.Application.Mappings
                 LastLoginIP = account.LastLoginIP,
                 LastLoginLocation = account.LastLoginLocation,
                 UserConfig = MapToUserConfigDto(userConfig), // Will be populated separately if needed
-                CurrentSession = null, // Will be populated separately if needed
-                Categories = user.Categories ?? new List<Category>()
+                //CurrentSession = null, // Will be populated separately if needed
+                //Categories = user.Categories ?? new List<Category>()
+            };
+        }
+
+        public static AccountResponseForCollaboratorDto MapToResponseCollabDto(Account account, User user, string password)
+        {
+            return new AccountResponseForCollaboratorDto {
+                AccountId = account.AccountId,
+                UserId = user.UserId,
+                Username = account.Username,
+                Email = account.Email,
+                Password = password,
             };
         }
 
