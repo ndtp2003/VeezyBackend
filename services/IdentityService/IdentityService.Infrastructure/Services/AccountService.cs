@@ -5,8 +5,6 @@ using IdentityService.Application.DTOs.Responses;
 using IdentityService.Application.Common;
 using IdentityService.Application.Interfaces;
 using IdentityService.Application.Mappings;
-using IdentityService.Infrastructure.Repositories;
-using IdentityService.Infrastructure.Entities;
 using SharedPref.Enums;
 using BCrypt.Net;
 using MongoDB.Driver;
@@ -16,53 +14,23 @@ namespace IdentityService.Infrastructure.Services
     public class AccountService : IAccountService
     {
         private readonly IAccountRepository _accountRepository;
+        private readonly IVerificationCodeRepository _verificationCodeRepository;
         private readonly IJwtService _jwtService;
         private readonly IEmailService _emailService;
         private readonly MongoDbContext _mongoDbContext;
 
         public AccountService(
-            IAccountRepository accountRepository, 
+            IAccountRepository accountRepository,
+            IVerificationCodeRepository verificationCodeRepository,
             IJwtService jwtService, 
             IEmailService emailService,
             MongoDbContext mongoDbContext)
         {
             _accountRepository = accountRepository;
+            _verificationCodeRepository = verificationCodeRepository;
             _jwtService = jwtService;
             _emailService = emailService;
             _mongoDbContext = mongoDbContext;
-        }
-
-        private string GenerateVerificationCode()
-        {
-            return new Random().Next(100000, 999999).ToString();
-        }
-
-        private async Task<Data.Mongo.Entities.VerificationCode> CreateVerificationCodeAsync(string email, string type)
-        {
-            var verificationCode = new Data.Mongo.Entities.VerificationCode
-            {
-                VerificationId = Guid.NewGuid(),
-                Email = email,
-                Code = GenerateVerificationCode(),
-                Type = type,
-                IsUsed = false,
-                ExpiresAt = DateTime.UtcNow.AddMinutes(15),
-                CreatedAt = DateTime.UtcNow
-            };
-
-            await _mongoDbContext.VerificationCodes.InsertOneAsync(verificationCode);
-            return verificationCode;
-        }
-
-        private async Task<Data.Mongo.Entities.VerificationCode?> GetValidVerificationCodeAsync(string email, string code, string type)
-        {
-            return await _mongoDbContext.VerificationCodes
-                .Find(v => v.Email == email && 
-                          v.Code == code && 
-                          v.Type == type && 
-                          !v.IsUsed && 
-                          v.ExpiresAt > DateTime.UtcNow)
-                .FirstOrDefaultAsync();
         }
 
         private string GetDefaultAvatar(Gender gender)
@@ -88,12 +56,7 @@ namespace IdentityService.Infrastructure.Services
                 return (false, "Email is already registered and verified");
 
             // Check if there are any pending verification codes
-            var pendingVerification = await _mongoDbContext.VerificationCodes
-                .Find(v => v.Email == email && 
-                          v.Type == "EmailVerification" && 
-                          !v.IsUsed && 
-                          v.ExpiresAt > DateTime.UtcNow)
-                .FirstOrDefaultAsync();
+            var pendingVerification = await _verificationCodeRepository.GetPendingVerificationCodeAsync(email, "EmailVerification");
 
             // If there's a pending verification code that hasn't expired (within 15 minutes)
             if (pendingVerification != null)
@@ -111,7 +74,7 @@ namespace IdentityService.Infrastructure.Services
             await _mongoDbContext.AuthSessions.DeleteManyAsync(s => s.AccountId == existingAccount.AccountId);
             
             // Delete all verification codes for this email
-            await _mongoDbContext.VerificationCodes.DeleteManyAsync(v => v.Email == email);
+            await _verificationCodeRepository.DeleteVerificationCodesByEmailAsync(email);
 
             return (true, null);
         }
@@ -209,7 +172,7 @@ namespace IdentityService.Infrastructure.Services
                 await _mongoDbContext.AuthSessions.InsertOneAsync(authSession);
 
                 // Send verification email
-                var verificationCode = await CreateVerificationCodeAsync(registerDto.Email, "EmailVerification");
+                var verificationCode = await _verificationCodeRepository.CreateVerificationCodeAsync(registerDto.Email, "EmailVerification");
                 await _emailService.SendVerificationEmailAsync(registerDto.Email, verificationCode.Code);
 
                 var authResponse = IdentityMappingProfile.MapToAuthResponseDto(accessToken, refreshToken, account, user, userConfig);
@@ -314,7 +277,7 @@ namespace IdentityService.Infrastructure.Services
                 await _mongoDbContext.AuthSessions.InsertOneAsync(authSession);
 
                 // Send verification email
-                var verificationCode = await CreateVerificationCodeAsync(registerDto.Email, "EmailVerification");
+                var verificationCode = await _verificationCodeRepository.CreateVerificationCodeAsync(registerDto.Email, "EmailVerification");
                 await _emailService.SendVerificationEmailAsync(registerDto.Email, verificationCode.Code);
 
                 var authResponse = IdentityMappingProfile.MapToAuthResponseDto(accessToken, refreshToken, account, user, userConfig);
@@ -330,7 +293,7 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
-                var verificationCode = await GetValidVerificationCodeAsync(
+                var verificationCode = await _verificationCodeRepository.GetValidVerificationCodeAsync(
                     verifyEmailDto.Email, 
                     verifyEmailDto.VerificationCode, 
                     "EmailVerification");
@@ -346,10 +309,7 @@ namespace IdentityService.Infrastructure.Services
                 await _accountRepository.UpdateAsync(account.AccountId, acc => acc.IsEmailVerified = true);
 
                 // Mark verification code as used
-                var update = Builders<Data.Mongo.Entities.VerificationCode>.Update.Set(v => v.IsUsed, true);
-                await _mongoDbContext.VerificationCodes.UpdateOneAsync(
-                    v => v.VerificationId == verificationCode.VerificationId,
-                    update);
+                await _verificationCodeRepository.MarkVerificationCodeAsUsedAsync(verificationCode.VerificationId);
 
                 // Get user details for welcome email
                 var user = await _mongoDbContext.Users.Find(u => u.AccountId == account.AccountId.ToString()).FirstOrDefaultAsync();
@@ -379,12 +339,7 @@ namespace IdentityService.Infrastructure.Services
                     return ApiResponse<bool>.Fail(400, "Email is already verified");
 
                 // Check for existing verification code
-                var existingCode = await _mongoDbContext.VerificationCodes
-                    .Find(v => v.Email == resendDto.Email && 
-                              v.Type == "EmailVerification" && 
-                              !v.IsUsed && 
-                              v.ExpiresAt > DateTime.UtcNow)
-                    .FirstOrDefaultAsync();
+                var existingCode = await _verificationCodeRepository.GetPendingVerificationCodeAsync(resendDto.Email, "EmailVerification");
 
                 if (existingCode != null)
                 {
@@ -394,7 +349,7 @@ namespace IdentityService.Infrastructure.Services
                 }
 
                 // Create and send new verification code
-                var verificationCode = await CreateVerificationCodeAsync(resendDto.Email, "EmailVerification");
+                var verificationCode = await _verificationCodeRepository.CreateVerificationCodeAsync(resendDto.Email, "EmailVerification");
                 await _emailService.SendVerificationEmailAsync(resendDto.Email, verificationCode.Code);
 
                 return ApiResponse<bool>.Success(true);
@@ -413,7 +368,7 @@ namespace IdentityService.Infrastructure.Services
                 if (account == null)
                     return ApiResponse<bool>.Fail(404, "Account not found");
 
-                var verificationCode = await CreateVerificationCodeAsync(forgotPasswordDto.Email, "PasswordReset");
+                var verificationCode = await _verificationCodeRepository.CreateVerificationCodeAsync(forgotPasswordDto.Email, "PasswordReset");
                 await _emailService.SendPasswordResetEmailAsync(forgotPasswordDto.Email, verificationCode.Code);
 
                 return ApiResponse<bool>.Success(true);
@@ -428,7 +383,7 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
-                var verificationCode = await GetValidVerificationCodeAsync(
+                var verificationCode = await _verificationCodeRepository.GetValidVerificationCodeAsync(
                     resetPasswordDto.Email, 
                     resetPasswordDto.VerificationCode, 
                     "PasswordReset");
@@ -447,10 +402,7 @@ namespace IdentityService.Infrastructure.Services
                 });
 
                 // Mark verification code as used
-                var update = Builders<Data.Mongo.Entities.VerificationCode>.Update.Set(v => v.IsUsed, true);
-                await _mongoDbContext.VerificationCodes.UpdateOneAsync(
-                    v => v.VerificationId == verificationCode.VerificationId,
-                    update);
+                await _verificationCodeRepository.MarkVerificationCodeAsUsedAsync(verificationCode.VerificationId);
 
                 // Invalidate all sessions
                 await _mongoDbContext.AuthSessions.DeleteManyAsync(s => s.AccountId == account.AccountId);
@@ -1021,45 +973,12 @@ namespace IdentityService.Infrastructure.Services
             }
         }
 
-        private async Task<ApiResponse<PaginatedResponseDto<AccountResponseDto>>> GetPaginatedAccountsAsync(
-            FilterDefinition<Account> filter,
-            int page,
-            int pageSize)
+        public async Task<ApiResponse<PaginatedResponseDto<AccountResponseDto>>> GetAllAccountsAsync(int page, int pageSize)
         {
             try
             {
-                var skip = (page - 1) * pageSize;
-                var accounts = await _mongoDbContext.Accounts
-                    .Find(filter)
-                    .Skip(skip)
-                    .Limit(pageSize)
-                    .ToListAsync();
-
-                var totalItems = await _mongoDbContext.Accounts.CountDocumentsAsync(filter);
-                var totalPages = (int)Math.Ceiling((double)totalItems / pageSize);
-
-                var accountResponses = new List<AccountResponseDto>();
-                foreach (var account in accounts)
-                {
-                    var user = await _mongoDbContext.Users.Find(u => u.AccountId == account.AccountId.ToString()).FirstOrDefaultAsync();
-                    if (user != null)
-                    {
-                        var userConfig = await _mongoDbContext.UserConfigs.Find(c => c.UserId == user.UserId.ToString()).FirstOrDefaultAsync();
-                        accountResponses.Add(IdentityMappingProfile.MapToResponseDto(account, user, userConfig));
-                    }
-                }
-
-                var paginatedResponse = new PaginatedResponseDto<AccountResponseDto>
-                {
-                    Items = accountResponses,
-                    TotalItems = (int)totalItems,
-                    TotalPages = totalPages,
-                    CurrentPage = page,
-                    HasNextPage = page < totalPages,
-                    HasPreviousPage = page > 1
-                };
-
-                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Success(paginatedResponse);
+                var result = await _accountRepository.GetAllAccountsAsync(page, pageSize);
+                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Success(result);
             }
             catch (Exception ex)
             {
@@ -1067,63 +986,121 @@ namespace IdentityService.Infrastructure.Services
             }
         }
 
-        public async Task<ApiResponse<PaginatedResponseDto<AccountResponseDto>>> GetAllAccountsAsync(int page, int pageSize)
-        {
-            var filter = Builders<Account>.Filter.Empty;
-            return await GetPaginatedAccountsAsync(filter, page, pageSize);
-        }
-
         public async Task<ApiResponse<PaginatedResponseDto<AccountResponseDto>>> GetAllAdminsAsync(int page, int pageSize)
         {
-            var filter = Builders<Account>.Filter.Eq(a => a.Role, Role.Admin);
-            return await GetPaginatedAccountsAsync(filter, page, pageSize);
+            try
+            {
+                var result = await _accountRepository.GetAllAdminsAsync(page, pageSize);
+                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Fail(500, "An error occurred while retrieving admin accounts.");
+            }
         }
 
         public async Task<ApiResponse<PaginatedResponseDto<AccountResponseDto>>> GetAllUsersAsync(int page, int pageSize)
         {
-            var filter = Builders<Account>.Filter.Eq(a => a.Role, Role.Customer);
-            return await GetPaginatedAccountsAsync(filter, page, pageSize);
+            try
+            {
+                var result = await _accountRepository.GetAllUsersAsync(page, pageSize);
+                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Fail(500, "An error occurred while retrieving user accounts.");
+            }
         }
 
         public async Task<ApiResponse<PaginatedResponseDto<AccountResponseDto>>> GetAllEventManagersAsync(int page, int pageSize)
         {
-            var filter = Builders<Account>.Filter.Eq(a => a.Role, Role.EventManager);
-            return await GetPaginatedAccountsAsync(filter, page, pageSize);
+            try
+            {
+                var result = await _accountRepository.GetAllEventManagersAsync(page, pageSize);
+                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Fail(500, "An error occurred while retrieving event manager accounts.");
+            }
         }
 
         public async Task<ApiResponse<PaginatedResponseDto<AccountResponseDto>>> GetAllCollaboratorsAsync(int page, int pageSize)
         {
-            var filter = Builders<Account>.Filter.Eq(a => a.Role, Role.Collaborator);
-            return await GetPaginatedAccountsAsync(filter, page, pageSize);
+            try
+            {
+                var result = await _accountRepository.GetAllCollaboratorsAsync(page, pageSize);
+                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Fail(500, "An error occurred while retrieving collaborator accounts.");
+            }
         }
 
         public async Task<ApiResponse<PaginatedResponseDto<AccountResponseDto>>> GetAllBlockedUsersAsync(int page, int pageSize)
         {
-            var filter = Builders<Account>.Filter.Eq(a => a.IsActive, false);
-            return await GetPaginatedAccountsAsync(filter, page, pageSize);
+            try
+            {
+                var result = await _accountRepository.GetAllBlockedUsersAsync(page, pageSize);
+                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Fail(500, "An error occurred while retrieving blocked accounts.");
+            }
         }
 
         public async Task<ApiResponse<PaginatedResponseDto<AccountResponseDto>>> GetAllInactiveAccountsAsync(int page, int pageSize)
         {
-            var filter = Builders<Account>.Filter.Eq(a => a.IsActive, false);
-            return await GetPaginatedAccountsAsync(filter, page, pageSize);
+            try
+            {
+                var result = await _accountRepository.GetAllInactiveAccountsAsync(page, pageSize);
+                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Fail(500, "An error occurred while retrieving inactive accounts.");
+            }
         }
 
         public async Task<ApiResponse<PaginatedResponseDto<AccountResponseDto>>> GetAllOnlineAccountsAsync(int page, int pageSize)
         {
-            var filter = Builders<Account>.Filter.Eq(a => a.IsOnline, true);
-            return await GetPaginatedAccountsAsync(filter, page, pageSize);
+            try
+            {
+                var result = await _accountRepository.GetAllOnlineAccountsAsync(page, pageSize);
+                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Fail(500, "An error occurred while retrieving online accounts.");
+            }
         }
 
         public async Task<ApiResponse<PaginatedResponseDto<AccountResponseDto>>> GetAllOfflineAccountsAsync(int page, int pageSize)
         {
-            var filter = Builders<Account>.Filter.Eq(a => a.IsOnline, false);
-            return await GetPaginatedAccountsAsync(filter, page, pageSize);
+            try
+            {
+                var result = await _accountRepository.GetAllOfflineAccountsAsync(page, pageSize);
+                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<AccountResponseDto>>.Fail(500, "An error occurred while retrieving offline accounts.");
+            }
         }
 
-        public Task<ApiResponse<PaginatedResponseDto<AccountResponseForCollaboratorDto>>> GetAllCollaboratorsByEventManagerAsync(int page, int pageSize, Guid accountId)
+        public async Task<ApiResponse<PaginatedResponseDto<AccountResponseForCollaboratorDto>>> GetAllCollaboratorsByEventManagerAsync(int page, int pageSize, Guid accountId)
         {
-            throw new NotImplementedException();
+            try
+            {
+                var result = await _accountRepository.GetAllCollaboratorsByEventManagerAsync(page, pageSize, accountId);
+                return ApiResponse<PaginatedResponseDto<AccountResponseForCollaboratorDto>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<AccountResponseForCollaboratorDto>>.Fail(500, "An error occurred while retrieving collaborators.");
+            }
         }
     }
 } 

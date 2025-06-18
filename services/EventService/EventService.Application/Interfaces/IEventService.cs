@@ -34,5 +34,10 @@ namespace EventService.Application.Interfaces
         Task<List<EventCollaboratorResponseDto>> GetEventCollaboratorsByEventIdAsync(string eventId);
         Task<List<EventManagerResponseDto>> GetEventManagersByEventIdAsync(string eventId);
         //Task<List<EventManagerResponseDto>> GetEventManagerByIdAsync(string id);
+
+        // New methods for collaborator management
+        Task<ApiResponse<PaginatedResponseDto<UserResponseDto>>> GetCollaboratorsByEventManagerAsync(string eventManagerId, int page, int pageSize);
+        Task<ApiResponse<EventCollaboratorResponseDto>> GetEventCollaboratorByECIdAsync(string ecId);
+        Task<ApiResponse<bool>> RemoveCollaboratorFromEventAsync(Guid eventId, string collaboratorAccountId, string requesterId);
     }
 } 

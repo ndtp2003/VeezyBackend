@@ -11,6 +11,7 @@ namespace IdentityService.Infrastructure
         {
             // Register repositories
             services.AddScoped<IAccountRepository, AccountRepository>();
+            services.AddScoped<IVerificationCodeRepository, VerificationCodeRepository>();
 
             // Register services
             services.AddScoped<IAccountService, AccountService>();

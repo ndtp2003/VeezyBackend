@@ -433,30 +433,60 @@ namespace EventService.Infrastructure.Services
                     if (account == null || account.Role != Role.Admin)
                         return ApiResponse<bool>.Fail(403, "Only the event creator or Admin can add new Collaborator.");
                 }
-                var checkEM = await _eventRepository.CheckEventManagerExistInEvent(@event.EventId.ToString(), newECId);
-                if (checkEM is true)
+
+                // Check if collaborator already exists in this event
+                var checkEC = await _eventRepository.CheckEventCollaboratorExistInEvent(@event.EventId.ToString(), newECId);
+                if (checkEC is true)
                 {
                     return ApiResponse<bool>.Fail(400, "Event Collaborator already exists for this event.");
                 }
+
                 var newEc = await _eventRepository.GetAccountByAccountId(newECId);
                 if (newEc == null)
                     return ApiResponse<bool>.Fail(404, $"Account with ID {newECId} not found.");
                 if (newEc.Role != Role.Collaborator)
                     return ApiResponse<bool>.Fail(403, "Can not add Event Manager, Admin or Customer");
 
-                var EC = new EventCollaborator
+                // Get existing EventCollaborator for this account
+                var existingCollaborator = await _eventRepository.GetEventCollaboratorByAccountIdAsync(newECId);
+                
+                if (existingCollaborator != null)
                 {
-                    ECId = Guid.NewGuid(),
+                    // Add eventId to existing EventCollaborator if not already present
+                    if (!existingCollaborator.EventId.Contains(eventId.ToString()))
+                    {
+                        existingCollaborator.EventId.Add(eventId.ToString());
+                        await _eventRepository.UpdateEventCollaboratorAsync(existingCollaborator);
+                    }
+                }
+                else
+                {
+                    // Create new EventCollaborator with eventId in list
+                    var newEventCollaborator = new EventCollaborator
+                    {
+                        ECId = Guid.NewGuid(),
+                        EventId = new List<string> { eventId.ToString() },
+                        AccountId = newECId,
+                        AddedBy = eventOwner,
+                        AddedAt = DateTime.UtcNow
+                    };
+                    
+                    await _eventRepository.CreateEventCollaboratorAsync(newEventCollaborator);
+                }
+
+                // Create Attendance record for tracking
+                var attendance = new Attendance
+                {
+                    AttendanceId = Guid.NewGuid(),
                     EventId = eventId.ToString(),
                     AccountId = newECId,
-                    AddedBy = eventOwner,
-                    AddedAt = DateTime.UtcNow
+                    Role = Role.Collaborator,
+                    JoinedAt = DateTime.UtcNow,
+                    CheckedInAt = null
                 };
-                var newEC = await _eventRepository.CreateEventCollaboratorAsync(EC);
-                if (newEC == null)
-                {
-                    return ApiResponse<bool>.Fail(500, "An error occurred while adding event collaborator.");
-                }
+
+                await _eventRepository.CreateAttendanceAsync(attendance);
+
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
@@ -736,6 +766,79 @@ namespace EventService.Infrastructure.Services
             catch (Exception ex)
             {
                 return ApiResponse<EventResponseDto>.Fail(500, "An error occurred while updating the event.");
+            }
+        }
+
+        // New methods for collaborator management
+        public async Task<ApiResponse<PaginatedResponseDto<UserResponseDto>>> GetCollaboratorsByEventManagerAsync(string eventManagerId, int page, int pageSize)
+        {
+            try
+            {
+                var collaborators = await _eventRepository.GetCollaboratorsByEventManagerAsync(eventManagerId, page, pageSize);
+                return ApiResponse<PaginatedResponseDto<UserResponseDto>>.Success(collaborators);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<UserResponseDto>>.Fail(500, "An error occurred while retrieving collaborators.");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> RemoveCollaboratorFromEventAsync(Guid eventId, string collaboratorAccountId, string requesterId)
+        {
+            try
+            {
+                var @event = await _eventRepository.GetEventByIdAsync(eventId);
+                if (@event == null)
+                    return ApiResponse<bool>.Fail(404, $"Event with ID {eventId} not found.");
+
+                // Check permission - only event creator or admin can remove collaborators
+                if (@event.CreatedBy != requesterId)
+                {
+                    var account = await _eventRepository.GetAccountByAccountId(requesterId);
+                    if (account == null || account.Role != Role.Admin)
+                        return ApiResponse<bool>.Fail(403, "Only the event creator or Admin can remove collaborators.");
+                }
+
+                // Check if collaborator exists in this event
+                var collaboratorExists = await _eventRepository.CheckEventCollaboratorExistInEvent(eventId.ToString(), collaboratorAccountId);
+                if (!collaboratorExists)
+                {
+                    return ApiResponse<bool>.Fail(404, "Collaborator not found in this event.");
+                }
+
+                // Remove collaborator from event
+                var removeResult = await _eventRepository.RemoveCollaboratorFromEventAsync(eventId.ToString(), collaboratorAccountId);
+                if (!removeResult)
+                {
+                    return ApiResponse<bool>.Fail(500, "Failed to remove collaborator from event.");
+                }
+
+                // Delete corresponding attendance record
+                await _eventRepository.DeleteAttendanceAsync(eventId.ToString(), collaboratorAccountId);
+
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, "An error occurred while removing collaborator from event.");
+            }
+        }
+
+        public async Task<ApiResponse<EventCollaboratorResponseDto>> GetEventCollaboratorByECIdAsync(string ecId)
+        {
+            try
+            {
+                var collaborator = await _eventRepository.GetEventCollaboratorByECIdAsync(ecId);
+                if (collaborator == null)
+                {
+                    return ApiResponse<EventCollaboratorResponseDto>.Fail(404, "Event collaborator not found.");
+                }
+
+                return ApiResponse<EventCollaboratorResponseDto>.Success(collaborator);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<EventCollaboratorResponseDto>.Fail(500, "An error occurred while retrieving collaborator details.");
             }
         }
 

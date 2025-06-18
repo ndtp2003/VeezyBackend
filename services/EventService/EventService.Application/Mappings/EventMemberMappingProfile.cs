@@ -31,7 +31,7 @@ namespace EventService.Application.Mappings
             return new EventCollaboratorResponseDto
             {
                 ECId = ec.ECId,
-                EventId = ec.EventId,
+                EventId = ec.EventId?.FirstOrDefault() ?? string.Empty,
                 AccountId = ec.AccountId,
                 FullName = user.FullName,
                 Role = Role.Collaborator,

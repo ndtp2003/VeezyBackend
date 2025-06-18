@@ -1,5 +1,6 @@
 using Data.Mongo.Entities;
 using EventService.Application.DTOs.Responses;
+using EventService.Application.Common;
 using EventService.Domain.Models;
 
 namespace EventService.Application.Interfaces
@@ -34,6 +35,16 @@ namespace EventService.Application.Interfaces
         Task<List<Event>> GetEventsByEventManagerAsync(string accountId);
         Task<List<EventCollaboratorResponseDto>> GetEventCollaboratorsByEventIdAsync(string eventId);
         Task<List<EventManagerResponseDto>> GetEventManagersByEventIdAsync(string eventId);
+
+        // New methods for EventCollaborator with List<string> EventId support
+        Task<EventCollaborator?> GetEventCollaboratorByAccountIdAsync(string accountId);
+        Task<EventCollaborator> UpdateEventCollaboratorAsync(EventCollaborator eventCollaborator);
+
+        // New methods for collaborator management
+        Task<PaginatedResponseDto<UserResponseDto>> GetCollaboratorsByEventManagerAsync(string eventManagerId, int page, int pageSize);
+        Task<EventCollaboratorResponseDto?> GetEventCollaboratorByECIdAsync(string ecId);
+        Task<bool> RemoveCollaboratorFromEventAsync(string eventId, string collaboratorAccountId);
+        Task<bool> DeleteAttendanceAsync(string eventId, string accountId);
     }
 
 

@@ -354,5 +354,66 @@ namespace EventService.API.Controllers
             var result = await _eventService.GetEventManagersByEventIdAsync(eventId);
             return Ok(result);
         }
+
+        // New endpoints for collaborator management
+        [HttpGet("manager/collaborators")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<UserResponseDto>>>> GetCollaboratorsByEventManager([FromQuery] PaginationRequestDto pagination)
+        {
+            var eventManagerId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(eventManagerId))
+            {
+                return BadRequest(ApiResponse<PaginatedResponseDto<UserResponseDto>>.Fail(400, "Invalid token: missing user id"));
+            }
+
+            var result = await _eventService.GetCollaboratorsByEventManagerAsync(eventManagerId, pagination.Page, pagination.PageSize);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpGet("manager/{eventManagerId}/collaborators")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<UserResponseDto>>>> GetCollaboratorsBySpecificEventManager(string eventManagerId, [FromQuery] PaginationRequestDto pagination)
+        {
+            var result = await _eventService.GetCollaboratorsByEventManagerAsync(eventManagerId, pagination.Page, pagination.PageSize);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpDelete("{eventId}/collaborator/{collaboratorAccountId}")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<bool>>> RemoveCollaboratorFromEvent(Guid eventId, string collaboratorAccountId)
+        {
+            var requesterId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(requesterId))
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
+            }
+
+            var result = await _eventService.RemoveCollaboratorFromEventAsync(eventId, collaboratorAccountId, requesterId);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpGet("collaborator/{ecId}/details")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<EventCollaboratorResponseDto>>> GetEventCollaboratorByECId(string ecId)
+        {
+            var result = await _eventService.GetEventCollaboratorByECIdAsync(ecId);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
     }
 } 
