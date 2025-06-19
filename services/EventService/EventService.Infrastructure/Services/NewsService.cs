@@ -44,19 +44,19 @@ namespace EventService.Infrastructure.Services
                     }
                 }
 
-                // Kiểm tra accountId tồn tại
-                var account = await _eventRepository.GetAccountByAccountId(newsDto.AuthorId);
-                if (account == null)
+                // Kiểm tra userId tồn tại
+                var userExists = await _eventRepository.CheckUserExist(newsDto.AuthorId);
+                if (!userExists)
                 {
-                    Console.WriteLine($"[CreateNewsAsync] Account not found. AccountId: {newsDto.AuthorId}");
-                    return ApiResponse<NewsResponseDto>.Fail(404, $"Account with ID {newsDto.AuthorId} not found.");
+                    Console.WriteLine($"[CreateNewsAsync] User not found. UserId: {newsDto.AuthorId}");
+                    return ApiResponse<NewsResponseDto>.Fail(404, $"User with ID {newsDto.AuthorId} not found.");
                 }
-                Console.WriteLine($"[CreateNewsAsync] Account found. AccountId: {newsDto.AuthorId}");
+                Console.WriteLine($"[CreateNewsAsync] User found. UserId: {newsDto.AuthorId}");
 
                 var news = new News
                 {
                     NewsId = Guid.NewGuid(),
-                    AuthorId = newsDto.AuthorId, // accountId
+                    AuthorId = newsDto.AuthorId, // userId
                     EventId = newsDto.EventId,
                     NewsTitle = newsDto.NewsTitle,
                     NewsDescription = newsDto.NewsDescription,
