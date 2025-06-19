@@ -355,6 +355,10 @@ namespace EventService.Infrastructure.Repositories
 
         public async Task<bool> RemoveCollaboratorFromEventAsync(string eventId, string collaboratorAccountId)
         {
+            // ✅ BUSINESS LOGIC: Remove collaborator from specific event
+            // 1. Xóa Attendance record cho event cụ thể  
+            // 2. Xóa eventId khỏi EventId list trong EventCollaborator
+            
             var eventCollaborator = await _eventCollabs.Find(ec => ec.AccountId == collaboratorAccountId).FirstOrDefaultAsync();
             
             if (eventCollaborator == null)
@@ -365,18 +369,13 @@ namespace EventService.Infrastructure.Repositories
             {
                 eventCollaborator.EventId.Remove(eventId);
 
-                // If no events left, delete the entire EventCollaborator record
-                if (eventCollaborator.EventId.Count == 0)
-                {
-                    var deleteResult = await _eventCollabs.DeleteOneAsync(ec => ec.ECId == eventCollaborator.ECId);
-                    return deleteResult.DeletedCount > 0;
-                }
-                else
-                {
-                    // Update the EventCollaborator with remaining eventIds
-                    await _eventCollabs.ReplaceOneAsync(ec => ec.ECId == eventCollaborator.ECId, eventCollaborator);
-                    return true;
-                }
+                // Update EventCollaborator với list mới (KHÔNG xóa record)
+                await _eventCollabs.ReplaceOneAsync(ec => ec.ECId == eventCollaborator.ECId, eventCollaborator);
+                
+                // Xóa Attendance record cho event cụ thể
+                await DeleteAttendanceAsync(eventId, collaboratorAccountId);
+                
+                return true;
             }
 
             return false; // EventId not found in collaborator's list
@@ -397,6 +396,11 @@ namespace EventService.Infrastructure.Repositories
         public async Task<EventManager?> GetEventManagerByIdAsync(string emId)
         {
             return await _eventManagers.Find(em => em.EMId.ToString() == emId).FirstOrDefaultAsync();
+        }
+
+        public async Task<EventManager?> GetEventManagerByEventAndAccountAsync(string eventId, string accountId)
+        {
+            return await _eventManagers.Find(em => em.EventId == eventId && em.AccountId == accountId).FirstOrDefaultAsync();
         }
     }
 } 

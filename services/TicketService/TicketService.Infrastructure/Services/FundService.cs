@@ -1,0 +1,833 @@
+using Data.Mongo.Entities;
+using Data.Mongo;
+using Microsoft.Extensions.Logging;
+using MongoDB.Driver;
+using SharedPref.Enums;
+using TicketService.Application.Common;
+using TicketService.Application.Interfaces;
+using TicketService.Application.DTOs.Responses;
+using NotificationService.Application.Interfaces;
+
+namespace TicketService.Infrastructure.Services;
+
+public class FundService : IFundService
+{
+    private readonly MongoDbContext _mongoDbContext;
+    private readonly ILogger<FundService> _logger;
+    private readonly NotificationService.Application.Interfaces.INotificationService _notificationService;
+
+    public FundService(MongoDbContext mongoDbContext, ILogger<FundService> logger, NotificationService.Application.Interfaces.INotificationService notificationService)
+    {
+        _mongoDbContext = mongoDbContext;
+        _logger = logger;
+        _notificationService = notificationService;
+    }
+
+    public async Task<ApiResponse<EventFund>> CreateEventFundAsync(Guid eventId, Guid eventManagerId, decimal platformFeeRate = 0.05m)
+    {
+        try
+        {
+            // Check if fund already exists
+            var existingFund = await _mongoDbContext.EventFunds
+                .Find(f => f.EventId == eventId)
+                .FirstOrDefaultAsync();
+
+            if (existingFund != null)
+            {
+                return ApiResponse<EventFund>.Fail("Event fund already exists");
+            }
+
+            var eventFund = new EventFund
+            {
+                FundId = Guid.NewGuid(),
+                EventId = eventId,
+                EventManagerId = eventManagerId,
+                TotalRevenue = 0,
+                TotalWithdrawn = 0,
+                AvailableBalance = 0,
+                PlatformFeeRate = platformFeeRate,
+                PlatformFeePaid = 0,
+                FundStatus = FundStatus.Active,
+                IsWithdrawalEnabled = false,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            await _mongoDbContext.EventFunds.InsertOneAsync(eventFund);
+            _logger.LogInformation("Event fund created successfully for EventId: {EventId}", eventId);
+
+            return ApiResponse<EventFund>.Succeed(eventFund);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error creating event fund for EventId: {EventId}", eventId);
+            return ApiResponse<EventFund>.Fail("An error occurred while creating event fund");
+        }
+    }
+
+    public async Task<ApiResponse<EventFund>> GetEventFundAsync(Guid eventId)
+    {
+        try
+        {
+            var eventFund = await _mongoDbContext.EventFunds
+                .Find(f => f.EventId == eventId)
+                .FirstOrDefaultAsync();
+
+            if (eventFund == null)
+            {
+                return ApiResponse<EventFund>.Fail("Event fund not found");
+            }
+
+            return ApiResponse<EventFund>.Succeed(eventFund);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error retrieving event fund for EventId: {EventId}", eventId);
+            return ApiResponse<EventFund>.Fail("An error occurred while retrieving event fund");
+        }
+    }
+
+    public async Task<ApiResponse<bool>> EnableWithdrawalAsync(Guid eventId)
+    {
+        try
+        {
+            var update = Builders<EventFund>.Update
+                .Set(f => f.IsWithdrawalEnabled, true)
+                .Set(f => f.FundStatus, FundStatus.Completed)
+                .Set(f => f.UpdatedAt, DateTime.UtcNow);
+
+            var result = await _mongoDbContext.EventFunds
+                .UpdateOneAsync(f => f.EventId == eventId, update);
+
+            if (result.ModifiedCount == 0)
+            {
+                return ApiResponse<bool>.Fail("Event fund not found or already enabled");
+            }
+
+            _logger.LogInformation("Withdrawal enabled for EventId: {EventId}", eventId);
+            return ApiResponse<bool>.Succeed(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error enabling withdrawal for EventId: {EventId}", eventId);
+            return ApiResponse<bool>.Fail("An error occurred while enabling withdrawal");
+        }
+    }
+
+    public async Task<ApiResponse<bool>> DisableWithdrawalAsync(Guid eventId)
+    {
+        try
+        {
+            var update = Builders<EventFund>.Update
+                .Set(f => f.IsWithdrawalEnabled, false)
+                .Set(f => f.UpdatedAt, DateTime.UtcNow);
+
+            var result = await _mongoDbContext.EventFunds
+                .UpdateOneAsync(f => f.EventId == eventId, update);
+
+            if (result.ModifiedCount == 0)
+            {
+                return ApiResponse<bool>.Fail("Event fund not found");
+            }
+
+            _logger.LogInformation("Withdrawal disabled for EventId: {EventId}", eventId);
+            return ApiResponse<bool>.Succeed(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error disabling withdrawal for EventId: {EventId}", eventId);
+            return ApiResponse<bool>.Fail("An error occurred while disabling withdrawal");
+        }
+    }
+
+    public async Task<ApiResponse<bool>> AddRevenueAsync(Guid eventId, string orderId, decimal amount, Guid customerId, string description)
+    {
+        using var session = await _mongoDbContext.GetCollection<EventFund>("EventFunds").Database.Client.StartSessionAsync();
+        session.StartTransaction();
+
+        try
+        {
+            // 1. Get event fund
+            var eventFund = await _mongoDbContext.EventFunds
+                .Find(session, f => f.EventId == eventId)
+                .FirstOrDefaultAsync();
+
+            if (eventFund == null)
+            {
+                return ApiResponse<bool>.Fail( "Event fund not found");
+            }
+
+            // 2. Create fund transaction
+            var fundTransaction = new FundTransaction
+            {
+                TransactionId = Guid.NewGuid(),
+                EventId = eventId,
+                OrderId = orderId,
+                TransactionType = TransactionType.Income,
+                Amount = amount,
+                TransactionDescription = description,
+                RelatedEntityType = TransactionRelatedEntityType.Order,
+                RelatedEntityId = orderId,
+                TransactionStatus = TransactionStatus.Success,
+                InitiatedBy = customerId,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _mongoDbContext.FundTransactions.InsertOneAsync(session, fundTransaction);
+
+            // 3. Update event fund balances
+            var newTotalRevenue = eventFund.TotalRevenue + amount;
+            var newAvailableBalance = eventFund.CalculateAvailableForWithdrawal() + amount;
+
+            var update = Builders<EventFund>.Update
+                .Set(f => f.TotalRevenue, newTotalRevenue)
+                .Set(f => f.AvailableBalance, newAvailableBalance)
+                .Set(f => f.UpdatedAt, DateTime.UtcNow);
+
+            await _mongoDbContext.EventFunds
+                .UpdateOneAsync(session, f => f.EventId == eventId, update);
+
+            await session.CommitTransactionAsync();
+            _logger.LogInformation("Revenue added successfully for EventId: {EventId}, Amount: {Amount}", eventId, amount);
+
+            return ApiResponse<bool>.Succeed(true);
+        }
+        catch (Exception ex)
+        {
+            await session.AbortTransactionAsync();
+            _logger.LogError(ex, "Error adding revenue for EventId: {EventId}, Amount: {Amount}", eventId, amount);
+            return ApiResponse<bool>.Fail( "An error occurred while adding revenue");
+        }
+    }
+
+    public async Task<ApiResponse<bool>> ProcessWithdrawalRequestAsync(Guid eventId, decimal amount, Guid requestedBy, string? notes = null)
+    {
+        try
+        {
+            // 1. Get event fund and validate
+            var eventFund = await _mongoDbContext.EventFunds
+                .Find(f => f.EventId == eventId)
+                .FirstOrDefaultAsync();
+
+            if (eventFund == null)
+            {
+                return ApiResponse<bool>.Fail( "Event fund not found");
+            }
+
+            if (!eventFund.IsWithdrawalEnabled)
+            {
+                return ApiResponse<bool>.Fail( "Withdrawal is not enabled for this event");
+            }
+
+            var availableForWithdrawal = eventFund.CalculateAvailableForWithdrawal();
+            if (amount > availableForWithdrawal)
+            {
+                return ApiResponse<bool>.Fail( $"Insufficient balance. Available: {availableForWithdrawal}");
+            }
+
+            // 2. Create withdrawal request transaction
+            var withdrawalTransaction = new FundTransaction
+            {
+                TransactionId = Guid.NewGuid(),
+                EventId = eventId,
+                TransactionType = TransactionType.Payout,
+                Amount = amount,
+                TransactionDescription = $"Withdrawal request from event manager",
+                RelatedEntityType = TransactionRelatedEntityType.Event,
+                RelatedEntityId = eventId.ToString(),
+                TransactionStatus = TransactionStatus.Pending,
+                InitiatedBy = requestedBy,
+                Notes = notes,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _mongoDbContext.FundTransactions.InsertOneAsync(withdrawalTransaction);
+
+            // 3. Update fund withdrawal request timestamp
+            var update = Builders<EventFund>.Update
+                .Set(f => f.WithdrawalRequestedAt, DateTime.UtcNow)
+                .Set(f => f.UpdatedAt, DateTime.UtcNow);
+
+            await _mongoDbContext.EventFunds
+                .UpdateOneAsync(f => f.EventId == eventId, update);
+
+            // 4. Send notification
+            try
+            {
+                var eventDetail = await _mongoDbContext.Events
+                    .Find(e => e.EventId == eventId)
+                    .FirstOrDefaultAsync();
+
+                if (eventDetail != null)
+                {
+                    await _notificationService.SendWithdrawalRequestNotificationAsync(
+                        requestedBy.ToString(),
+                        eventDetail.EventName,
+                        eventId,
+                        amount
+                    );
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error sending withdrawal request notification for EventId: {EventId}", eventId);
+                // Don't fail the main process if notification fails
+            }
+
+            _logger.LogInformation("Withdrawal request created for EventId: {EventId}, Amount: {Amount}", eventId, amount);
+            return ApiResponse<bool>.Succeed(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error processing withdrawal request for EventId: {EventId}", eventId);
+            return ApiResponse<bool>.Fail( "An error occurred while processing withdrawal request");
+        }
+    }
+
+            public async Task<ApiResponse<bool>> ApproveWithdrawalAsync(Guid transactionId, Guid approvedBy, string? notes = null)
+        {
+            try
+            {
+                // 1. Get and validate transaction
+                var transaction = await _mongoDbContext.FundTransactions
+                    .Find(t => t.TransactionId == transactionId)
+                    .FirstOrDefaultAsync();
+
+                if (transaction == null)
+                {
+                    return ApiResponse<bool>.Fail( "Transaction not found");
+                }
+
+                if (transaction.TransactionStatus != TransactionStatus.Pending)
+                {
+                    return ApiResponse<bool>.Fail( "Transaction is not pending");
+                }
+
+                // 2. Update transaction to processing (admin will transfer money manually)
+                var transactionUpdate = Builders<FundTransaction>.Update
+                    .Set(t => t.TransactionStatus, TransactionStatus.Processing)
+                    .Set(t => t.ProcessedBy, approvedBy)
+                    .Set(t => t.ProcessedAt, DateTime.UtcNow)
+                    .Set(t => t.Notes, notes);
+
+                await _mongoDbContext.FundTransactions
+                    .UpdateOneAsync(t => t.TransactionId == transactionId, transactionUpdate);
+
+                // 3. Send notification to event manager about approval
+                try
+                {
+                    var eventDetail = await _mongoDbContext.Events
+                        .Find(e => e.EventId == transaction.EventId)
+                        .FirstOrDefaultAsync();
+
+                    if (eventDetail != null)
+                    {
+                        var notification = new Notification
+                        {
+                            NotificationId = Guid.NewGuid(),
+                            UserId = transaction.InitiatedBy.ToString(),
+                            NotificationTitle = "Withdrawal Request Approved",
+                            NotificationMessage = $"Your withdrawal request for {transaction.Amount:C} VND from event '{eventDetail.EventName}' has been approved. Money will be transferred to your bank account soon.",
+                            NotificationType = NotificationType.WithdrawalApproved,
+                            IsRead = false,
+                            RedirectUrl = $"/events/{transaction.EventId}/fund",
+                            CreatedAt = DateTime.UtcNow
+                        };
+
+                        await _mongoDbContext.Notifications.InsertOneAsync(notification);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error sending withdrawal approval notification for TransactionId: {TransactionId}", transactionId);
+                    // Don't fail the main process if notification fails
+                }
+
+                _logger.LogInformation("Withdrawal approved and set to processing for TransactionId: {TransactionId}", transactionId);
+                return ApiResponse<bool>.Succeed(true);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error approving withdrawal for TransactionId: {TransactionId}", transactionId);
+                return ApiResponse<bool>.Fail( "An error occurred while approving withdrawal");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> ConfirmPaymentAsync(Guid transactionId, Guid confirmedBy, string? notes = null)
+        {
+            using var session = await _mongoDbContext.GetCollection<FundTransaction>("FundTransactions").Database.Client.StartSessionAsync();
+            session.StartTransaction();
+
+            try
+            {
+                // 1. Get and validate transaction
+                var transaction = await _mongoDbContext.FundTransactions
+                    .Find(session, t => t.TransactionId == transactionId)
+                    .FirstOrDefaultAsync();
+
+                if (transaction == null)
+                {
+                    return ApiResponse<bool>.Fail( "Transaction not found");
+                }
+
+                if (transaction.TransactionStatus != TransactionStatus.Processing)
+                {
+                    return ApiResponse<bool>.Fail( "Transaction is not in processing state");
+                }
+
+                // 2. Update transaction to paid
+                var transactionUpdate = Builders<FundTransaction>.Update
+                    .Set(t => t.TransactionStatus, TransactionStatus.Paid)
+                    .Set(t => t.ProcessedBy, confirmedBy)
+                    .Set(t => t.ProcessedAt, DateTime.UtcNow)
+                    .Set(t => t.Notes, notes);
+
+                await _mongoDbContext.FundTransactions
+                    .UpdateOneAsync(session, t => t.TransactionId == transactionId, transactionUpdate);
+
+                // 3. Update event fund balances NOW (after confirming payment)
+                var eventFund = await _mongoDbContext.EventFunds
+                    .Find(session, f => f.EventId == transaction.EventId)
+                    .FirstOrDefaultAsync();
+
+                if (eventFund != null)
+                {
+                    var newTotalWithdrawn = eventFund.TotalWithdrawn + transaction.Amount;
+                    var newAvailableBalance = eventFund.CalculateAvailableForWithdrawal() - transaction.Amount;
+
+                    var fundUpdate = Builders<EventFund>.Update
+                        .Set(f => f.TotalWithdrawn, newTotalWithdrawn)
+                        .Set(f => f.AvailableBalance, newAvailableBalance)
+                        .Set(f => f.LastWithdrawalAt, DateTime.UtcNow)
+                        .Set(f => f.UpdatedAt, DateTime.UtcNow);
+
+                    await _mongoDbContext.EventFunds
+                        .UpdateOneAsync(session, f => f.EventId == transaction.EventId, fundUpdate);
+                }
+
+                await session.CommitTransactionAsync();
+
+                // 4. Send final notification to event manager
+                try
+                {
+                    var eventDetail = await _mongoDbContext.Events
+                        .Find(e => e.EventId == transaction.EventId)
+                        .FirstOrDefaultAsync();
+
+                    if (eventDetail != null)
+                    {
+                        await _notificationService.SendWithdrawalApprovalNotificationAsync(
+                            transaction.InitiatedBy.ToString(),
+                            eventDetail.EventName,
+                            transaction.EventId,
+                            transaction.Amount,
+                            true, // completed
+                            $"Payment completed successfully. {notes}"
+                        );
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error sending payment confirmation notification for TransactionId: {TransactionId}", transactionId);
+                    // Don't fail the main process if notification fails
+                }
+
+                _logger.LogInformation("Payment confirmed for TransactionId: {TransactionId}", transactionId);
+                return ApiResponse<bool>.Succeed(true);
+            }
+            catch (Exception ex)
+            {
+                await session.AbortTransactionAsync();
+                _logger.LogError(ex, "Error confirming payment for TransactionId: {TransactionId}", transactionId);
+                return ApiResponse<bool>.Fail( "An error occurred while confirming payment");
+            }
+        }
+
+            public async Task<ApiResponse<bool>> RejectWithdrawalAsync(Guid transactionId, Guid rejectedBy, string reason)
+        {
+            try
+            {
+                // 1. Get and validate transaction
+                var transaction = await _mongoDbContext.FundTransactions
+                    .Find(t => t.TransactionId == transactionId)
+                    .FirstOrDefaultAsync();
+
+                if (transaction == null)
+                {
+                    return ApiResponse<bool>.Fail( "Transaction not found");
+                }
+
+                // Can reject from Pending or Processing state
+                if (transaction.TransactionStatus != TransactionStatus.Pending && 
+                    transaction.TransactionStatus != TransactionStatus.Processing)
+                {
+                    return ApiResponse<bool>.Fail( "Transaction cannot be rejected in current state");
+                }
+
+                // 2. Update transaction to rejected
+                var update = Builders<FundTransaction>.Update
+                    .Set(t => t.TransactionStatus, TransactionStatus.Rejected)
+                    .Set(t => t.ProcessedBy, rejectedBy)
+                    .Set(t => t.ProcessedAt, DateTime.UtcNow)
+                    .Set(t => t.Notes, reason);
+
+                var result = await _mongoDbContext.FundTransactions
+                    .UpdateOneAsync(t => t.TransactionId == transactionId, update);
+
+                if (result.ModifiedCount == 0)
+                {
+                    return ApiResponse<bool>.Fail( "Failed to update transaction");
+                }
+
+                // 3. Send notification
+                try
+                {
+                    var eventDetail = await _mongoDbContext.Events
+                        .Find(e => e.EventId == transaction.EventId)
+                        .FirstOrDefaultAsync();
+
+                    if (eventDetail != null)
+                    {
+                        await _notificationService.SendWithdrawalApprovalNotificationAsync(
+                            transaction.InitiatedBy.ToString(),
+                            eventDetail.EventName,
+                            transaction.EventId,
+                            transaction.Amount,
+                            false, // rejected
+                            reason
+                        );
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error sending withdrawal rejection notification for TransactionId: {TransactionId}", transactionId);
+                    // Don't fail the main process if notification fails
+                }
+
+                _logger.LogInformation("Withdrawal rejected for TransactionId: {TransactionId}", transactionId);
+                return ApiResponse<bool>.Succeed(true);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error rejecting withdrawal for TransactionId: {TransactionId}", transactionId);
+                return ApiResponse<bool>.Fail( "An error occurred while rejecting withdrawal");
+            }
+        }
+
+    public async Task<ApiResponse<decimal>> GetAvailableBalanceAsync(Guid eventId)
+    {
+        try
+        {
+            var eventFund = await _mongoDbContext.EventFunds
+                .Find(f => f.EventId == eventId)
+                .FirstOrDefaultAsync();
+
+            if (eventFund == null)
+            {
+                return ApiResponse<decimal>.Fail( "Event fund not found");
+            }
+
+            var availableBalance = eventFund.CalculateAvailableForWithdrawal();
+            return ApiResponse<decimal>.Succeed(availableBalance);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error getting available balance for EventId: {EventId}", eventId);
+            return ApiResponse<decimal>.Fail( "An error occurred while getting available balance");
+        }
+    }
+
+    public async Task<ApiResponse<decimal>> GetTotalRevenueAsync(Guid eventId)
+    {
+        try
+        {
+            var eventFund = await _mongoDbContext.EventFunds
+                .Find(f => f.EventId == eventId)
+                .FirstOrDefaultAsync();
+
+            if (eventFund == null)
+            {
+                return ApiResponse<decimal>.Fail( "Event fund not found");
+            }
+
+            return ApiResponse<decimal>.Succeed(eventFund.TotalRevenue);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error getting total revenue for EventId: {EventId}", eventId);
+            return ApiResponse<decimal>.Fail( "An error occurred while getting total revenue");
+        }
+    }
+
+    public async Task<ApiResponse<List<FundTransaction>>> GetFundTransactionsAsync(Guid eventId, int page = 1, int pageSize = 20)
+    {
+        try
+        {
+            var skip = (page - 1) * pageSize;
+            
+            var transactions = await _mongoDbContext.FundTransactions
+                .Find(t => t.EventId == eventId)
+                .SortByDescending(t => t.CreatedAt)
+                .Skip(skip)
+                .Limit(pageSize)
+                .ToListAsync();
+
+            return ApiResponse<List<FundTransaction>>.Succeed(transactions);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error getting fund transactions for EventId: {EventId}", eventId);
+            return ApiResponse<List<FundTransaction>>.Fail( "An error occurred while getting fund transactions");
+        }
+    }
+
+            public async Task<ApiResponse<List<FundTransaction>>> GetPendingWithdrawalsAsync(int page = 1, int pageSize = 20)
+        {
+            try
+            {
+                var skip = (page - 1) * pageSize;
+                
+                var transactions = await _mongoDbContext.FundTransactions
+                    .Find(t => t.TransactionType == TransactionType.Payout && t.TransactionStatus == TransactionStatus.Pending)
+                    .SortByDescending(t => t.CreatedAt)
+                    .Skip(skip)
+                    .Limit(pageSize)
+                    .ToListAsync();
+
+                return ApiResponse<List<FundTransaction>>.Succeed(transactions);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting pending withdrawals");
+                return ApiResponse<List<FundTransaction>>.Fail( "An error occurred while getting pending withdrawals");
+            }
+        }
+
+        public async Task<ApiResponse<List<WithdrawalRequestDto>>> GetPendingWithdrawalsWithDetailsAsync(int page = 1, int pageSize = 20)
+        {
+            try
+            {
+                var skip = (page - 1) * pageSize;
+                
+                var transactions = await _mongoDbContext.FundTransactions
+                    .Find(t => t.TransactionType == TransactionType.Payout && t.TransactionStatus == TransactionStatus.Pending)
+                    .SortByDescending(t => t.CreatedAt)
+                    .Skip(skip)
+                    .Limit(pageSize)
+                    .ToListAsync();
+
+                var withdrawalRequests = await ConvertToWithdrawalRequestDtos(transactions);
+                return ApiResponse<List<WithdrawalRequestDto>>.Succeed(withdrawalRequests);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting pending withdrawals with details");
+                return ApiResponse<List<WithdrawalRequestDto>>.Fail( "An error occurred while getting pending withdrawals with details");
+            }
+        }
+
+        public async Task<ApiResponse<List<WithdrawalRequestDto>>> GetProcessingWithdrawalsWithDetailsAsync(int page = 1, int pageSize = 20)
+        {
+            try
+            {
+                var skip = (page - 1) * pageSize;
+                
+                var transactions = await _mongoDbContext.FundTransactions
+                    .Find(t => t.TransactionType == TransactionType.Payout && t.TransactionStatus == TransactionStatus.Processing)
+                    .SortByDescending(t => t.CreatedAt)
+                    .Skip(skip)
+                    .Limit(pageSize)
+                    .ToListAsync();
+
+                var withdrawalRequests = await ConvertToWithdrawalRequestDtos(transactions);
+                return ApiResponse<List<WithdrawalRequestDto>>.Succeed(withdrawalRequests);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting processing withdrawals with details");
+                return ApiResponse<List<WithdrawalRequestDto>>.Fail( "An error occurred while getting processing withdrawals with details");
+            }
+        }
+
+        public async Task<ApiResponse<List<WithdrawalRequestDto>>> GetAllWithdrawalRequestsWithDetailsAsync(int page = 1, int pageSize = 20)
+        {
+            try
+            {
+                var skip = (page - 1) * pageSize;
+                
+                var transactions = await _mongoDbContext.FundTransactions
+                    .Find(t => t.TransactionType == TransactionType.Payout)
+                    .SortByDescending(t => t.CreatedAt)
+                    .Skip(skip)
+                    .Limit(pageSize)
+                    .ToListAsync();
+
+                var withdrawalRequests = await ConvertToWithdrawalRequestDtos(transactions);
+                return ApiResponse<List<WithdrawalRequestDto>>.Succeed(withdrawalRequests);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting all withdrawal requests with details");
+                return ApiResponse<List<WithdrawalRequestDto>>.Fail( "An error occurred while getting all withdrawal requests with details");
+            }
+        }
+
+        private async Task<List<WithdrawalRequestDto>> ConvertToWithdrawalRequestDtos(List<FundTransaction> transactions)
+        {
+            var withdrawalRequests = new List<WithdrawalRequestDto>();
+
+            foreach (var transaction in transactions)
+            {
+                // Get event details for bank account
+                var eventDetail = await _mongoDbContext.Events
+                    .Find(e => e.EventId == transaction.EventId)
+                    .FirstOrDefaultAsync();
+
+                // Get initiator account details
+                var initiatorAccount = await _mongoDbContext.Accounts
+                    .Find(a => a.AccountId == transaction.InitiatedBy)
+                    .FirstOrDefaultAsync();
+
+                // Get initiator user details for name
+                var initiatorUser = initiatorAccount != null 
+                    ? await _mongoDbContext.Users
+                        .Find(u => u.AccountId == initiatorAccount.AccountId.ToString())
+                        .FirstOrDefaultAsync()
+                    : null;
+
+                // Get processor info if available
+                Account? processorAccount = null;
+                User? processorUser = null;
+                if (transaction.ProcessedBy.HasValue)
+                {
+                    processorAccount = await _mongoDbContext.Accounts
+                        .Find(a => a.AccountId == transaction.ProcessedBy.Value)
+                        .FirstOrDefaultAsync();
+                    
+                    if (processorAccount != null)
+                    {
+                        processorUser = await _mongoDbContext.Users
+                            .Find(u => u.AccountId == processorAccount.AccountId.ToString())
+                            .FirstOrDefaultAsync();
+                    }
+                }
+
+                if (eventDetail != null && initiatorAccount != null)
+                {
+                    withdrawalRequests.Add(new WithdrawalRequestDto
+                    {
+                        TransactionId = transaction.TransactionId,
+                        EventId = transaction.EventId,
+                        EventName = eventDetail.EventName,
+                        BankAccount = eventDetail.BankAccount ?? "No bank account provided",
+                        Amount = transaction.Amount,
+                        TransactionDescription = transaction.TransactionDescription,
+                        TransactionStatus = transaction.TransactionStatus.ToString(),
+                        CreatedAt = transaction.CreatedAt,
+                        ProcessedAt = transaction.ProcessedAt,
+                        InitiatedByAccountId = initiatorAccount.AccountId.ToString(),
+                        InitiatedByName = initiatorUser?.FullName ?? "Unknown",
+                        ProcessedByName = processorUser?.FullName,
+                        Notes = transaction.Notes
+                    });
+                }
+            }
+
+            return withdrawalRequests;
+        }
+
+    public async Task<ApiResponse<List<EventFund>>> GetAllEventFundsAsync(int page = 1, int pageSize = 20)
+    {
+        try
+        {
+            var skip = (page - 1) * pageSize;
+            
+            var funds = await _mongoDbContext.EventFunds
+                .Find(Builders<EventFund>.Filter.Empty)
+                .SortByDescending(f => f.CreatedAt)
+                .Skip(skip)
+                .Limit(pageSize)
+                .ToListAsync();
+
+            return ApiResponse<List<EventFund>>.Succeed(funds);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error getting all event funds");
+            return ApiResponse<List<EventFund>>.Fail( "An error occurred while getting all event funds");
+        }
+    }
+
+            public async Task<ApiResponse<bool>> UpdatePlatformFeeRateAsync(Guid eventId, decimal newFeeRate)
+        {
+            try
+            {
+                var update = Builders<EventFund>.Update
+                    .Set(f => f.PlatformFeeRate, newFeeRate)
+                    .Set(f => f.UpdatedAt, DateTime.UtcNow);
+
+                var result = await _mongoDbContext.EventFunds
+                    .UpdateOneAsync(f => f.EventId == eventId, update);
+
+                if (result.ModifiedCount == 0)
+                {
+                    return ApiResponse<bool>.Fail( "Event fund not found");
+                }
+
+                _logger.LogInformation("Platform fee rate updated for EventId: {EventId}, NewRate: {NewRate}", eventId, newFeeRate);
+                return ApiResponse<bool>.Succeed(true);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error updating platform fee rate for EventId: {EventId}", eventId);
+                return ApiResponse<bool>.Fail( "An error occurred while updating platform fee rate");
+            }
+        }
+
+        public async Task<ApiResponse<int>> EnableWithdrawalForCompletedEventsAsync()
+        {
+            try
+            {
+                // Get all events that have ended but withdrawal is not enabled
+                var completedEvents = await _mongoDbContext.Events
+                    .Find(e => e.EndAt < DateTime.UtcNow && e.IsApproved == EventTime.Approved && !e.IsCancelled)
+                    .ToListAsync();
+
+                var enabledCount = 0;
+
+                foreach (var eventItem in completedEvents)
+                {
+                    // Check if fund exists and withdrawal is not enabled
+                    var fund = await _mongoDbContext.EventFunds
+                        .Find(f => f.EventId == eventItem.EventId && !f.IsWithdrawalEnabled)
+                        .FirstOrDefaultAsync();
+
+                    if (fund != null)
+                    {
+                        var update = Builders<EventFund>.Update
+                            .Set(f => f.IsWithdrawalEnabled, true)
+                            .Set(f => f.FundStatus, FundStatus.Completed)
+                            .Set(f => f.UpdatedAt, DateTime.UtcNow);
+
+                        var result = await _mongoDbContext.EventFunds
+                            .UpdateOneAsync(f => f.EventId == eventItem.EventId, update);
+
+                        if (result.ModifiedCount > 0)
+                        {
+                            enabledCount++;
+                            _logger.LogInformation("Withdrawal enabled for completed event. EventId: {EventId}, EventName: {EventName}", 
+                                eventItem.EventId, eventItem.EventName);
+                        }
+                    }
+                }
+
+                _logger.LogInformation("Auto-enabled withdrawal for {EnabledCount} completed events", enabledCount);
+                return ApiResponse<int>.Succeed(enabledCount);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error enabling withdrawal for completed events");
+                return ApiResponse<int>.Fail( "An error occurred while enabling withdrawal for completed events");
+            }
+        }
+} 

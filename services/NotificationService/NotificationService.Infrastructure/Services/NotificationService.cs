@@ -789,5 +789,119 @@ namespace NotificationService.Infrastructure.Services
                 return ApiResponse<bool>.Fail(500, $"Error sending notification: {ex.Message}");
             }
         }
+
+        public async Task<ApiResponse<bool>> SendWithdrawalRequestNotificationAsync(
+            string eventManagerId,
+            string eventName,
+            Guid eventId,
+            decimal amount)
+        {
+            try
+            {
+                var title = "Withdrawal Request Submitted";
+                var message = $"Your withdrawal request for {amount:C} VND from event '{eventName}' has been submitted and is pending admin approval.";
+                var redirectUrl = $"/events/{eventId}/fund";
+                var notificationType = NotificationType.WithdrawalRequested;
+
+                var notification = new Notification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    UserId = eventManagerId,
+                    NotificationTitle = title,
+                    NotificationMessage = message,
+                    NotificationType = notificationType,
+                    IsRead = false,
+                    RedirectUrl = redirectUrl,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                // Save notification to database
+                await _mongoDbContext.Notifications.InsertOneAsync(notification);
+
+                // Send real-time notification
+                await _hubContext.Clients
+                    .Group($"User_{eventManagerId}")
+                    .SendAsync("ReceiveNotification", notification);
+
+                // Also notify all admins about the new withdrawal request
+                var admins = await _mongoDbContext.Accounts
+                    .Find(a => a.Role == SharedPref.Enums.Role.Admin && a.IsActive)
+                    .ToListAsync();
+
+                foreach (var admin in admins)
+                {
+                    var adminNotification = new Notification
+                    {
+                        NotificationId = Guid.NewGuid(),
+                        UserId = admin.AccountId.ToString(),
+                        NotificationTitle = "New Withdrawal Request",
+                        NotificationMessage = $"Event manager requested withdrawal of {amount:C} VND from event '{eventName}'. Please review and approve/reject.",
+                        NotificationType = NotificationType.AdminWithdrawalRequest,
+                        IsRead = false,
+                        RedirectUrl = "/admin/withdrawals",
+                        CreatedAt = DateTime.UtcNow
+                    };
+
+                    await _mongoDbContext.Notifications.InsertOneAsync(adminNotification);
+
+                    await _hubContext.Clients
+                        .Group($"User_{admin.AccountId}")
+                        .SendAsync("ReceiveNotification", adminNotification);
+                }
+
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error sending withdrawal request notification: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> SendWithdrawalApprovalNotificationAsync(
+            string eventManagerId,
+            string eventName,
+            Guid eventId,
+            decimal amount,
+            bool isApproved,
+            string? notes = null)
+        {
+            try
+            {
+                var title = isApproved ? "Withdrawal Approved" : "Withdrawal Rejected";
+                var message = isApproved
+                    ? $"Your withdrawal request for {amount:C} VND from event '{eventName}' has been approved. The money will be transferred to your bank account soon."
+                    : $"Your withdrawal request for {amount:C} VND from event '{eventName}' has been rejected. Reason: {notes ?? "No reason provided"}";
+                var redirectUrl = $"/events/{eventId}/fund";
+                var notificationType = isApproved
+                    ? NotificationType.WithdrawalApproved
+                    : NotificationType.WithdrawalRejected;
+
+                var notification = new Notification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    UserId = eventManagerId,
+                    NotificationTitle = title,
+                    NotificationMessage = message,
+                    NotificationType = notificationType,
+                    IsRead = false,
+                    RedirectUrl = redirectUrl,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                // Save notification to database
+                await _mongoDbContext.Notifications.InsertOneAsync(notification);
+
+                // Send real-time notification
+                await _hubContext.Clients
+                    .Group($"User_{eventManagerId}")
+                    .SendAsync("ReceiveNotification", notification);
+
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error sending withdrawal approval notification: {ex.Message}");
+            }
+        }
     }
 } 

@@ -5,6 +5,10 @@ using TicketService.Infrastructure.Repositories;
 using TicketService.Infrastructure.Services;
 using Data.Postgre;
 using Microsoft.Extensions.Configuration;
+using NotificationService.Application.Interfaces;
+using NotificationService.Infrastructure.Services;
+using IdentityService.Application.Interfaces;
+using IdentityService.Infrastructure.Repositories;
 
 namespace TicketService.Infrastructure
 {
@@ -22,6 +26,7 @@ namespace TicketService.Infrastructure
             services.AddScoped<IOrderService, OrderService>();
             services.AddScoped<IPaymentService, PaymentService>();
             services.AddScoped<ITicketIssuedService, TicketIssuedService>();
+            services.AddScoped<IFundService, FundService>();
 
             // Register VnPay services
             services.AddScoped<IVnPayRepository, VnPayRepository>();
@@ -35,7 +40,13 @@ namespace TicketService.Infrastructure
 
             // Register email service
             services.Configure<EmailSettings>(configuration.GetSection("EmailSettings"));
-            services.AddScoped<IEmailService, EmailService>();
+            services.AddScoped<TicketService.Application.Interfaces.IEmailService, TicketService.Infrastructure.Services.EmailService>();
+
+            // Register notification service  
+            services.AddScoped<NotificationService.Application.Interfaces.INotificationService, NotificationService.Infrastructure.Services.NotificationServiceImpl>();
+
+            // Register identity services required by notification service
+            services.AddScoped<IFollowRepository, FollowRepository>();
 
             return services;
         }

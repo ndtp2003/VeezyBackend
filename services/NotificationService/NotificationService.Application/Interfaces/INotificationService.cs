@@ -70,5 +70,20 @@ namespace NotificationService.Application.Interfaces
             Guid eventId,
             bool isApproved,
             string? rejectionReason = null);
+
+        // New methods for withdrawal notifications
+        Task<ApiResponse<bool>> SendWithdrawalRequestNotificationAsync(
+            string eventManagerId,
+            string eventName,
+            Guid eventId,
+            decimal amount);
+
+        Task<ApiResponse<bool>> SendWithdrawalApprovalNotificationAsync(
+            string eventManagerId,
+            string eventName,
+            Guid eventId,
+            decimal amount,
+            bool isApproved,
+            string? notes = null);
     }
 } 

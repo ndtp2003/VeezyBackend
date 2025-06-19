@@ -28,8 +28,6 @@ namespace EventService.Application.Interfaces
         //new methods for event managers and collaborators
         Task<ApiResponse<bool>> AddEventManagerToEventAsync(Guid eventId, string newEMId, string eventOwner);
         Task<ApiResponse<bool>> AddEventCollaboratorToEventAsync(Guid eventId, string newECId, string eventOwner);
-        Task<ApiResponse<bool>> DeleteEventManagerAsync(string id);
-        Task<ApiResponse<bool>> DeleteEventCollaboratorAsync(string id);
         Task<List<Event>> GetEventsByEventManagerAsync(string accountId);
         Task<List<EventCollaboratorResponseDto>> GetEventCollaboratorsByEventIdAsync(string eventId);
         Task<List<EventManagerResponseDto>> GetEventManagersByEventIdAsync(string eventId);
@@ -39,5 +37,6 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<PaginatedResponseDto<UserResponseDto>>> GetCollaboratorsByEventManagerAsync(string eventManagerId, int page, int pageSize);
         Task<ApiResponse<EventCollaboratorResponseDto>> GetEventCollaboratorByECIdAsync(string ecId);
         Task<ApiResponse<bool>> RemoveCollaboratorFromEventAsync(Guid eventId, string collaboratorAccountId, string requesterId);
+        Task<ApiResponse<bool>> RemoveEventManagerFromEventAsync(Guid eventId, string managerAccountId, string requesterId);
     }
 } 

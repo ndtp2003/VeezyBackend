@@ -4,9 +4,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Text;
-using EventService.Application.Interfaces;
-using EventService.Infrastructure.Repositories;
-using EventService.Infrastructure.Services;
+using EventService.Infrastructure;
 using IdentityService.Infrastructure.Services;
 using NotificationService.Infrastructure.Services;
 using NotificationService.Application.Interfaces;
@@ -52,16 +50,10 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
-// Đăng ký repositories và services
-builder.Services.AddScoped<IEventRepository, EventRepository>();
-builder.Services.AddScoped<IEventService, EventService.Infrastructure.Services.EventService>();
-builder.Services.AddScoped<IStorageService, StorageService>();
-builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
-builder.Services.AddScoped<ICategoryService, CategoryService>();
-builder.Services.AddScoped<IDiscountCodeRepository, DiscountCodeRepository>();
-builder.Services.AddScoped<IDiscountCodeService, DiscountCodeService>();
-builder.Services.AddScoped<INewsRepository, NewsRepository>();
-builder.Services.AddScoped<INewsService, NewsService>();
+// Đăng ký Infrastructure services (includes IFundRepository)
+builder.Services.AddInfrastructureServices();
+
+// Đăng ký external services
 builder.Services.AddScoped<INotificationService, NotificationServiceImpl>();
 builder.Services.AddScoped<IdentityService.Application.Interfaces.IFollowRepository, IdentityService.Infrastructure.Repositories.FollowRepository>();
 

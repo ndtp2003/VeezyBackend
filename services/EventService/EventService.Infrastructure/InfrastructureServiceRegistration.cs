@@ -14,6 +14,7 @@ namespace EventService.Infrastructure
             services.AddScoped<ICategoryRepository, CategoryRepository>();
             services.AddScoped<IDiscountCodeRepository, DiscountCodeRepository>();
             services.AddScoped<INewsRepository, NewsRepository>();
+            services.AddScoped<IFundRepository, FundRepository>();
 
             // Register services
             services.AddScoped<IEventService, Services.EventService>();
@@ -21,6 +22,9 @@ namespace EventService.Infrastructure
             services.AddScoped<IDiscountCodeService, DiscountCodeService>();
             services.AddScoped<INewsService, NewsService>();
             services.AddScoped<IStorageService, StorageService>();
+
+            // Register HTTP client for external service communication
+            services.AddHttpClient();
 
             return services;
         }

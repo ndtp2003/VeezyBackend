@@ -295,43 +295,7 @@ namespace EventService.API.Controllers
             return Ok(result);
         }
 
-        [HttpDelete("manager/{id}")]
-        [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<bool>>> DeleteEventManager(string id)
-        {
-            try
-            {
-                var result = await _eventService.DeleteEventManagerAsync(id);
-                if (!result.Flag)
-                {
-                    return StatusCode(result.Code, result);
-                }
-                return Ok(result);
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, ApiResponse<bool>.Fail(500, "An error occurred while deleting the event manager"));
-            }
-        }
 
-        [HttpDelete("collaborator/{id}")]
-        [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<bool>>> DeleteEventCollaborator(string id)
-        {
-            try
-            {
-                var result = await _eventService.DeleteEventCollaboratorAsync(id);
-                if (!result.Flag)
-                {
-                    return StatusCode(result.Code, result);
-                }
-                return Ok(result);
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, ApiResponse<bool>.Fail(500, "An error occurred while deleting the event collaborator"));
-            }
-        }
 
         [HttpGet("manager/{accountId}/events")]
         [Authorize(Roles = "Admin,EventManager")]
@@ -397,6 +361,24 @@ namespace EventService.API.Controllers
             }
 
             var result = await _eventService.RemoveCollaboratorFromEventAsync(eventId, collaboratorAccountId, requesterId);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpDelete("{eventId}/manager/{managerAccountId}")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<bool>>> RemoveEventManagerFromEvent(Guid eventId, string managerAccountId)
+        {
+            var requesterId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(requesterId))
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
+            }
+
+            var result = await _eventService.RemoveEventManagerFromEventAsync(eventId, managerAccountId, requesterId);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
