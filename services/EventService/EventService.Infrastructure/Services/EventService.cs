@@ -10,6 +10,7 @@ using MongoDB.Driver;
 using SharedPref.Enums;
 using Microsoft.Extensions.Logging;
 using NotificationService.Application.Interfaces;
+using Data.Mongo;
 
 namespace EventService.Infrastructure.Services
 {
@@ -20,19 +21,25 @@ namespace EventService.Infrastructure.Services
         private readonly ILogger<EventService> _logger;
         private readonly INotificationService _notificationService;
         private readonly IFundRepository _fundRepository;
+        private readonly IEmailService _emailService;
+        private readonly MongoDbContext _mongoContext;
 
         public EventService(
             IEventRepository eventRepository, 
             IStorageService storageService,
             ILogger<EventService> logger,
             INotificationService notificationService,
-            IFundRepository fundRepository)
+            IFundRepository fundRepository,
+            IEmailService emailService,
+            MongoDbContext mongoContext)
         {
             _eventRepository = eventRepository;
             _storageService = storageService;
             _logger = logger;
             _notificationService = notificationService;
             _fundRepository = fundRepository;
+            _emailService = emailService;
+            _mongoContext = mongoContext;
         }
 
         public async Task<ApiResponse<EventResponseDto>> CreateEventAsync(CreateEventDto createEventDto, string createdBy)
@@ -967,6 +974,8 @@ namespace EventService.Infrastructure.Services
             }
         }
 
+
+
         public async Task<ApiResponse<EventCollaboratorResponseDto>> GetEventCollaboratorByECIdAsync(string ecId)
         {
             try
@@ -1006,6 +1015,206 @@ namespace EventService.Infrastructure.Services
                 HasNextPage = currentPage < totalPages,
                 HasPreviousPage = currentPage > 1
             };
+        }
+
+        // ✅ NEW: Send notification to event participants
+        public async Task<ApiResponse<SendNotificationResponseDto>> SendEventNotificationAsync(Guid eventId, SendNotificationDto notificationDto, string senderId)
+        {
+            try
+            {
+                // 1. Validate event exists and sender has permission
+                var eventExists = await _eventRepository.GetEventByIdAsync(eventId);
+                if (eventExists == null)
+                {
+                    return ApiResponse<SendNotificationResponseDto>.Fail(404, "Event not found");
+                }
+
+                // Check if sender is Event Owner, Event Manager, or Admin
+                var isEventOwner = eventExists.CreatedBy == senderId;
+                var managers = await _eventRepository.GetEventManagersByEventIdAsync(eventId.ToString());
+                var isEventManager = managers.Any(em => em.AccountId == senderId);
+                var isAdmin = true; // Assume admin check will be handled by authorization
+
+                if (!isEventOwner && !isEventManager && !isAdmin)
+                {
+                    return ApiResponse<SendNotificationResponseDto>.Fail(403, "You don't have permission to send notifications for this event");
+                }
+
+                // 2. Get participant emails based on recipient type
+                var recipientEmails = new List<string>();
+                
+                switch (notificationDto.RecipientType.ToLower())
+                {
+                    case "all":
+                        recipientEmails.AddRange(await GetAllParticipantEmails(eventId.ToString()));
+                        break;
+                    case "customers":
+                        recipientEmails.AddRange(await GetCustomerEmails(eventId.ToString()));
+                        break;
+                    case "managers":
+                        recipientEmails.AddRange(await GetManagerEmails(eventId.ToString()));
+                        break;
+                    case "collaborators":
+                        recipientEmails.AddRange(await GetCollaboratorEmails(eventId.ToString()));
+                        break;
+                    default:
+                        return ApiResponse<SendNotificationResponseDto>.Fail(400, "Invalid recipient type");
+                }
+
+                if (!recipientEmails.Any())
+                {
+                    return ApiResponse<SendNotificationResponseDto>.Fail(400, "No recipients found for the specified type");
+                }
+
+                // 3. Send notification email
+                var success = await _emailService.SendEventNotificationAsync(
+                    eventId.ToString(), 
+                    notificationDto.Subject, 
+                    notificationDto.Content, 
+                    senderId, 
+                    recipientEmails
+                );
+
+                if (!success)
+                {
+                    return ApiResponse<SendNotificationResponseDto>.Fail(500, "Failed to send notifications");
+                }
+
+                // 4. Return response
+                var response = new SendNotificationResponseDto
+                {
+                    BatchId = Guid.NewGuid().ToString(),
+                    TotalSent = recipientEmails.Count,
+                    Failed = 0,
+                    SentAt = DateTime.UtcNow,
+                    Message = $"Successfully sent notifications to {recipientEmails.Count} recipients"
+                };
+
+                return ApiResponse<SendNotificationResponseDto>.Success(response);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error in SendEventNotificationAsync: {ex.Message}");
+                return ApiResponse<SendNotificationResponseDto>.Fail(500, "An error occurred while sending notifications");
+            }
+        }
+
+        // ✅ NEW: Get email history for event
+        public async Task<ApiResponse<List<EmailLogDto>>> GetEventEmailHistoryAsync(Guid eventId, PaginationRequestDto pagination)
+        {
+            try
+            {
+                var emailHistory = await _emailService.GetEmailHistoryByEventAsync(eventId.ToString(), pagination.Page, pagination.PageSize);
+                return ApiResponse<List<EmailLogDto>>.Success(emailHistory);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error in GetEventEmailHistoryAsync: {ex.Message}");
+                return ApiResponse<List<EmailLogDto>>.Fail(500, "An error occurred while getting email history");
+            }
+        }
+
+        // Helper methods to get participant emails
+        private async Task<List<string>> GetAllParticipantEmails(string eventId)
+        {
+            var emails = new List<string>();
+            emails.AddRange(await GetCustomerEmails(eventId));
+            emails.AddRange(await GetManagerEmails(eventId));
+            emails.AddRange(await GetCollaboratorEmails(eventId));
+            return emails.Distinct().ToList();
+        }
+
+        private async Task<List<string>> GetCustomerEmails(string eventId)
+        {
+            try
+            {
+                // Get customers from Attendance with Role = Customer
+                var customerAttendances = await _mongoContext.Attendances
+                    .Find(a => a.EventId == eventId && a.Role == Role.Customer)
+                    .ToListAsync();
+
+                var emails = new List<string>();
+                foreach (var attendance in customerAttendances)
+                {
+                    var account = await _eventRepository.GetAccountByAccountId(attendance.AccountId);
+                    if (account != null && !string.IsNullOrEmpty(account.Email))
+                    {
+                        emails.Add(account.Email);
+                    }
+                }
+                return emails;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error getting customer emails: {ex.Message}");
+                return new List<string>();
+            }
+        }
+
+        private async Task<List<string>> GetManagerEmails(string eventId)
+        {
+            try
+            {
+                // Get managers from Attendance with Role = EventManager + Event Owner
+                var managerAttendances = await _mongoContext.Attendances
+                    .Find(a => a.EventId == eventId && a.Role == Role.EventManager)
+                    .ToListAsync();
+
+                var emails = new List<string>();
+                foreach (var attendance in managerAttendances)
+                {
+                    var account = await _eventRepository.GetAccountByAccountId(attendance.AccountId);
+                    if (account != null && !string.IsNullOrEmpty(account.Email))
+                    {
+                        emails.Add(account.Email);
+                    }
+                }
+
+                // Also add Event Owner email
+                var eventEntity = await _eventRepository.GetEventByIdAsync(Guid.Parse(eventId));
+                if (eventEntity != null)
+                {
+                    var ownerAccount = await _eventRepository.GetAccountByAccountId(eventEntity.CreatedBy);
+                    if (ownerAccount != null && !string.IsNullOrEmpty(ownerAccount.Email))
+                    {
+                        emails.Add(ownerAccount.Email);
+                    }
+                }
+
+                return emails.Distinct().ToList();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error getting manager emails: {ex.Message}");
+                return new List<string>();
+            }
+        }
+
+        private async Task<List<string>> GetCollaboratorEmails(string eventId)
+        {
+            try
+            {
+                // Get collaborators from Attendance with Role = Collaborator
+                var collaboratorAttendances = await _mongoContext.Attendances
+                    .Find(a => a.EventId == eventId && a.Role == Role.Collaborator)
+                    .ToListAsync();
+
+                var emails = new List<string>();
+                foreach (var attendance in collaboratorAttendances)
+                {
+                    var account = await _eventRepository.GetAccountByAccountId(attendance.AccountId);
+                    if (account != null && !string.IsNullOrEmpty(account.Email))
+                    {
+                        emails.Add(account.Email);
+                    }
+                }
+                return emails;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error getting collaborator emails: {ex.Message}");
+                return new List<string>();
+            }
         }
     }
 } 

@@ -386,11 +386,51 @@ namespace EventService.API.Controllers
             return Ok(result);
         }
 
+
+
         [HttpGet("collaborator/{ecId}/details")]
         [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<EventCollaboratorResponseDto>>> GetEventCollaboratorByECId(string ecId)
         {
             var result = await _eventService.GetEventCollaboratorByECIdAsync(ecId);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        // ✅ NEW: Send notification to event participants
+        [HttpPost("{eventId}/send-notification")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<SendNotificationResponseDto>>> SendEventNotification(Guid eventId, [FromBody] SendNotificationDto notificationDto)
+        {
+            var senderId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(senderId))
+            {
+                return BadRequest(ApiResponse<SendNotificationResponseDto>.Fail(400, "Invalid token: missing user id"));
+            }
+
+            var result = await _eventService.SendEventNotificationAsync(eventId, notificationDto, senderId);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        // ✅ NEW: Get email history for event
+        [HttpGet("{eventId}/email-history")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<List<EmailLogDto>>>> GetEventEmailHistory(Guid eventId, [FromQuery] PaginationRequestDto pagination)
+        {
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(userId))
+            {
+                return BadRequest(ApiResponse<List<EmailLogDto>>.Fail(400, "Invalid token: missing user id"));
+            }
+
+            var result = await _eventService.GetEventEmailHistoryAsync(eventId, pagination);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);

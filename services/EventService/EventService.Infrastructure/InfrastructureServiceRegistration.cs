@@ -22,6 +22,7 @@ namespace EventService.Infrastructure
             services.AddScoped<IDiscountCodeService, DiscountCodeService>();
             services.AddScoped<INewsService, NewsService>();
             services.AddScoped<IStorageService, StorageService>();
+            services.AddScoped<IEmailService, EmailService>();
 
             // Register HTTP client for external service communication
             services.AddHttpClient();

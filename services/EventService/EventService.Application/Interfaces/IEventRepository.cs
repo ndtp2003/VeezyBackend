@@ -18,6 +18,7 @@ namespace EventService.Application.Interfaces
         Task<EventManager?> GetEventManagerByEventAndAccountAsync(string eventId, string accountId);
         Task<EventCollaborator> CreateEventCollaboratorAsync(EventCollaborator ec);
         Task<Attendance> CreateAttendanceAsync(Attendance attendance);
+        Task<Attendance?> GetAttendanceAsync(string eventId, string accountId);
         Task<Event?> GetEventByIdAsync(Guid eventId);
         Task<Account?> GetAccountByAccountId(string accountId);
         Task<Category?> GetCategoryByIdAsync(Guid categoryId);

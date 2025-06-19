@@ -142,6 +142,11 @@ namespace EventService.Infrastructure.Repositories
             return attendance;
         }
 
+        public async Task<Attendance?> GetAttendanceAsync(string eventId, string accountId)
+        {
+            return await _attendances.Find(a => a.EventId == eventId && a.AccountId == accountId).FirstOrDefaultAsync();
+        }
+
         public async Task<Event?> GetEventByIdAsync(Guid eventId)
         {
             return await _events.Find(e => e.EventId == eventId).FirstOrDefaultAsync();

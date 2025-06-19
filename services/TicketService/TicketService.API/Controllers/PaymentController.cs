@@ -188,6 +188,27 @@ public class PaymentController : ControllerBase
             // Skip creating payment record for free orders or create with amount 0
             // var createPayment = await _paymentService.CreatePaymentVnPayAsync(payment);
 
+            // ✅ NEW: Add customer to event attendance for notification feature  
+            try
+            {
+                if (!string.IsNullOrEmpty(order.EventId) && !string.IsNullOrEmpty(order.CustomerId))
+                {
+                    var attendanceResult = await _paymentService.CreateCustomerAttendanceAsync(
+                        order.EventId, 
+                        order.CustomerId
+                    );
+                    
+                    if (!attendanceResult)
+                    {
+                        Console.WriteLine("Warning: Failed to create customer attendance record");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Warning: Failed to add customer attendance: {ex.Message}");
+            }
+
             // Generate tickets directly
             var generateTickets = await _ticketIssuedService.GenerateTicketsAsync(orderId);
             if (!generateTickets.Success)
@@ -294,6 +315,27 @@ public class PaymentController : ControllerBase
                 // TODO: Add logging here
                 Console.WriteLine($"Warning: Failed to add revenue to event fund: {addRevenueResult.Message}");
             }
+        }
+
+        // ✅ NEW: Add customer to event attendance for notification feature
+        try
+        {
+            if (!string.IsNullOrEmpty(orderResult.Data.EventId) && !string.IsNullOrEmpty(orderResult.Data.CustomerId))
+            {
+                var attendanceResult = await _paymentService.CreateCustomerAttendanceAsync(
+                    orderResult.Data.EventId, 
+                    orderResult.Data.CustomerId
+                );
+                
+                if (!attendanceResult)
+                {
+                    Console.WriteLine("Warning: Failed to create customer attendance record");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Warning: Failed to add customer attendance: {ex.Message}");
         }
 
         // Generate tickets for the order

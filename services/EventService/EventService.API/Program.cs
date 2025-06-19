@@ -21,6 +21,10 @@ builder.Services.AddSingleton<MongoDbContext>();
 builder.Services.Configure<SupabaseSettings>(
 builder.Configuration.GetSection("Supabase"));
 
+// Đăng ký cấu hình EmailSettings
+builder.Services.Configure<EventService.Infrastructure.Services.EmailSettings>(
+builder.Configuration.GetSection("EmailSettings"));
+
 // Đăng ký HttpClient và SupabaseStorageService
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<Data.Postgre.SupabaseStorageService>();
