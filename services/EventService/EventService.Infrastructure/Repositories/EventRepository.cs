@@ -387,5 +387,16 @@ namespace EventService.Infrastructure.Repositories
             var result = await _attendances.DeleteOneAsync(a => a.EventId == eventId && a.AccountId == accountId);
             return result.DeletedCount > 0;
         }
+
+        public async Task<bool> DeleteAllAttendanceByAccountIdAsync(string accountId)
+        {
+            var result = await _attendances.DeleteManyAsync(a => a.AccountId == accountId);
+            return result.DeletedCount > 0;
+        }
+
+        public async Task<EventManager?> GetEventManagerByIdAsync(string emId)
+        {
+            return await _eventManagers.Find(em => em.EMId.ToString() == emId).FirstOrDefaultAsync();
+        }
     }
 } 

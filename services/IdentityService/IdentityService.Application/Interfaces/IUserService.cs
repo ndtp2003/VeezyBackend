@@ -17,7 +17,6 @@ namespace IdentityService.Application.Interfaces
         Task<ApiResponse<PaginatedResponseDto<User>>> GetAllInactiveUsersAsync(int page, int pageSize);
         Task<ApiResponse<PaginatedResponseDto<User>>> GetUsersByRoleAsync(Role role, int page, int pageSize);
         Task<ApiResponse<bool>> UpdateUserAsync(Guid userId, UpdateUserDto updateDto);
-        //Task<ApiResponse<bool>> UpdateUserCategoriesAsync(Guid userId, List<Category> categories);
         Task<ApiResponse<UserConfigDto>> GetUserConfigAsync(Guid userId);
         Task<ApiResponse<bool>> UpdateUserConfigAsync(Guid userId, UserConfigDto configDto);
         Task<ApiResponse<string>> UpdateAvatarUrlAsync(Guid userId, IFormFile avatarFile);

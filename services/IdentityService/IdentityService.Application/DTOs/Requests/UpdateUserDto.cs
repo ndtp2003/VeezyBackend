@@ -25,7 +25,5 @@ namespace IdentityService.Application.DTOs.Requests
         public Role Role { get; set; }
         
         public string? AvatarUrl { get; set; }
-        
-        //public List<Category> Categories { get; set; } = new List<Category>();
     }
 } 

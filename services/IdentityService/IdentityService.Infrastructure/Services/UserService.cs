@@ -197,11 +197,9 @@ namespace IdentityService.Infrastructure.Services
                     .Set(u => u.FullName, updateDto.FullName)
                     .Set(u => u.Phone, updateDto.Phone)
                     .Set(u => u.Email, updateDto.Email)
-                    //.Set(u => u.AvatarUrl, updateDto.AvatarUrl)
                     .Set(u => u.Gender, updateDto.Gender)
                     .Set(u => u.Dob, updateDto.Dob)
                     .Set(u => u.Location, updateDto.Location);
-                    //.Set(u => u.Categories, updateDto.Categories);
 
                 var result = await _mongoDbContext.Users.UpdateOneAsync(u => u.UserId == userId, update);
                 
@@ -216,40 +214,7 @@ namespace IdentityService.Infrastructure.Services
             }
         }
 
-        /*public async Task<ApiResponse<bool>> UpdateUserCategoriesAsync(Guid userId, List<Category> categories)
-        {
-            try
-            {
-                var user = await _mongoDbContext.Users.Find(u => u.UserId == userId).FirstOrDefaultAsync();
-                if (user == null)
-                    return ApiResponse<bool>.Fail(404, "User not found");
 
-                // Get existing categories
-                var existingCategories = user.Categories ?? new List<Category>();
-
-                // Add new categories that don't already exist
-                foreach (var category in categories)
-                {
-                    if (!existingCategories.Any(c => c.CategoryId == category.CategoryId))
-                    {
-                        existingCategories.Add(category);
-                    }
-                }
-
-                // Update user with combined categories
-                var update = Builders<User>.Update.Set(u => u.Categories, existingCategories);
-                var result = await _mongoDbContext.Users.UpdateOneAsync(u => u.UserId == userId, update);
-
-                if (result.ModifiedCount == 0)
-                    return ApiResponse<bool>.Fail(400, "No changes were made to user categories");
-
-                return ApiResponse<bool>.Success(true);
-            }
-            catch (Exception ex)
-            {
-                return ApiResponse<bool>.Fail(500, "An error occurred while updating user categories.");
-            }
-        }*/
 
         public async Task<ApiResponse<UserConfigDto>> GetUserConfigAsync(Guid userId)
         {

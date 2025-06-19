@@ -131,16 +131,7 @@ namespace IdentityService.API.Controllers
             return Ok(result);
         }
 
-/*        [HttpPut("{userId}/categories")]
-        public async Task<ActionResult<ApiResponse<bool>>> UpdateUserCategories(Guid userId, List<Category> categories)
-        {
-            var result = await _userService.UpdateUserCategoriesAsync(userId, categories);
-            if (!result.Flag)
-            {
-                return StatusCode(result.Code, result);
-            }
-            return Ok(result);
-        }*/
+
 
         [HttpGet("{userId}/config")]
         public async Task<ActionResult<ApiResponse<UserConfigDto>>> GetUserConfig(Guid userId)

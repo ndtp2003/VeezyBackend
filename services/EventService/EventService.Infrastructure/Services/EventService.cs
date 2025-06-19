@@ -282,6 +282,19 @@ namespace EventService.Infrastructure.Services
 
                 _logger.LogInformation("Successfully created event manager. EMId: {EMId}", eM.EMId);
 
+                // Create Attendance record for EventManager
+                var eventManagerAttendance = new Attendance
+                {
+                    AttendanceId = Guid.NewGuid(),
+                    EventId = eventId.ToString(),
+                    AccountId = em.AccountId,
+                    Role = Role.EventManager,
+                    JoinedAt = DateTime.UtcNow,
+                    CheckedInAt = null
+                };
+
+                await _eventRepository.CreateAttendanceAsync(eventManagerAttendance);
+
                 // Log before updating event
                 _logger.LogInformation("Updating event in database. EventId: {EventId}", eventId);
                 
@@ -386,6 +399,20 @@ namespace EventService.Infrastructure.Services
                 {
                     return ApiResponse<bool>.Fail(500, "An error occurred while adding event manager.");
                 }
+
+                // Create Attendance record for EventManager
+                var eventManagerAttendance = new Attendance
+                {
+                    AttendanceId = Guid.NewGuid(),
+                    EventId = eventId.ToString(),
+                    AccountId = em.AccountId,
+                    Role = Role.EventManager,
+                    JoinedAt = DateTime.UtcNow,
+                    CheckedInAt = null
+                };
+
+                await _eventRepository.CreateAttendanceAsync(eventManagerAttendance);
+
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
@@ -396,12 +423,24 @@ namespace EventService.Infrastructure.Services
         public async Task<ApiResponse<bool>> DeleteEventManagerAsync(string id)
         {
             try
-            {              
+            {
+                // Get EventManager info before deletion to clean up Attendance
+                var eventManager = await _eventRepository.GetEventManagerByIdAsync(id);
+                if (eventManager == null)
+                {
+                    return ApiResponse<bool>.Fail(404, "Event Manager not found.");
+                }
+
+                // Delete EventManager record
                 var result = await _eventRepository.DeleteEventManagerAsync(id);
                 if (result == false)
                 {
                     return ApiResponse<bool>.Fail(500, "An error occurred while deleting event manager.");
                 }
+
+                // Delete corresponding Attendance record
+                await _eventRepository.DeleteAttendanceAsync(eventManager.EventId, eventManager.AccountId);
+
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
@@ -498,11 +537,23 @@ namespace EventService.Infrastructure.Services
         {
             try
             {
+                // Get EventCollaborator info before deletion to clean up Attendance
+                var eventCollaborator = await _eventRepository.GetEventCollaboratorByECIdAsync(id);
+                if (eventCollaborator == null)
+                {
+                    return ApiResponse<bool>.Fail(404, "Event Collaborator not found.");
+                }
+
+                // Delete EventCollaborator record
                 var result = await _eventRepository.DeleteEventCollaboratorAsync(id);
                 if (result == false)
                 {
                     return ApiResponse<bool>.Fail(500, "An error occurred while deleting event collaborator.");
                 }
+
+                // Delete all Attendance records for this collaborator
+                await _eventRepository.DeleteAllAttendanceByAccountIdAsync(eventCollaborator.AccountId);
+
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)

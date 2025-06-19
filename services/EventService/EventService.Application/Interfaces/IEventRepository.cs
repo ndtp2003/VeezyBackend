@@ -14,6 +14,7 @@ namespace EventService.Application.Interfaces
         Task<bool> CheckEventCollaboratorExistInEvent(string eventId, string accountId);
         Task<Event> CreateEventAsync(Event @event);
         Task<EventManager> CreateEventManagerAsync(EventManager em);
+        Task<EventManager?> GetEventManagerByIdAsync(string emId);
         Task<EventCollaborator> CreateEventCollaboratorAsync(EventCollaborator ec);
         Task<Attendance> CreateAttendanceAsync(Attendance attendance);
         Task<Event?> GetEventByIdAsync(Guid eventId);
@@ -45,6 +46,7 @@ namespace EventService.Application.Interfaces
         Task<EventCollaboratorResponseDto?> GetEventCollaboratorByECIdAsync(string ecId);
         Task<bool> RemoveCollaboratorFromEventAsync(string eventId, string collaboratorAccountId);
         Task<bool> DeleteAttendanceAsync(string eventId, string accountId);
+        Task<bool> DeleteAllAttendanceByAccountIdAsync(string accountId);
     }
 
 
