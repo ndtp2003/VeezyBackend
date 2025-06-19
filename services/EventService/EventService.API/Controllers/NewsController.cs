@@ -78,7 +78,7 @@ namespace EventService.API.Controllers
         }
 
         [HttpGet("byEvent")]
-        [Authorize(Roles = "Admin")]
+        //[Authorize(Roles = "Admin")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetNewsByEventAsync(string eventId, [FromQuery] PaginationRequestDto pagination)
         {
             var result = await _newsService.GetNewsByEventAsync(pagination, eventId);

@@ -208,7 +208,7 @@
         "AllowedScopes": []
       }
     },
-   
+
     {
       "DownstreamPathTemplate": "/api/News/{everything}",
       "DownstreamScheme": "http",
@@ -301,7 +301,7 @@
       "UpstreamPathTemplate": "/api/Identity/",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ]
     },
-  
+
     {
       "DownstreamPathTemplate": "/api/Payment/{everything}",
       "DownstreamScheme": "http",
