@@ -12,10 +12,10 @@ namespace Data.Mongo.Entities
         public Guid WishListId { get; set; }
 
         [BsonElement("userId")]
-        public string UserId { get; set; } = null!;
+        public Guid UserId { get; set; }
 
         [BsonElement("eventId")]
-        public string EventId { get; set; } = null!;
+        public Guid EventId { get; set; }
 
         [BsonElement("createAt")]
         public DateTime CreateAt { get; set; }

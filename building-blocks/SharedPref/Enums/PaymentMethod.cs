@@ -5,6 +5,7 @@
         VietQR = 0,
         Momo = 1,
         VnPay = 2,
-        Other = 3
+        Free = 3,
+        Other = 4
     }
 }

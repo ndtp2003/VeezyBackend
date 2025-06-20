@@ -13,4 +13,5 @@ public interface IPaymentService
     Task<ApiResponse<PaymentFinalResponse>> GetPaymentByOrderIdAsync(string orderId);
     Task<ApiResponse<PaymentFinalResponse>> GetPaymentByPaymentIdAsync(string paymentId);
     Task<ApiResponse<bool>> VerifyPaymentAsync(string orderId);
+    Task<bool> CreateCustomerAttendanceAsync(string eventId, string customerId);
 } 

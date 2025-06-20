@@ -28,13 +28,20 @@ namespace EventService.Application.Interfaces
         //new methods for event managers and collaborators
         Task<ApiResponse<bool>> AddEventManagerToEventAsync(Guid eventId, string newEMId, string eventOwner);
         Task<ApiResponse<bool>> AddEventCollaboratorToEventAsync(Guid eventId, string newECId, string eventOwner);
-        Task<ApiResponse<bool>> DeleteEventManagerAsync(string id);
-        Task<ApiResponse<bool>> DeleteEventCollaboratorAsync(string id);
         Task<List<Event>> GetEventsByEventManagerAsync(string accountId);
         Task<List<EventCollaboratorResponseDto>> GetEventCollaboratorsByEventIdAsync(string eventId);
         Task<List<EventManagerResponseDto>> GetEventManagersByEventIdAsync(string eventId);
         //Task<List<EventManagerResponseDto>> GetEventManagerByIdAsync(string id);
 
+        // New methods for collaborator management
+        Task<ApiResponse<PaginatedResponseDto<UserResponseDto>>> GetCollaboratorsByEventManagerAsync(string eventManagerId, int page, int pageSize);
+        Task<ApiResponse<EventCollaboratorResponseDto>> GetEventCollaboratorByECIdAsync(string ecId);
+        Task<ApiResponse<bool>> RemoveCollaboratorFromEventAsync(Guid eventId, string collaboratorAccountId, string requesterId);
+        Task<ApiResponse<bool>> RemoveEventManagerFromEventAsync(Guid eventId, string managerAccountId, string requesterId);
+        
+        // NEW: Send notification to event participants
+        Task<ApiResponse<SendNotificationResponseDto>> SendEventNotificationAsync(Guid eventId, SendNotificationDto notificationDto, string senderId);
+        Task<ApiResponse<List<EmailLogDto>>> GetEventEmailHistoryAsync(Guid eventId, PaginationRequestDto pagination);
         // Comment methods
         Task<ApiResponse<CommentResponseDto>> CreateCommentAsync(CreateCommentDto createCommentDto, string accountId);
         Task<ApiResponse<CommentResponseDto>> UpdateCommentAsync(Guid commentId, UpdateCommentDto updateCommentDto, string accountId, bool isAdmin);

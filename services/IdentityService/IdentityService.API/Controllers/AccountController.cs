@@ -171,7 +171,7 @@ namespace IdentityService.API.Controllers
                     });
                 }
 
-                return Ok(result);
+                //return Ok(result);
             }
             catch (Exception ex)
             {
@@ -229,7 +229,6 @@ namespace IdentityService.API.Controllers
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Exception in GetFaceEmbeddingAsync: {ex.Message}");
                 throw;
             }
         }
@@ -239,6 +238,18 @@ namespace IdentityService.API.Controllers
         public async Task<ActionResult<ApiResponse<AuthResponseDto>>> CreateAdmin(RegisterAccountDto registerDto)
         {
             var result = await _accountService.CreateAdminAsync(registerDto);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpPost("create-collaborator")]
+        [Authorize(Roles = "EventManager")]
+        public async Task<ActionResult<ApiResponse<AccountResponseForCollaboratorDto>>> CreateCollaborator(RegisterAccountForCollaboratorDto registerDto)
+        {
+            var result = await _accountService.CreateCollaboratorAsync(registerDto);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -270,7 +281,7 @@ namespace IdentityService.API.Controllers
             return Ok(result);
         }
 
-        [HttpGet("users")]
+        [HttpGet("customers")]
         [Authorize(Roles = "Admin")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<AccountResponseDto>>>> GetAllUsers([FromQuery] PaginationRequestDto request)
         {
@@ -306,8 +317,25 @@ namespace IdentityService.API.Controllers
             return Ok(result);
         }
 
+        [HttpGet("collaborators-by-eventManager")]
+        [Authorize(Roles = "EventManager")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<AccountResponseForCollaboratorDto>>>> GetAllCollaboratorsByEventManager([FromQuery] PaginationRequestDto request)
+        {
+            var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (!Guid.TryParse(subClaim, out Guid accountId))
+            {
+                return BadRequest(ApiResponse<AccountResponseDto>.Fail(400, "Invalid token: accountId is not a valid GUID"));
+            }
+            var result = await _accountService.GetAllCollaboratorsByEventManagerAsync(request.Page, request.PageSize, accountId);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
         [HttpGet("{accountId}")]
-        [Authorize(Roles = "Admin")]
+        //[Authorize(Roles = "Admin")]
         public async Task<ActionResult<ApiResponse<AccountResponseDto>>> GetAccountById(Guid accountId)
         {
             var result = await _accountService.GetAccountByIdAsync(accountId);

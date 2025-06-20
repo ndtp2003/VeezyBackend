@@ -266,6 +266,50 @@ namespace IdentityService.Infrastructure.Services
             await SendEmailAsync(email, subject, GetEmailTemplate(content, headerText));
         }
 
+        public async Task SendWelcomeEmailToCollaboratorAsync(string email, string fullName)
+        {
+            var content = @"<div style=""text-align: center;"">
+    <h1 style=""margin-bottom: 16px; font-size: 24px; font-weight: 600; color: #000000;"">
+        Welcome to Veezy! 🎉
+    </h1>
+    <p style=""margin: 0; margin-bottom: 24px; color: #374151;"">
+        Hi " + fullName + @",
+    </p>
+    <p style=""margin: 0; margin-bottom: 24px; color: #374151;"">
+        Thank you for verifying your email address. Your account is now fully activated and ready to use!
+    </p>
+<p style=""margin: 0; margin-bottom: 24px; color: #374151;"">
+        Please contact with your Event Manager to get your Password!
+    </p>
+</div>
+
+<div style=""margin: 32px 0; padding: 24px; background-color: #f8f9fa; border-radius: 4px;"">
+    <h2 style=""margin: 0; margin-bottom: 16px; font-size: 16px; font-weight: 600; color: #374151;"">
+        Get Started with Veezy:
+    </h2>
+    <ul style=""margin: 0; padding-left: 24px; color: #4b5563;"">
+        <li style=""margin-bottom: 8px;"">Complete your profile</li>
+        <li style=""margin-bottom: 8px;"">Explore upcoming events</li>
+        <li style=""margin-bottom: 8px;"">Connect with other members</li>
+        <li>Check out our featured content</li>
+    </ul>
+</div>
+
+
+<div style=""margin-top: 32px; padding-top: 32px; border-top: 1px solid #e5e7eb;"">
+    <p style=""margin: 0; font-size: 14px; color: #6b7280;"">
+        If you have any questions or need assistance, our support team is here to help!
+    </p>
+    <p style=""margin: 0; margin-top: 16px; font-size: 14px; color: #6b7280;"">
+        Best regards,<br>The Veezy Team
+    </p>
+</div>";
+
+            var subject = "Welcome to Veezy! 🎉";
+            var headerText = "Welcome to Veezy - Your account is now active";
+            await SendEmailAsync(email, subject, GetEmailTemplate(content, headerText));
+        }
+
         public async Task SendPasswordChangeNotificationAsync(string email, string fullName, bool isReset)
         {
             var content = @"<div style=""text-align: center;"">

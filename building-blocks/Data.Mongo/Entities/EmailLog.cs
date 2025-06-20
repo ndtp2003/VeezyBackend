@@ -26,6 +26,21 @@ namespace Data.Mongo.Entities
         [BsonElement("emailStatus")]
         public bool EmailStatus { get; set; }
 
+        // ✅ NEW: Lưu content của email đã gửi
+        [BsonElement("content")]
+        public string? Content { get; set; }
+
+        // ✅ NEW: ID của người gửi email (Event Manager, Admin, etc.)
+        [BsonElement("senderAccountId")]
+        public string? SenderAccountId { get; set; }
+
+        // ✅ NEW: Event ID nếu email liên quan đến event cụ thể
+        [BsonElement("eventId")]
+        public string? EventId { get; set; }
+
+        // ✅ NEW: Batch ID để group emails được gửi cùng lúc
+        [BsonElement("batchId")]
+        public string? BatchId { get; set; }
 
         [BsonElement("sentAt")]
         [BsonIgnoreIfNull]

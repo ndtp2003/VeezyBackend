@@ -12,11 +12,11 @@ public class Follow
 
     [BsonElement("followerId")]
     [BsonRepresentation(BsonType.String)]
-    public Guid FollowerId { get; set; }  // User who follows
+    public Guid FollowerId { get; set; }  // UserId of user who follows
 
     [BsonElement("followingId")]
     [BsonRepresentation(BsonType.String)]
-    public Guid FollowingId { get; set; }  // Event Manager being followed
+    public Guid FollowingId { get; set; }  // UserId of event manager being followed
 
     [BsonElement("createdAt")]
     public DateTime CreatedAt { get; set; }

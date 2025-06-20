@@ -1,5 +1,6 @@
 using Data.Mongo.Entities;
 using EventService.Application.DTOs.Responses;
+using EventService.Application.Common;
 using EventService.Domain.Models;
 
 namespace EventService.Application.Interfaces
@@ -13,8 +14,11 @@ namespace EventService.Application.Interfaces
         Task<bool> CheckEventCollaboratorExistInEvent(string eventId, string accountId);
         Task<Event> CreateEventAsync(Event @event);
         Task<EventManager> CreateEventManagerAsync(EventManager em);
+        Task<EventManager?> GetEventManagerByIdAsync(string emId);
+        Task<EventManager?> GetEventManagerByEventAndAccountAsync(string eventId, string accountId);
         Task<EventCollaborator> CreateEventCollaboratorAsync(EventCollaborator ec);
         Task<Attendance> CreateAttendanceAsync(Attendance attendance);
+        Task<Attendance?> GetAttendanceAsync(string eventId, string accountId);
         Task<Event?> GetEventByIdAsync(Guid eventId);
         Task<Account?> GetAccountByAccountId(string accountId);
         Task<Category?> GetCategoryByIdAsync(Guid categoryId);
@@ -34,6 +38,18 @@ namespace EventService.Application.Interfaces
         Task<List<Event>> GetEventsByEventManagerAsync(string accountId);
         Task<List<EventCollaboratorResponseDto>> GetEventCollaboratorsByEventIdAsync(string eventId);
         Task<List<EventManagerResponseDto>> GetEventManagersByEventIdAsync(string eventId);
+
+        // New methods for EventCollaborator with List<string> EventId support
+        Task<EventCollaborator?> GetEventCollaboratorByAccountIdAsync(string accountId);
+        Task<EventCollaborator> UpdateEventCollaboratorAsync(EventCollaborator eventCollaborator);
+
+        // New methods for collaborator management
+        Task<PaginatedResponseDto<UserResponseDto>> GetCollaboratorsByEventManagerAsync(string eventManagerId, int page, int pageSize);
+        Task<EventCollaboratorResponseDto?> GetEventCollaboratorByECIdAsync(string ecId);
+        Task<bool> RemoveCollaboratorFromEventAsync(string eventId, string collaboratorAccountId);
+        Task<bool> DeleteAttendanceAsync(string eventId, string accountId);
+        Task<bool> DeleteAllAttendanceByAccountIdAsync(string accountId);
+    }
 
         // Additional methods for reports
         Task<EventManager?> GetEventManagerByIdAsync(string eventManagerId);

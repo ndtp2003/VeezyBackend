@@ -8,6 +8,7 @@ using MongoDB.Bson;
 using SharedPref.Enums;
 using EventService.Application.DTOs.Responses;
 using EventService.Application.Mappings;
+using EventService.Application.Common;
 using System.Linq;
 
 namespace EventService.Infrastructure.Repositories
@@ -115,7 +116,7 @@ namespace EventService.Infrastructure.Repositories
         }
         public async Task<bool> CheckEventCollaboratorExistInEvent(string eventId, string accountId)
         {
-            return await _eventCollabs.Find(ec => ec.EventId == eventId && ec.AccountId == accountId).AnyAsync();
+            return await _eventCollabs.Find(ec => ec.EventId.Contains(eventId) && ec.AccountId == accountId).AnyAsync();
         }
         /*public async Task<List<EventCollaborator>> GetEventCollaboratorsByEventIdAsync(string eventId)
         {
@@ -125,7 +126,7 @@ namespace EventService.Infrastructure.Repositories
         }*/
         public async Task<List<EventCollaboratorResponseDto>> GetEventCollaboratorsByEventIdAsync(string eventId)
         {
-            var eventCollabs = await _eventCollabs.Find(ec => ec.EventId == eventId).ToListAsync();
+            var eventCollabs = await _eventCollabs.Find(ec => ec.EventId.Contains(eventId)).ToListAsync();
             var accountIds = eventCollabs.Select(ec => ec.AccountId).Distinct().ToList();
 
             var users = await _user.Find(u => accountIds.Contains(u.AccountId)).ToListAsync();
@@ -143,6 +144,11 @@ namespace EventService.Infrastructure.Repositories
         {
             await _attendances.InsertOneAsync(attendance);
             return attendance;
+        }
+
+        public async Task<Attendance?> GetAttendanceAsync(string eventId, string accountId)
+        {
+            return await _attendances.Find(a => a.EventId == eventId && a.AccountId == accountId).FirstOrDefaultAsync();
         }
 
         public async Task<Event?> GetEventByIdAsync(Guid eventId)
@@ -275,9 +281,9 @@ namespace EventService.Infrastructure.Repositories
         {
             return await _events.Find(e => e.CreatedBy == accountId).ToListAsync();
         }
-        public async Task<bool> CheckUserExist(string accountId)
+        public async Task<bool> CheckUserExist(string userId)
         {
-            return await _accounts.Find(a => a.AccountId.ToString() == accountId).AnyAsync();
+            return await _user.Find(u => u.UserId.ToString() == userId).AnyAsync();
         }
 
         // Report methods
@@ -356,6 +362,132 @@ namespace EventService.Infrastructure.Repositories
         public async Task<EventManager?> GetEventManagerByIdAsync(string eventManagerId)
         {
             return await _eventManagers.Find(em => em.EMId.ToString() == eventManagerId).FirstOrDefaultAsync();
+        }
+
+        public async Task<EventCollaborator?> GetEventCollaboratorByAccountIdAsync(string accountId)
+        {
+            return await _eventCollabs.Find(ec => ec.AccountId == accountId).FirstOrDefaultAsync();
+        }
+
+        public async Task<EventCollaborator> UpdateEventCollaboratorAsync(EventCollaborator eventCollaborator)
+        {
+            await _eventCollabs.ReplaceOneAsync(ec => ec.ECId == eventCollaborator.ECId, eventCollaborator);
+            return eventCollaborator;
+        }
+
+        // New methods for collaborator management
+        public async Task<PaginatedResponseDto<UserResponseDto>> GetCollaboratorsByEventManagerAsync(string eventManagerId, int page, int pageSize)
+        {
+            var skip = (page - 1) * pageSize;
+            
+            // Get total count for pagination
+            var totalItems = await _eventCollabs.CountDocumentsAsync(ec => ec.AddedBy == eventManagerId);
+            var totalPages = (int)Math.Ceiling((double)totalItems / pageSize);
+            
+            // Get paginated collaborators
+            var eventCollabs = await _eventCollabs
+                .Find(ec => ec.AddedBy == eventManagerId)
+                .Skip(skip)
+                .Limit(pageSize)
+                .ToListAsync();
+                
+            var accountIds = eventCollabs.Select(ec => ec.AccountId).Distinct().ToList();
+
+            // Get Users directly (not via EventCollaborator data)
+            var users = await _user.Find(u => accountIds.Contains(u.AccountId)).ToListAsync();
+
+            var responseItems = (from ec in eventCollabs
+                               join u in users on ec.AccountId equals u.AccountId
+                               select new UserResponseDto
+                               {
+                                   ECId = ec.ECId, // EventCollaborator ID
+                                   UserId = u.UserId,
+                                   AccountId = u.AccountId,
+                                   FullName = u.FullName,
+                                   Phone = u.Phone,
+                                   Email = u.Email,
+                                   AvatarUrl = u.AvatarUrl,
+                                   Gender = u.Gender,
+                                   Dob = u.Dob,
+                                   Location = u.Location,
+                                   CreatedAt = u.CreatedAt
+                               }).ToList();
+
+            return new PaginatedResponseDto<UserResponseDto>
+            {
+                Items = responseItems,
+                TotalItems = (int)totalItems,
+                TotalPages = totalPages,
+                CurrentPage = page,
+                HasNextPage = page < totalPages,
+                HasPreviousPage = page > 1
+            };
+        }
+
+        public async Task<EventCollaboratorResponseDto?> GetEventCollaboratorByECIdAsync(string ecId)
+        {
+            var eventCollaborator = await _eventCollabs.Find(ec => ec.ECId.ToString() == ecId).FirstOrDefaultAsync();
+            
+            if (eventCollaborator == null)
+                return null;
+
+            var user = await _user.Find(u => u.AccountId == eventCollaborator.AccountId).FirstOrDefaultAsync();
+            var account = await _accounts.Find(a => a.AccountId.ToString() == eventCollaborator.AccountId).FirstOrDefaultAsync();
+            
+            if (user == null || account == null)
+                return null;
+
+            return EventMemberMappingProfile.MapToEventCollaboratorResponseDto(eventCollaborator, user, account);
+        }
+
+        public async Task<bool> RemoveCollaboratorFromEventAsync(string eventId, string collaboratorAccountId)
+        {
+            // ✅ BUSINESS LOGIC: Remove collaborator from specific event
+            // 1. Xóa Attendance record cho event cụ thể  
+            // 2. Xóa eventId khỏi EventId list trong EventCollaborator
+            
+            var eventCollaborator = await _eventCollabs.Find(ec => ec.AccountId == collaboratorAccountId).FirstOrDefaultAsync();
+            
+            if (eventCollaborator == null)
+                return false;
+
+            // Remove eventId from the list
+            if (eventCollaborator.EventId.Contains(eventId))
+            {
+                eventCollaborator.EventId.Remove(eventId);
+
+                // Update EventCollaborator với list mới (KHÔNG xóa record)
+                await _eventCollabs.ReplaceOneAsync(ec => ec.ECId == eventCollaborator.ECId, eventCollaborator);
+                
+                // Xóa Attendance record cho event cụ thể
+                await DeleteAttendanceAsync(eventId, collaboratorAccountId);
+                
+                return true;
+            }
+
+            return false; // EventId not found in collaborator's list
+        }
+
+        public async Task<bool> DeleteAttendanceAsync(string eventId, string accountId)
+        {
+            var result = await _attendances.DeleteOneAsync(a => a.EventId == eventId && a.AccountId == accountId);
+            return result.DeletedCount > 0;
+        }
+
+        public async Task<bool> DeleteAllAttendanceByAccountIdAsync(string accountId)
+        {
+            var result = await _attendances.DeleteManyAsync(a => a.AccountId == accountId);
+            return result.DeletedCount > 0;
+        }
+
+        public async Task<EventManager?> GetEventManagerByIdAsync(string emId)
+        {
+            return await _eventManagers.Find(em => em.EMId.ToString() == emId).FirstOrDefaultAsync();
+        }
+
+        public async Task<EventManager?> GetEventManagerByEventAndAccountAsync(string eventId, string accountId)
+        {
+            return await _eventManagers.Find(em => em.EventId == eventId && em.AccountId == accountId).FirstOrDefaultAsync();
         }
     }
 } 

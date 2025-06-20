@@ -22,6 +22,7 @@ public class PaymentController : ControllerBase
     private readonly IConfiguration _configuration;
     private readonly IVnPayService _vnPayService;
     private readonly ITicketIssuedService _ticketIssuedService;
+    private readonly IFundService _fundService;
 
     public PaymentController(
         IPaymentService paymentService, 
@@ -29,7 +30,8 @@ public class PaymentController : ControllerBase
         IHttpClientFactory httpClientFactory,
         IConfiguration configuration,
         IVnPayService vnPayService,
-        ITicketIssuedService ticketIssuedService)
+        ITicketIssuedService ticketIssuedService,
+        IFundService fundService)
     {
         _paymentService = paymentService;
         _orderService = orderService;
@@ -37,6 +39,7 @@ public class PaymentController : ControllerBase
         _configuration = configuration;
         _vnPayService = vnPayService;
         _ticketIssuedService = ticketIssuedService;
+        _fundService = fundService;
     }
 
     /*    [HttpPost("test-qr")]
@@ -121,11 +124,109 @@ public class PaymentController : ControllerBase
     }
 
     [HttpPost("VnPay")]
-    public IActionResult CreatePaymentVnpay(string orderId)
+    public async Task<IActionResult> CreatePaymentVnpay(string orderId)
     {
-        var url = _vnPayService.CreatePaymentVnPayAsync(orderId, HttpContext);
+        // Get order details first
+        var orderResult = await _orderService.GetByIdAsync(orderId);
+        if (!orderResult.Success)
+        {
+            return BadRequest(new { error = "Order not found" });
+        }
 
+        var order = orderResult.Data;
+
+        // If order total is 0 (free tickets), process directly without VNPay
+        if (order.TotalAmount <= 0)
+        {
+            return await ProcessFreeOrder(orderId);
+        }
+
+        // Normal payment flow for paid tickets
+        var url = _vnPayService.CreatePaymentVnPayAsync(orderId, HttpContext);
         return Ok(new { paymentUrl = url });
+    }
+
+    [HttpPost("process-free-order/{orderId}")]
+    [Authorize]
+    public async Task<IActionResult> ProcessFreeOrder(string orderId)
+    {
+        try
+        {
+            // Get order details
+            var orderResult = await _orderService.GetByIdAsync(orderId);
+            if (!orderResult.Success)
+            {
+                return BadRequest(new { error = "Order not found" });
+            }
+
+            var order = orderResult.Data;
+
+            // Verify order is actually free
+            if (order.TotalAmount > 0)
+            {
+                return BadRequest(new { error = "This order requires payment. Please use VNPay." });
+            }
+
+            // Update order status to Paid (even though it's free)
+            var updateOrderStatus = await _orderService.UpdateStatusAsync(orderId, "Paid");
+            if (!updateOrderStatus.Success)
+            {
+                return BadRequest(new { error = "Failed to update order status" });
+            }
+
+            // Create payment record for tracking (amount = 0)
+            var payment = new PaymentFinalResponse
+            {
+                OrderId = orderId,
+                Amount = "0",
+                PaymentMethod = PaymentMethod.Free, // You may need to add this enum value
+                PaymentStatus = PaymentStatus.Success,
+                TransactionCode = $"FREE_{DateTime.UtcNow.Ticks}",
+                PaidAt = DateTime.UtcNow,
+            };
+
+            // Skip creating payment record for free orders or create with amount 0
+            // var createPayment = await _paymentService.CreatePaymentVnPayAsync(payment);
+
+            // ✅ NEW: Add customer to event attendance for notification feature  
+            try
+            {
+                if (!string.IsNullOrEmpty(order.EventId) && !string.IsNullOrEmpty(order.CustomerId))
+                {
+                    var attendanceResult = await _paymentService.CreateCustomerAttendanceAsync(
+                        order.EventId, 
+                        order.CustomerId
+                    );
+                    
+                    if (!attendanceResult)
+                    {
+                        Console.WriteLine("Warning: Failed to create customer attendance record");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Warning: Failed to add customer attendance: {ex.Message}");
+            }
+
+            // Generate tickets directly
+            var generateTickets = await _ticketIssuedService.GenerateTicketsAsync(orderId);
+            if (!generateTickets.Success)
+            {
+                return BadRequest(new { error = $"Failed to generate tickets: {generateTickets.Message}" });
+            }
+
+            return Ok(new { 
+                success = true, 
+                message = "Free tickets processed successfully",
+                orderId = orderId,
+                tickets = generateTickets.Data 
+            });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = $"An error occurred: {ex.Message}" });
+        }
     }
 
     [HttpGet("PaymentCallbackVnpay")]
@@ -138,9 +239,40 @@ public class PaymentController : ControllerBase
         }
 
         var parts = response.OrderDescription.Split(' ');
-
         string orderCode = parts.Length >= 2 ? parts[1] : null;
         double amount = parts.Length == 3 ? double.Parse(parts[2]) : 0;
+
+        // Check if payment was successful
+        if (response.Success != true)
+        {
+            // Payment failed - update order status and return error
+            if (!string.IsNullOrEmpty(orderCode))
+            {
+                await _orderService.UpdateStatusAsync(orderCode, "Failed");
+                
+                // Create failed payment record for tracking
+                var failedPayment = new PaymentFinalResponse
+                {
+                    OrderId = orderCode,
+                    Amount = amount.ToString(),
+                    PaymentMethod = PaymentMethod.VnPay,
+                    PaymentStatus = PaymentStatus.Failed,
+                    TransactionCode = response.TransactionId,
+                    PaidAt = DateTime.UtcNow,
+                };
+                
+                await _paymentService.CreatePaymentVnPayAsync(failedPayment);
+            }
+            
+            return ApiResponse<PaymentFinalResponse>.Fail($"Payment failed: {response.OrderDescription}");
+        }
+
+        // Get order details for fund transaction
+        var orderResult = await _orderService.GetByIdAsync(orderCode);
+        if (!orderResult.Success)
+        {
+            return ApiResponse<PaymentFinalResponse>.Fail("Order not found");
+        }
 
         // Update order status
         var updateOrderStatus = await _orderService.UpdateStatusAsync(orderCode, "Paid");
@@ -163,6 +295,47 @@ public class PaymentController : ControllerBase
         if (!createPayment.Success)
         {
             return ApiResponse<PaymentFinalResponse>.Fail("Failed to create payment record");
+        }
+
+        // Add revenue to event fund
+        if (Guid.TryParse(orderResult.Data.EventId, out Guid eventId) && 
+            Guid.TryParse(orderResult.Data.CustomerId, out Guid customerId))
+        {
+            var addRevenueResult = await _fundService.AddRevenueAsync(
+                eventId, 
+                orderCode, 
+                (decimal)amount, 
+                customerId, 
+                $"Ticket purchase payment - Order: {orderCode}"
+            );
+
+            if (!addRevenueResult.Success)
+            {
+                // Log warning but don't fail the payment process
+                // TODO: Add logging here
+                Console.WriteLine($"Warning: Failed to add revenue to event fund: {addRevenueResult.Message}");
+            }
+        }
+
+        // ✅ NEW: Add customer to event attendance for notification feature
+        try
+        {
+            if (!string.IsNullOrEmpty(orderResult.Data.EventId) && !string.IsNullOrEmpty(orderResult.Data.CustomerId))
+            {
+                var attendanceResult = await _paymentService.CreateCustomerAttendanceAsync(
+                    orderResult.Data.EventId, 
+                    orderResult.Data.CustomerId
+                );
+                
+                if (!attendanceResult)
+                {
+                    Console.WriteLine("Warning: Failed to create customer attendance record");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Warning: Failed to add customer attendance: {ex.Message}");
         }
 
         // Generate tickets for the order

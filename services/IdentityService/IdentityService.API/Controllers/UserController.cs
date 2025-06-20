@@ -34,6 +34,30 @@ namespace IdentityService.API.Controllers
             return Ok(result);
         }
 
+        [HttpGet("admins")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllAdmins([FromQuery] PaginationRequestDto request)
+        {
+            var result = await _userService.GetAllAdminUsersAsync(request.Page, request.PageSize);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpGet("customers")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllCustomers([FromQuery] PaginationRequestDto request)
+        {
+            var result = await _userService.GetAllCustomerUsersAsync(request.Page, request.PageSize);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
         [HttpGet("event-managers")]
         [Authorize(Roles = "Admin")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllEventManagers([FromQuery] PaginationRequestDto request)
@@ -106,16 +130,7 @@ namespace IdentityService.API.Controllers
             return Ok(result);
         }
 
-        [HttpPut("{userId}/categories")]
-        public async Task<ActionResult<ApiResponse<bool>>> UpdateUserCategories(Guid userId, List<Category> categories)
-        {
-            var result = await _userService.UpdateUserCategoriesAsync(userId, categories);
-            if (!result.Flag)
-            {
-                return StatusCode(result.Code, result);
-            }
-            return Ok(result);
-        }
+
 
         [HttpGet("{userId}/config")]
         public async Task<ActionResult<ApiResponse<UserConfigDto>>> GetUserConfig(Guid userId)
