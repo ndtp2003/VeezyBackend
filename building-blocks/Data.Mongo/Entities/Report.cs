@@ -11,35 +11,47 @@ namespace Data.Mongo.Entities
         [BsonRepresentation(BsonType.String)]
         public Guid ReportId { get; set; }
 
-        [BsonElement("reporterId")]
-        public string ReporterId { get; set; } = null!;
-
-        [BsonElement("targetType")]
-        [BsonRepresentation(BsonType.String)]
-        public ReportTargetType TargetType { get; set; }
-
         [BsonElement("targetId")]
         public string TargetId { get; set; } = null!;
+
+        [BsonElement("targetType")]
+        public ReportTargetType TargetType { get; set; }
+
+        [BsonElement("reporterId")]
+        public string ReporterId { get; set; } = null!;
 
         [BsonElement("reason")]
         public string Reason { get; set; } = null!;
 
-        [BsonElement("reportStatus")]
-        [BsonRepresentation(BsonType.String)]
-        public ReportStatus ReportStatus { get; set; }
+        [BsonElement("description")]
+        public string? Description { get; set; }
 
-        [BsonElement("handledBy")]
-        [BsonIgnoreIfNull]
-        public string? HandledBy { get; set; }
+        [BsonElement("status")]
+        public ReportStatus Status { get; set; } = ReportStatus.Pending;
 
         [BsonElement("createdAt")]
         public DateTime CreatedAt { get; set; }
 
         [BsonElement("updatedAt")]
-        public DateTime UpdatedAt { get; set; }
+        public DateTime? UpdatedAt { get; set; }
 
         public DateTime GetCreatedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(CreatedAt);
-        public DateTime GetUpdatedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(UpdatedAt);
+        public DateTime? GetUpdatedAtInVietnamTime() => UpdatedAt.HasValue ? TimeUtils.ConvertToVietnamTime(UpdatedAt.Value) : null;
+    }
 
+    public enum ReportTargetType
+    {
+        News,
+        Event,
+        EventManager,
+        Comment
+    }
+
+    public enum ReportStatus
+    {
+        Pending,
+        UnderReview,
+        Resolved,
+        Rejected
     }
 }

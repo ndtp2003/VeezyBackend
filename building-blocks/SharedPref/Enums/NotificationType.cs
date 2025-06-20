@@ -11,11 +11,12 @@
         AdminNewEvent = 6,
         EventApprovedByAdmin = 7,
         EventRejectedByAdmin = 8,
-        WithdrawalRequested = 9,
-        WithdrawalApproved = 10,
-        WithdrawalRejected = 11,
-        AdminWithdrawalRequest = 12,
-        Other = 13
+        AdminNewReport = 9,
+        WithdrawalRequested = 10,
+        WithdrawalApproved = 11,
+        WithdrawalRejected = 12,
+        AdminWithdrawalRequest = 13,        
+        Other = 14
     }
 }
 

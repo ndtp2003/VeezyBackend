@@ -9,12 +9,16 @@ namespace EventService.Infrastructure.Repositories
     public class NewsRepository : INewsRepository
     {
         private readonly IMongoCollection<News> _news;
+        private readonly IMongoCollection<Report> _reports;
+        private readonly IMongoCollection<Follow> _follows;
 
         public NewsRepository(IOptions<MongoDbSettings> settings)
         {
             var client = new MongoClient(settings.Value.ConnectionString);
             var database = client.GetDatabase(settings.Value.DatabaseName);
             _news = database.GetCollection<News>("News");
+            _reports = database.GetCollection<Report>("Reports");
+            _follows = database.GetCollection<Follow>("Follows");
         }
 
         public async Task<News> CreateNewsAsync(News news)
@@ -59,6 +63,65 @@ namespace EventService.Infrastructure.Repositories
         {
             var result = await _news.DeleteOneAsync(n => n.NewsId == newsId);
             return result.DeletedCount > 0;
+        }
+
+        public async Task<Report> CreateNewsReportAsync(Report report)
+        {
+            report.TargetType = ReportTargetType.News;
+            await _reports.InsertOneAsync(report);
+            return report;
+        }
+
+        public async Task<Report?> GetNewsReportByIdAsync(Guid reportId)
+        {
+            return await _reports.Find(r => r.ReportId == reportId && r.TargetType == ReportTargetType.News).FirstOrDefaultAsync();
+        }
+
+        public async Task<List<Report>> GetNewsReportsByNewsIdAsync(string newsId)
+        {
+            return await _reports.Find(r => r.TargetId == newsId && r.TargetType == ReportTargetType.News).ToListAsync();
+        }
+
+        public async Task<List<Report>> GetNewsReportsByReporterIdAsync(string reporterId)
+        {
+            return await _reports.Find(r => r.ReporterId == reporterId && r.TargetType == ReportTargetType.News).ToListAsync();
+        }
+
+        public async Task<List<Report>> GetAllNewsReportsAsync()
+        {
+            return await _reports.Find(r => r.TargetType == ReportTargetType.News).ToListAsync();
+        }
+
+        public async Task<Report> UpdateNewsReportStatusAsync(Guid reportId, ReportStatus status)
+        {
+            var update = Builders<Report>.Update
+                .Set(r => r.Status, status)
+                .Set(r => r.UpdatedAt, DateTime.UtcNow);
+
+            await _reports.UpdateOneAsync(r => r.ReportId == reportId && r.TargetType == ReportTargetType.News, update);
+            return await GetNewsReportByIdAsync(reportId) ?? throw new Exception("Report not found");
+        }
+
+        public async Task<List<News>> GetNewsFromFollowedEventManagersAsync(string userId)
+        {
+            // Get all event managers that the user follows
+            var followedEventManagers = await _follows
+                .Find(f => f.FollowerId == Guid.Parse(userId) && f.IsActive == true)
+                .Project(f => f.FollowingId)
+                .ToListAsync();
+
+            if (!followedEventManagers.Any())
+            {
+                return new List<News>();
+            }
+
+            // Get all news from followed event managers
+            var news = await _news
+                .Find(n => followedEventManagers.Select(id => id.ToString()).Contains(n.AuthorId) && n.Status == true)
+                .SortByDescending(n => n.CreatedAt)
+                .ToListAsync();
+
+            return news;
         }
     }
 } 

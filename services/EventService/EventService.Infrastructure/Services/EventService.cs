@@ -1017,7 +1017,7 @@ namespace EventService.Infrastructure.Services
             };
         }
 
-        // ✅ NEW: Send notification to event participants
+        //  NEW: Send notification to event participants
         public async Task<ApiResponse<SendNotificationResponseDto>> SendEventNotificationAsync(Guid eventId, SendNotificationDto notificationDto, string senderId)
         {
             try
@@ -1215,6 +1215,296 @@ namespace EventService.Infrastructure.Services
                 Console.WriteLine($"Error getting collaborator emails: {ex.Message}");
                 return new List<string>();
             }
+        }
+        // Report methods
+        public async Task<ApiResponse<ReportResponseDto>> ReportEventAsync(Guid eventId, ReportEventDto reportDto, string reporterId)
+        {
+            try
+            {
+                var eventDetail = await _eventRepository.GetEventByIdAsync(eventId);
+                if (eventDetail == null)
+                    return ApiResponse<ReportResponseDto>.Fail(404, $"Event with ID {eventId} not found.");
+
+                var report = new Report
+                {
+                    ReportId = Guid.NewGuid(),
+                    TargetId = eventId.ToString(),
+                    TargetType = Data.Mongo.Entities.ReportTargetType.Event,
+                    ReporterId = reporterId,
+                    Reason = reportDto.Reason,
+                    Description = reportDto.Description,
+                    Status = Data.Mongo.Entities.ReportStatus.Pending,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                var result = await _eventRepository.CreateReportAsync(report);
+                return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(result));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<ReportResponseDto>.Fail(500, "An error occurred while creating the report.");
+            }
+        }
+
+        public async Task<ApiResponse<ReportResponseDto>> ReportEventManagerAsync(string eventManagerId, ReportEventManagerDto reportDto, string reporterId)
+        {
+            try
+            {
+                var eventManager = await _eventRepository.GetEventManagerByIdAsync(eventManagerId);
+                if (eventManager == null)
+                    return ApiResponse<ReportResponseDto>.Fail(404, $"Event Manager with ID {eventManagerId} not found.");
+
+                var report = new Report
+                {
+                    ReportId = Guid.NewGuid(),
+                    TargetId = eventManagerId,
+                    TargetType = Data.Mongo.Entities.ReportTargetType.EventManager,
+                    ReporterId = reporterId,
+                    Reason = reportDto.Reason,
+                    Description = reportDto.Description,
+                    Status = Data.Mongo.Entities.ReportStatus.Pending,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                var result = await _eventRepository.CreateReportAsync(report);
+                return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(result));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<ReportResponseDto>.Fail(500, "An error occurred while creating the report.");
+            }
+        }
+
+        public async Task<ApiResponse<ReportResponseDto>> ReportCommentAsync(Guid commentId, ReportCommentDto reportDto, string reporterId)
+        {
+            try
+            {
+                var comment = await _eventRepository.GetCommentByIdAsync(commentId);
+                if (comment == null)
+                    return ApiResponse<ReportResponseDto>.Fail(404, $"Comment with ID {commentId} not found.");
+
+                var report = new Report
+                {
+                    ReportId = Guid.NewGuid(),
+                    TargetId = commentId.ToString(),
+                    TargetType = Data.Mongo.Entities.ReportTargetType.Comment,
+                    ReporterId = reporterId,
+                    Reason = reportDto.Reason,
+                    Description = reportDto.Description,
+                    Status = Data.Mongo.Entities.ReportStatus.Pending,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                var result = await _eventRepository.CreateReportAsync(report);
+
+                // Send notification to admin
+                try
+                {
+                    _logger.LogInformation("[ReportCommentAsync] Sending notification to admin about new report");
+                    var notificationResult = await _notificationService.SendAdminNewReportNotificationAsync(
+                        reporterId,
+                        "Comment",
+                        commentId,
+                        reportDto.Reason
+                    );
+
+                    if (!notificationResult.Flag)
+                    {
+                        _logger.LogWarning("[ReportCommentAsync] Failed to send notification to admin. Error: {Error}", notificationResult.Message);
+                    }
+                    else
+                    {
+                        _logger.LogInformation("[ReportCommentAsync] Successfully sent notification to admin");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "[ReportCommentAsync] Error sending notification to admin");
+                    // Don't return error here as the report was created successfully
+                }
+
+                return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(result));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<ReportResponseDto>.Fail(500, "An error occurred while creating the report.");
+            }
+        }
+
+        public async Task<ApiResponse<List<ReportResponseDto>>> GetReportsByTargetIdAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType)
+        {
+            try
+            {
+                var reports = await _eventRepository.GetReportsByTargetIdAsync(targetId, targetType);
+                return ApiResponse<List<ReportResponseDto>>.Success(reports.Select(MapToReportResponseDto).ToList());
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<List<ReportResponseDto>>.Fail(500, "An error occurred while retrieving reports.");
+            }
+        }
+
+        public async Task<ApiResponse<List<ReportResponseDto>>> GetReportsByReporterIdAsync(string reporterId)
+        {
+            try
+            {
+                var reports = await _eventRepository.GetReportsByReporterIdAsync(reporterId);
+                return ApiResponse<List<ReportResponseDto>>.Success(reports.Select(MapToReportResponseDto).ToList());
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<List<ReportResponseDto>>.Fail(500, "An error occurred while retrieving reports.");
+            }
+        }
+
+        public async Task<ApiResponse<List<ReportResponseDto>>> GetAllReportsAsync()
+        {
+            try
+            {
+                var reports = await _eventRepository.GetAllReportsAsync();
+                return ApiResponse<List<ReportResponseDto>>.Success(reports.Select(MapToReportResponseDto).ToList());
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<List<ReportResponseDto>>.Fail(500, "An error occurred while retrieving reports.");
+            }
+        }
+
+        public async Task<ApiResponse<ReportResponseDto>> UpdateReportStatusAsync(Guid reportId, Data.Mongo.Entities.ReportStatus status)
+        {
+            try
+            {
+                var report = await _eventRepository.UpdateReportStatusAsync(reportId, status);
+                return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(report));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<ReportResponseDto>.Fail(500, "An error occurred while updating report status.");
+            }
+        }
+
+        private ReportResponseDto MapToReportResponseDto(Report report)
+        {
+            return new ReportResponseDto
+            {
+                ReportId = report.ReportId,
+                TargetId = report.TargetId,
+                TargetType = report.TargetType,
+                ReporterId = report.ReporterId,
+                Reason = report.Reason,
+                Description = report.Description,
+                Status = report.Status,
+                CreatedAt = report.GetCreatedAtInVietnamTime(),
+                UpdatedAt = report.GetUpdatedAtInVietnamTime()
+            };
+        }
+
+        // Comment methods implementation
+        public async Task<ApiResponse<CommentResponseDto>> CreateCommentAsync(CreateCommentDto createCommentDto, string accountId)
+        {
+            try
+            {
+                var comment = new Comment
+                {
+                    CommentId = Guid.NewGuid(),
+                    EventId = createCommentDto.EventId,
+                    UserId = accountId,
+                    Content = createCommentDto.Content,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                var result = await _eventRepository.CreateCommentAsync(comment);
+                return ApiResponse<CommentResponseDto>.Success(MapToCommentResponseDto(result));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<CommentResponseDto>.Fail(500, "An error occurred while creating the comment.");
+            }
+        }
+
+        public async Task<ApiResponse<CommentResponseDto>> UpdateCommentAsync(Guid commentId, UpdateCommentDto updateCommentDto, string accountId, bool isAdmin)
+        {
+            try
+            {
+                var comment = await _eventRepository.GetCommentByIdAsync(commentId);
+                if (comment == null)
+                    return ApiResponse<CommentResponseDto>.Fail(404, "Comment not found.");
+
+                if (!isAdmin && comment.UserId != accountId)
+                    return ApiResponse<CommentResponseDto>.Fail(403, "You are not authorized to update this comment.");
+
+                comment.Content = updateCommentDto.Content;
+                comment.UpdatedAt = DateTime.UtcNow;
+
+                var result = await _eventRepository.UpdateCommentAsync(comment.CommentId, comment.Content);
+                return ApiResponse<CommentResponseDto>.Success(MapToCommentResponseDto(result));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<CommentResponseDto>.Fail(500, "An error occurred while updating the comment.");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> DeleteCommentAsync(Guid commentId, string accountId)
+        {
+            try
+            {
+                var comment = await _eventRepository.GetCommentByIdAsync(commentId);
+                if (comment == null)
+                    return ApiResponse<bool>.Fail(404, "Comment not found.");
+
+                if (comment.UserId != accountId)
+                    return ApiResponse<bool>.Fail(403, "You are not authorized to delete this comment.");
+
+                var result = await _eventRepository.DeleteCommentAsync(commentId);
+                return ApiResponse<bool>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, "An error occurred while deleting the comment.");
+            }
+        }
+
+        public async Task<ApiResponse<List<CommentResponseDto>>> GetCommentsByEventIdAsync(string eventId)
+        {
+            try
+            {
+                var comments = await _eventRepository.GetCommentsByEventIdAsync(eventId);
+                return ApiResponse<List<CommentResponseDto>>.Success(comments.Select(MapToCommentResponseDto).ToList());
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<List<CommentResponseDto>>.Fail(500, "An error occurred while retrieving comments.");
+            }
+        }
+
+        public async Task<ApiResponse<CommentResponseDto>> GetCommentByIdAsync(Guid commentId)
+        {
+            try
+            {
+                var comment = await _eventRepository.GetCommentByIdAsync(commentId);
+                if (comment == null)
+                    return ApiResponse<CommentResponseDto>.Fail(404, "Comment not found.");
+
+                return ApiResponse<CommentResponseDto>.Success(MapToCommentResponseDto(comment));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<CommentResponseDto>.Fail(500, "An error occurred while retrieving the comment.");
+            }
+        }
+
+        private CommentResponseDto MapToCommentResponseDto(Comment comment)
+        {
+            return new CommentResponseDto
+            {
+                CommentId = comment.CommentId,
+                EventId = comment.EventId,
+                UserId = comment.UserId,
+                Content = comment.Content,
+                CreatedAt = comment.GetCreatedAtInVietnamTime(),
+                UpdatedAt = comment.GetUpdatedAtInVietnamTime()
+            };
         }
     }
 } 

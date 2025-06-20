@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using Data.Mongo.Entities;
 using EventService.Infrastructure.Services;
+using System.Text.Json;
 
 namespace EventService.API.Controllers
 {
@@ -25,7 +26,7 @@ namespace EventService.API.Controllers
         }
 
         [HttpPost]
-        //[Authorize(Roles = "Admin,EventManager")]
+        [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<NewsResponseDto>>> CreateNews(CreateNewsDto createNewsDto)
         {
             var result = await _newsService.CreateNewsAsync(createNewsDto);
@@ -78,7 +79,7 @@ namespace EventService.API.Controllers
         }
 
         [HttpGet("byEvent")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetNewsByEventAsync(string eventId, [FromQuery] PaginationRequestDto pagination)
         {
             var result = await _newsService.GetNewsByEventAsync(pagination, eventId);
@@ -189,6 +190,104 @@ namespace EventService.API.Controllers
             {
                 return StatusCode(500, ApiResponse<bool>.Fail(500, "An error occurred while deleting the image"));
             }
+        }
+
+        [HttpPost("{newsId}/report")]
+        [Authorize]
+        public async Task<IActionResult> ReportNews(Guid newsId, [FromBody] ReportNewsDto reportDto)
+        {
+            try
+            {
+                Console.WriteLine($"[ReportNews] Start. newsId: {newsId}, reportDto: {JsonSerializer.Serialize(reportDto)}");
+                
+                var reporterId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                Console.WriteLine($"[ReportNews] ReporterId from token: {reporterId}");
+                
+                if (string.IsNullOrEmpty(reporterId))
+                {
+                    Console.WriteLine("[ReportNews] Unauthorized: Missing reporterId in token");
+                    return Unauthorized();
+                }
+
+                Console.WriteLine("[ReportNews] Calling NewsService.ReportNewsAsync");
+                var result = await _newsService.ReportNewsAsync(newsId, reportDto, reporterId);
+                Console.WriteLine($"[ReportNews] Service result: {JsonSerializer.Serialize(result)}");
+
+                if (!result.Flag)
+                {
+                    Console.WriteLine($"[ReportNews] Bad request: {result.Message}");
+                    return BadRequest(result);
+                }
+
+                Console.WriteLine("[ReportNews] Success");
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ReportNews] Exception: {ex}");
+                return StatusCode(500, new { message = "Internal server error", error = ex.Message });
+            }
+        }
+
+        [HttpGet("{newsId}/reports")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> GetNewsReports(string newsId)
+        {
+            var result = await _newsService.GetNewsReportsByNewsIdAsync(newsId);
+            return Ok(result);
+        }
+
+        [HttpGet("reports/my-reports")]
+        [Authorize]
+        public async Task<IActionResult> GetMyReports()
+        {
+            var reporterId = User.FindFirst("sub")?.Value;
+            if (string.IsNullOrEmpty(reporterId))
+            {
+                return Unauthorized();
+            }
+
+            var result = await _newsService.GetNewsReportsByReporterIdAsync(reporterId);
+            return Ok(result);
+        }
+
+        [HttpGet("reports")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> GetAllReports()
+        {
+            var result = await _newsService.GetAllNewsReportsAsync();
+            return Ok(result);
+        }
+
+        [HttpPut("reports/{reportId}/status")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> UpdateReportStatus(Guid reportId, [FromBody] ReportStatus status)
+        {
+            var result = await _newsService.UpdateNewsReportStatusAsync(reportId, status);
+            if (!result.Flag)
+            {
+                return BadRequest(result);
+            }
+
+            return Ok(result);
+        }
+
+        [HttpGet("followed")]
+        [Authorize]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetNewsFromFollowedEventManagers([FromQuery] PaginationRequestDto pagination)
+        {
+            var userId = User.FindFirst("sub")?.Value;
+            if (string.IsNullOrEmpty(userId))
+            {
+                return Unauthorized();
+            }
+
+            var result = await _newsService.GetNewsFromFollowedEventManagersAsync(pagination, userId);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
         }
     }
 } 

@@ -85,5 +85,11 @@ namespace NotificationService.Application.Interfaces
             decimal amount,
             bool isApproved,
             string? notes = null);
+        // New method for sending notifications to admin about new reports
+        Task<ApiResponse<bool>> SendAdminNewReportNotificationAsync(
+            string reporterId,
+            string reportType,
+            Guid targetId,
+            string reason);
     }
 } 

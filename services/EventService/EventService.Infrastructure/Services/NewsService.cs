@@ -6,6 +6,9 @@ using EventService.Application.Interfaces;
 using EventService.Application.Mappings;
 using EventService.Infrastructure.Repositories;
 using NotificationService.Application.Interfaces;
+using System.Text.Json;
+using AutoMapper;
+using EventService.Domain.Models;
 
 namespace EventService.Infrastructure.Services
 {
@@ -14,12 +17,14 @@ namespace EventService.Infrastructure.Services
         private readonly INewsRepository _newsRepository;
         private readonly IEventRepository _eventRepository;
         private readonly INotificationService _notificationService;
+        private readonly IMapper _mapper;
 
-        public NewsService(INewsRepository newsRepository, IEventRepository eventRepository, INotificationService notificationService)
+        public NewsService(INewsRepository newsRepository, IEventRepository eventRepository, INotificationService notificationService, IMapper mapper)
         {
             _newsRepository = newsRepository;
             _eventRepository = eventRepository;
             _notificationService = notificationService;
+            _mapper = mapper;
         }
 
         public async Task<ApiResponse<NewsResponseDto>> CreateNewsAsync(CreateNewsDto newsDto)
@@ -39,19 +44,19 @@ namespace EventService.Infrastructure.Services
                     }
                 }
 
-                // Kiểm tra accountId tồn tại
-                var account = await _eventRepository.GetAccountByAccountId(newsDto.AuthorId);
-                if (account == null)
+                // Kiểm tra userId tồn tại
+                var userExists = await _eventRepository.CheckUserExist(newsDto.AuthorId);
+                if (!userExists)
                 {
-                    Console.WriteLine($"[CreateNewsAsync] Account not found. AccountId: {newsDto.AuthorId}");
-                    return ApiResponse<NewsResponseDto>.Fail(404, $"Account with ID {newsDto.AuthorId} not found.");
+                    Console.WriteLine($"[CreateNewsAsync] User not found. UserId: {newsDto.AuthorId}");
+                    return ApiResponse<NewsResponseDto>.Fail(404, $"User with ID {newsDto.AuthorId} not found.");
                 }
-                Console.WriteLine($"[CreateNewsAsync] Account found. AccountId: {newsDto.AuthorId}");
+                Console.WriteLine($"[CreateNewsAsync] User found. UserId: {newsDto.AuthorId}");
 
                 var news = new News
                 {
                     NewsId = Guid.NewGuid(),
-                    AuthorId = newsDto.AuthorId, // accountId
+                    AuthorId = newsDto.AuthorId, // userId
                     EventId = newsDto.EventId,
                     NewsTitle = newsDto.NewsTitle,
                     NewsDescription = newsDto.NewsDescription,
@@ -292,6 +297,153 @@ namespace EventService.Infrastructure.Services
                 HasNextPage = currentPage < totalPages,
                 HasPreviousPage = currentPage > 1
             };
+        }
+
+        public async Task<ApiResponse<NewsReportResponseDto>> ReportNewsAsync(Guid newsId, ReportNewsDto reportDto, string reporterId)
+        {
+            try
+            {
+                Console.WriteLine($"[ReportNewsAsync] Start. newsId: {newsId}, reporterId: {reporterId}");
+                Console.WriteLine($"[ReportNewsAsync] Report data: {JsonSerializer.Serialize(reportDto)}");
+
+                var news = await _newsRepository.GetNewsByIdAsync(newsId);
+                if (news == null)
+                {
+                    Console.WriteLine($"[ReportNewsAsync] News not found. newsId: {newsId}");
+                    return ApiResponse<NewsReportResponseDto>.Fail(404, "News not found");
+                }
+
+                var report = new Report
+                {
+                    ReportId = Guid.NewGuid(),
+                    TargetId = newsId.ToString(),
+                    ReporterId = reporterId,
+                    TargetType = ReportTargetType.News,
+                    Reason = reportDto.Reason,
+                    Status = ReportStatus.Pending,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                Console.WriteLine($"[ReportNewsAsync] Creating report. ReportId: {report.ReportId}");
+                var result = await _newsRepository.CreateNewsReportAsync(report);
+                Console.WriteLine($"[ReportNewsAsync] Report created successfully");
+
+                // Send notification to admin
+                try
+                {
+                    Console.WriteLine($"[ReportNewsAsync] Sending notification to admin about new report");
+                    var notificationResult = await _notificationService.SendAdminNewReportNotificationAsync(
+                        reporterId,
+                        "News",
+                        newsId,
+                        reportDto.Reason
+                    );
+
+                    if (!notificationResult.Flag)
+                    {
+                        Console.WriteLine($"[ReportNewsAsync] Failed to send notification to admin. Error: {notificationResult.Message}");
+                        // Don't return error here as the report was created successfully
+                    }
+                    else
+                    {
+                        Console.WriteLine($"[ReportNewsAsync] Successfully sent notification to admin");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[ReportNewsAsync] Error sending notification to admin: {ex}");
+                    // Don't return error here as the report was created successfully
+                }
+
+                var response = _mapper.Map<NewsReportResponseDto>(result);
+                return ApiResponse<NewsReportResponseDto>.Success(response);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ReportNewsAsync] Exception: {ex.Message}\n{ex.StackTrace}");
+                return ApiResponse<NewsReportResponseDto>.Fail(500, "An error occurred while creating the report.");
+            }
+        }
+
+        public async Task<ApiResponse<List<NewsReportResponseDto>>> GetNewsReportsByNewsIdAsync(string newsId)
+        {
+            try
+            {
+                var reports = await _newsRepository.GetNewsReportsByNewsIdAsync(newsId);
+                return ApiResponse<List<NewsReportResponseDto>>.Success(reports.Select(MapToNewsReportResponseDto).ToList());
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<List<NewsReportResponseDto>>.Fail(500, "An error occurred while retrieving reports.");
+            }
+        }
+
+        public async Task<ApiResponse<List<NewsReportResponseDto>>> GetNewsReportsByReporterIdAsync(string reporterId)
+        {
+            try
+            {
+                var reports = await _newsRepository.GetNewsReportsByReporterIdAsync(reporterId);
+                return ApiResponse<List<NewsReportResponseDto>>.Success(reports.Select(MapToNewsReportResponseDto).ToList());
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<List<NewsReportResponseDto>>.Fail(500, "An error occurred while retrieving reports.");
+            }
+        }
+
+        public async Task<ApiResponse<List<NewsReportResponseDto>>> GetAllNewsReportsAsync()
+        {
+            try
+            {
+                var reports = await _newsRepository.GetAllNewsReportsAsync();
+                return ApiResponse<List<NewsReportResponseDto>>.Success(reports.Select(MapToNewsReportResponseDto).ToList());
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<List<NewsReportResponseDto>>.Fail(500, "An error occurred while retrieving reports.");
+            }
+        }
+
+        public async Task<ApiResponse<NewsReportResponseDto>> UpdateNewsReportStatusAsync(Guid reportId, ReportStatus status)
+        {
+            try
+            {
+                var report = await _newsRepository.UpdateNewsReportStatusAsync(reportId, status);
+                return ApiResponse<NewsReportResponseDto>.Success(MapToNewsReportResponseDto(report));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<NewsReportResponseDto>.Fail(500, "An error occurred while updating report status.");
+            }
+        }
+
+        private NewsReportResponseDto MapToNewsReportResponseDto(Report report)
+        {
+            return new NewsReportResponseDto
+            {
+                ReportId = report.ReportId,
+                NewsId = report.TargetId,
+                ReporterId = report.ReporterId,
+                Reason = report.Reason,
+                Description = report.Description,
+                Status = report.Status,
+                CreatedAt = report.GetCreatedAtInVietnamTime(),
+                UpdatedAt = report.GetUpdatedAtInVietnamTime()
+            };
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetNewsFromFollowedEventManagersAsync(PaginationRequestDto pagination, string userId)
+        {
+            try
+            {
+                var news = await _newsRepository.GetNewsFromFollowedEventManagersAsync(userId);
+                var paginatedNews = PaginateNews(news, pagination);
+                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Fail(500, "An error occurred while retrieving news from followed event managers.");
+            }
         }
     }
 } 

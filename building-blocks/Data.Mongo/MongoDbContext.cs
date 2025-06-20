@@ -46,6 +46,7 @@ public class MongoDbContext
         DiscountCodes = _database.GetCollection<DiscountCode>("DiscountCodes");
         Migrations = _database.GetCollection<Migration>("Migrations");
         VerificationCodes = _database.GetCollection<VerificationCode>("VerificationCodes");
+        Comments = _database.GetCollection<Comment>("Comments");
     }
 
     public IMongoCollection<Account> Accounts { get; }
@@ -80,6 +81,7 @@ public class MongoDbContext
     public IMongoCollection<DiscountCode> DiscountCodes { get; }
     public IMongoCollection<Migration> Migrations { get; }
     public IMongoCollection<VerificationCode> VerificationCodes { get; }
+    public IMongoCollection<Comment> Comments { get; }
 
     public IMongoCollection<T> GetCollection<T>(string collectionName)
     {
