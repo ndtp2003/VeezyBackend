@@ -30,6 +30,7 @@ public class MongoDbContext
         CheckInLogs = _database.GetCollection<CheckInLog>("CheckInLogs");
         WishLists = _database.GetCollection<WishList>("WishLists");
         FundTransactions = _database.GetCollection<FundTransaction>("FundTransactions");
+        EventFunds = _database.GetCollection<EventFund>("EventFunds");
         Reports = _database.GetCollection<Report>("Reports");
         Attendances = _database.GetCollection<Attendance>("Attendances");
         Feedbacks = _database.GetCollection<Feedback>("Feedbacks");
@@ -64,6 +65,7 @@ public class MongoDbContext
     public IMongoCollection<CheckInLog> CheckInLogs { get; }
     public IMongoCollection<WishList> WishLists { get; }
     public IMongoCollection<FundTransaction> FundTransactions { get; }
+    public IMongoCollection<EventFund> EventFunds { get; }
     public IMongoCollection<Report> Reports { get; }
     public IMongoCollection<Attendance> Attendances { get; }
     public IMongoCollection<Feedback> Feedbacks { get; }

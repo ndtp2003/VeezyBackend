@@ -9,6 +9,7 @@ using Data.Postgre;
 using IdentityService.Infrastructure.Services;
 using AutoMapper;
 using MongoDB.Driver;
+using SharedPref.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -60,6 +61,9 @@ builder.Services.Configure<SupabaseSettings>(
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<Data.Postgre.SupabaseStorageService>();
 
+// Add SignalR for notifications
+builder.Services.AddSignalR();
+
 // Add Ticket Services
 builder.Services.AddInfrastructureServices(builder.Configuration);
 
@@ -68,7 +72,7 @@ builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSet
 var jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSettings>() 
     ?? throw new InvalidOperationException("JWT Settings not configured");
 
-// Add CORS
+// Add CORS for development - allow all origins/methods/headers
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll", builder =>
@@ -131,5 +135,8 @@ app.UseCors("AllowAll");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+
+// Map SignalR Hub
+app.MapHub<NotificationHub>("/notificationHub");
 
 app.Run();

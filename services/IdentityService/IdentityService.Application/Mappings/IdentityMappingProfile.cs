@@ -27,9 +27,19 @@ namespace IdentityService.Application.Mappings
                 LastLoginDevice = account.LastLoginDevice,
                 LastLoginIP = account.LastLoginIP,
                 LastLoginLocation = account.LastLoginLocation,
-                UserConfig = MapToUserConfigDto(userConfig), // Will be populated separately if needed
-                CurrentSession = null, // Will be populated separately if needed
-                Categories = user.Categories ?? new List<Category>()
+                UserConfig = MapToUserConfigDto(userConfig) // Will be populated separately if needed
+                //CurrentSession = null, // Will be populated separately if needed
+            };
+        }
+
+        public static AccountResponseForCollaboratorDto MapToResponseCollabDto(Account account, User user, string password)
+        {
+            return new AccountResponseForCollaboratorDto {
+                AccountId = account.AccountId,
+                UserId = user.UserId,
+                Username = account.Username,
+                Email = account.Email,
+                Password = password,
             };
         }
 
@@ -43,14 +53,7 @@ namespace IdentityService.Application.Mappings
             };
         }
 
-        public static UserCategoryDto MapToUserCategoryDto(Category category)
-        {
-            return new UserCategoryDto
-            {
-                CategoryId = category.CategoryId,
-                CategoryName = category.CategoryName
-            };
-        }
+
 
         public static UserConfigDto MapToUserConfigDto(UserConfig config)
         {

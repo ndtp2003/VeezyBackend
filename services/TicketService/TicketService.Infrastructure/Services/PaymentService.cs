@@ -1,6 +1,8 @@
 using AutoMapper;
+using Data.Mongo;
 using Data.Mongo.Entities;
 using Microsoft.Extensions.Configuration;
+using MongoDB.Driver;
 using SharedPref.Enums;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -23,17 +25,20 @@ public class PaymentService : IPaymentService
     private readonly string _accountName;
     private readonly string _bankBin;
     private readonly IMapper _mapper;
+    private readonly MongoDbContext _mongoContext;
 
     public PaymentService(
         IOrderRepository orderRepository,
         IHttpClientFactory httpClientFactory,
         IConfiguration configuration,
-        IMapper mapper)
+        IMapper mapper,
+        MongoDbContext mongoContext)
     {
         _orderRepository = orderRepository;
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
         _mapper = mapper;
+        _mongoContext = mongoContext;
 
         // Get VietQR configuration
         _clientId = _configuration["VietQR:ClientId"] ?? throw new ArgumentNullException("VietQR:ClientId");
@@ -242,6 +247,42 @@ public class PaymentService : IPaymentService
         catch (Exception ex)
         {
             return ApiResponse<PaginatedResponseDto<PaymentFinalResponse>>.Fail(ex.Message);
+        }
+    }
+
+    // ✅ NEW: Create customer attendance for notification feature
+    public async Task<bool> CreateCustomerAttendanceAsync(string eventId, string customerId)
+    {
+        try
+        {
+            // Check if attendance already exists
+            var existingAttendance = await _mongoContext.Attendances
+                .Find(a => a.EventId == eventId && a.AccountId == customerId)
+                .FirstOrDefaultAsync();
+
+            if (existingAttendance != null)
+            {
+                return true; // Already exists
+            }
+
+            // Create new attendance record
+            var attendance = new Attendance
+            {
+                AttendanceId = Guid.NewGuid(),
+                EventId = eventId,
+                AccountId = customerId,
+                Role = Role.Customer,
+                JoinedAt = DateTime.UtcNow,
+                CheckedInAt = null
+            };
+
+            await _mongoContext.Attendances.InsertOneAsync(attendance);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Failed to create customer attendance: {ex.Message}");
+            return false;
         }
     }
 

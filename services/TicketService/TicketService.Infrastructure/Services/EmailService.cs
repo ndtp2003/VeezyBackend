@@ -9,7 +9,7 @@ namespace TicketService.Infrastructure.Services;
 public class EmailService : IEmailService
 {
     private readonly EmailSettings _emailSettings;
-    private readonly ITicketService _ticketService;  
+    private readonly ITicketService _ticketService;
 
     public EmailService(IOptions<EmailSettings> emailSettings, ITicketService ticketService)
     {
@@ -219,6 +219,8 @@ public class EmailService : IEmailService
         var headerText = "Your tickets for the event are ready";
         await SendEmailAsync(customerEmail, subject, GetEmailTemplate(content, headerText));
     }
+
+
 
 }
 

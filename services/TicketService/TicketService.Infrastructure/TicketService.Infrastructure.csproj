@@ -23,6 +23,10 @@
     <ProjectReference Include="..\TicketService.Domain\TicketService.Domain.csproj" />
     <ProjectReference Include="..\..\..\building-blocks\Data.Mongo\Data.Mongo.csproj" />
     <ProjectReference Include="..\..\..\building-blocks\Data.Postgre\Data.Postgre.csproj" />
+    <ProjectReference Include="..\..\NotificationService\NotificationService.Application\NotificationService.Application.csproj" />
+    <ProjectReference Include="..\..\NotificationService\NotificationService.Infrastructure\NotificationService.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\IdentityService\IdentityService.Application\IdentityService.Application.csproj" />
+    <ProjectReference Include="..\..\IdentityService\IdentityService.Infrastructure\IdentityService.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

@@ -12,6 +12,8 @@ public class FollowRepository : IFollowRepository
     private readonly IMongoCollection<Follow> _follows;
     private readonly IMongoCollection<Account> _accounts;
     private readonly IMongoCollection<User> _users;
+    private readonly IMongoCollection<Event> _events;
+    private readonly IMongoCollection<WishList> _wishList;
     private readonly ILogger<FollowRepository> _logger;
 
     public FollowRepository(IOptions<MongoDbSettings> settings, ILogger<FollowRepository> logger)
@@ -22,6 +24,8 @@ public class FollowRepository : IFollowRepository
         _accounts = database.GetCollection<Account>("Accounts");
         _users = database.GetCollection<User>("Users");
         _logger = logger;
+        _events = database.GetCollection<Event>("Events");
+        _wishList = database.GetCollection<WishList>("WishLists");
     }
 
     public async Task<Follow> CreateFollowAsync(Follow follow)
@@ -56,19 +60,19 @@ public class FollowRepository : IFollowRepository
         return await _follows.Find(f => f.FollowId == followId).FirstOrDefaultAsync();
     }
 
-    public async Task<Follow?> GetFollowByUserIdsAsync(Guid followerId, Guid followingId)
+    public async Task<Follow?> GetFollowByUserIdsAsync(Guid followerUserId, Guid followingUserId)
     {
         try
         {
-            _logger.LogInformation("Getting follow relationship. FollowerId: {FollowerId}, FollowingId: {FollowingId}", 
-                followerId, followingId);
+            _logger.LogInformation("Getting follow relationship. FollowerUserId: {FollowerUserId}, FollowingUserId: {FollowingUserId}", 
+                followerUserId, followingUserId);
 
-            var follow = await _follows.Find(f => f.FollowerId == followerId && f.FollowingId == followingId).FirstOrDefaultAsync();
+            var follow = await _follows.Find(f => f.FollowerId == followerUserId && f.FollowingId == followingUserId).FirstOrDefaultAsync();
             
             if (follow == null)
             {
-                _logger.LogInformation("No follow relationship found. FollowerId: {FollowerId}, FollowingId: {FollowingId}", 
-                    followerId, followingId);
+                _logger.LogInformation("No follow relationship found. FollowerUserId: {FollowerUserId}, FollowingUserId: {FollowingUserId}", 
+                    followerUserId, followingUserId);
             }
             else
             {
@@ -80,15 +84,15 @@ public class FollowRepository : IFollowRepository
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error getting follow relationship. FollowerId: {FollowerId}, FollowingId: {FollowingId}", 
-                followerId, followingId);
+            _logger.LogError(ex, "Error getting follow relationship. FollowerUserId: {FollowerUserId}, FollowingUserId: {FollowingUserId}", 
+                followerUserId, followingUserId);
             throw;
         }
     }
 
-    public async Task<List<Follow>> GetFollowersByEventManagerIdAsync(Guid eventManagerId)
+    public async Task<List<Follow>> GetFollowersByEventManagerUserIdAsync(Guid eventManagerUserId)
     {
-        return await _follows.Find(f => f.FollowingId == eventManagerId && f.IsActive).ToListAsync();
+        return await _follows.Find(f => f.FollowingId == eventManagerUserId && f.IsActive).ToListAsync();
     }
 
     public async Task<List<Follow>> GetFollowingByUserIdAsync(Guid userId)
@@ -96,9 +100,9 @@ public class FollowRepository : IFollowRepository
         return await _follows.Find(f => f.FollowerId == userId && f.IsActive).ToListAsync();
     }
 
-    public async Task<bool> IsFollowingAsync(Guid followerId, Guid followingId)
+    public async Task<bool> IsFollowingAsync(Guid followerUserId, Guid followingUserId)
     {
-        return await _follows.Find(f => f.FollowerId == followerId && f.FollowingId == followingId && f.IsActive).AnyAsync();
+        return await _follows.Find(f => f.FollowerId == followerUserId && f.FollowingId == followingUserId && f.IsActive).AnyAsync();
     }
 
     public async Task<Account?> GetAccountByIdAsync(Guid accountId)
@@ -109,5 +113,39 @@ public class FollowRepository : IFollowRepository
     public async Task<User?> GetUserByAccountIdAsync(Guid accountId)
     {
         return await _users.Find(u => u.AccountId.ToString() == accountId.ToString()).FirstOrDefaultAsync();
+    }
+
+    public async Task<User?> GetUserByUserIdAsync(Guid userId)
+    {
+        return await _users.Find(u => u.UserId == userId).FirstOrDefaultAsync();
+    }
+
+    public async Task<List<WishList>> GetFollowingEventByUserIdAsync(Guid userId)
+    {
+        return await _wishList.Find(w => w.UserId == userId).ToListAsync();
+    }
+
+    public async Task<WishList?> GetFollowByUserAndEventIdsAsync(Guid userId, Guid eventId)
+    {
+        return await _wishList.Find(w => w.UserId == userId && w.EventId == eventId).FirstOrDefaultAsync();
+    }
+
+    public async Task<bool> UnfollowEventAsync(Guid wishListId)
+    {
+        return await _wishList.DeleteOneAsync(w => w.WishListId == wishListId).ContinueWith(task => task.Result.DeletedCount > 0);
+    }
+
+    public async Task<WishList> CreateFollowEventAsync(WishList follow)
+    {
+        return await _wishList.ReplaceOneAsync(
+            w => w.WishListId == follow.WishListId,
+            follow,
+            new ReplaceOptions { IsUpsert = true }
+        ).ContinueWith(task => follow);
+    }
+
+    public async Task<Event?> GetEventByIdAsync(Guid eventId)
+    {
+        return await _events.Find(e => e.EventId == eventId).FirstOrDefaultAsync();
     }
 } 

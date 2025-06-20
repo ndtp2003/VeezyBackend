@@ -5,6 +5,7 @@ using SharedPref.Utils;
 
 namespace Data.Mongo.Entities
 {
+    [BsonIgnoreExtraElements] // Ignore unknown fields from old data
     public class User
     {
         [BsonId]
@@ -38,9 +39,6 @@ namespace Data.Mongo.Entities
         [BsonElement("location")]
         [BsonIgnoreIfNull]
         public string? Location { get; set; }
-
-        [BsonElement("categories")]
-        public List<Category> Categories { get; set; } = new List<Category>();
 
         [BsonElement("createdAt")]
         public DateTime CreatedAt { get; set; }

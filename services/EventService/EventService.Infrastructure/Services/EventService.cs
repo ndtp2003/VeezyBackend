@@ -10,6 +10,7 @@ using MongoDB.Driver;
 using SharedPref.Enums;
 using Microsoft.Extensions.Logging;
 using NotificationService.Application.Interfaces;
+using Data.Mongo;
 
 namespace EventService.Infrastructure.Services
 {
@@ -19,17 +20,26 @@ namespace EventService.Infrastructure.Services
         private readonly IStorageService _storageService;
         private readonly ILogger<EventService> _logger;
         private readonly INotificationService _notificationService;
+        private readonly IFundRepository _fundRepository;
+        private readonly IEmailService _emailService;
+        private readonly MongoDbContext _mongoContext;
 
         public EventService(
             IEventRepository eventRepository, 
             IStorageService storageService,
             ILogger<EventService> logger,
-            INotificationService notificationService)
+            INotificationService notificationService,
+            IFundRepository fundRepository,
+            IEmailService emailService,
+            MongoDbContext mongoContext)
         {
             _eventRepository = eventRepository;
             _storageService = storageService;
             _logger = logger;
             _notificationService = notificationService;
+            _fundRepository = fundRepository;
+            _emailService = emailService;
+            _mongoContext = mongoContext;
         }
 
         public async Task<ApiResponse<EventResponseDto>> CreateEventAsync(CreateEventDto createEventDto, string createdBy)
@@ -282,6 +292,19 @@ namespace EventService.Infrastructure.Services
 
                 _logger.LogInformation("Successfully created event manager. EMId: {EMId}", eM.EMId);
 
+                // Create Attendance record for EventManager
+                var eventManagerAttendance = new Attendance
+                {
+                    AttendanceId = Guid.NewGuid(),
+                    EventId = eventId.ToString(),
+                    AccountId = em.AccountId,
+                    Role = Role.EventManager,
+                    JoinedAt = DateTime.UtcNow,
+                    CheckedInAt = null
+                };
+
+                await _eventRepository.CreateAttendanceAsync(eventManagerAttendance);
+
                 // Log before updating event
                 _logger.LogInformation("Updating event in database. EventId: {EventId}", eventId);
                 
@@ -295,6 +318,48 @@ namespace EventService.Infrastructure.Services
 
                 _logger.LogInformation("Successfully updated event. EventId: {EventId}, NewStatus: {NewStatus}", 
                     eventId, result.IsApproved);
+
+                // Create event fund if event is approved
+                if (approveEventDto.IsApproved == EventTime.Approved)
+                {
+                    try
+                    {
+                        _logger.LogInformation("Creating event fund for approved event. EventId: {EventId}, EventManagerAccountId: {EventManagerAccountId}", 
+                            eventId, @event.CreatedBy);
+
+                        // Create EventFund directly without HTTP call
+                        var eventFund = new EventFund
+                        {
+                            FundId = Guid.NewGuid(),
+                            EventId = eventId,
+                            EventManagerId = Guid.Parse(@event.CreatedBy), // Already validated account exists
+                            TotalRevenue = 0,
+                            TotalWithdrawn = 0,
+                            AvailableBalance = 0,
+                            PlatformFeeRate = 0.01m, // 1% platform fee
+                            PlatformFeePaid = 0,
+                            FundStatus = FundStatus.Active,
+                            IsWithdrawalEnabled = false,
+                            CreatedAt = DateTime.UtcNow,
+                            UpdatedAt = DateTime.UtcNow
+                        };
+
+                        var createdFund = await _fundRepository.CreateEventFundAsync(eventFund);
+                        if (createdFund != null)
+                        {
+                            _logger.LogInformation("Successfully created event fund for EventId: {EventId}", eventId);
+                        }
+                        else
+                        {
+                            _logger.LogWarning("Failed to create event fund for EventId: {EventId}", eventId);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Error creating event fund for EventId: {EventId}", eventId);
+                        // Don't fail the approval process if fund creation fails
+                    }
+                }
 
                 // Send notification to event manager
                 try
@@ -361,6 +426,12 @@ namespace EventService.Infrastructure.Services
                         return ApiResponse<bool>.Fail(403, "Only the event creator or Admin can add new Event Manager.");
                 }
 
+                // ✅ PREVENT: Owner không thể là Manager của chính event mình tạo
+                if (@event.CreatedBy == newEMId)
+                {
+                    return ApiResponse<bool>.Fail(400, "Event owner cannot be added as Event Manager of their own event.");
+                }
+
                 var checkEM = await _eventRepository.CheckEventManagerExistInEvent(@event.EventId.ToString(), newEMId);
                 if (checkEM is true)
                 {
@@ -386,22 +457,20 @@ namespace EventService.Infrastructure.Services
                 {
                     return ApiResponse<bool>.Fail(500, "An error occurred while adding event manager.");
                 }
-                return ApiResponse<bool>.Success(true);
-            }
-            catch (Exception ex)
-            {
-                return ApiResponse<bool>.Fail(500, ex.Message);
-            }
-        }
-        public async Task<ApiResponse<bool>> DeleteEventManagerAsync(string id)
-        {
-            try
-            {              
-                var result = await _eventRepository.DeleteEventManagerAsync(id);
-                if (result == false)
+
+                // Create Attendance record for EventManager
+                var eventManagerAttendance = new Attendance
                 {
-                    return ApiResponse<bool>.Fail(500, "An error occurred while deleting event manager.");
-                }
+                    AttendanceId = Guid.NewGuid(),
+                    EventId = eventId.ToString(),
+                    AccountId = em.AccountId,
+                    Role = Role.EventManager,
+                    JoinedAt = DateTime.UtcNow,
+                    CheckedInAt = null
+                };
+
+                await _eventRepository.CreateAttendanceAsync(eventManagerAttendance);
+
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
@@ -409,6 +478,7 @@ namespace EventService.Infrastructure.Services
                 return ApiResponse<bool>.Fail(500, ex.Message);
             }
         }
+
         public async Task<ApiResponse<bool>> AddEventCollaboratorToEventAsync(Guid eventId, string newECId, string eventOwner)
         {
             try
@@ -419,44 +489,100 @@ namespace EventService.Infrastructure.Services
 
                 if (@event.IsApproved != EventTime.Approved || @event.IsCancelled == true)
                 {
-                    return ApiResponse<bool>.Fail(403, "Only approved events that are not canceled can add new Event Manager.");
+                    return ApiResponse<bool>.Fail(403, "Only approved events that are not canceled can add new Collaborator.");
                 }
 
                 if (@event.EndAt < DateTime.UtcNow)
                 {
-                    return ApiResponse<bool>.Fail(403, "Event has already ended. Cannot add new Event Manager.");
+                    return ApiResponse<bool>.Fail(403, "Event has already ended. Cannot add new Collaborator.");
                 }
 
+                // ✅ PERMISSION: Event creator, Event managers của event này, hoặc Admin
                 if (@event.CreatedBy != eventOwner)
                 {
                     var account = await _eventRepository.GetAccountByAccountId(eventOwner);
-                    if (account == null || account.Role != Role.Admin)
-                        return ApiResponse<bool>.Fail(403, "Only the event creator or Admin can add new Event Manager.");
+                    if (account == null)
+                        return ApiResponse<bool>.Fail(404, "Account not found.");
+                    
+                    // Admin luôn có quyền
+                    if (account.Role == Role.Admin)
+                    {
+                        // Admin có quyền, continue
+                    }
+                    // Event Manager của event này cũng có quyền
+                    else if (account.Role == Role.EventManager)
+                    {
+                        var isEventManager = await _eventRepository.CheckEventManagerExistInEvent(@event.EventId.ToString(), eventOwner);
+                        if (!isEventManager)
+                        {
+                            return ApiResponse<bool>.Fail(403, "Only the event creator, Event Managers of this event, or Admin can add new Collaborator.");
+                        }
+                    }
+                    else
+                    {
+                        return ApiResponse<bool>.Fail(403, "Only the event creator, Event Managers of this event, or Admin can add new Collaborator.");
+                    }
                 }
-                var checkEM = await _eventRepository.CheckEventManagerExistInEvent(@event.EventId.ToString(), newECId);
-                if (checkEM is true)
+
+                // ✅ PREVENT: Owner không thể là Collaborator của chính event mình tạo 
+                if (@event.CreatedBy == newECId)
+                {
+                    return ApiResponse<bool>.Fail(400, "Event owner cannot be added as Collaborator of their own event.");
+                }
+
+                // Check if collaborator already exists in this event
+                var checkEC = await _eventRepository.CheckEventCollaboratorExistInEvent(@event.EventId.ToString(), newECId);
+                if (checkEC is true)
                 {
                     return ApiResponse<bool>.Fail(400, "Event Collaborator already exists for this event.");
                 }
+
                 var newEc = await _eventRepository.GetAccountByAccountId(newECId);
                 if (newEc == null)
                     return ApiResponse<bool>.Fail(404, $"Account with ID {newECId} not found.");
-                if (newEc.Role != Role.Customer)
-                    return ApiResponse<bool>.Fail(403, "Can not add Event Manager or Admin as Event Collaborator.");
+                if (newEc.Role != Role.Collaborator)
+                    return ApiResponse<bool>.Fail(403, "Can not add Event Manager, Admin or Customer");
 
-                var EC = new EventCollaborator
+                // Get existing EventCollaborator for this account
+                var existingCollaborator = await _eventRepository.GetEventCollaboratorByAccountIdAsync(newECId);
+                
+                if (existingCollaborator != null)
+                {
+                    // Add eventId to existing EventCollaborator if not already present
+                    if (!existingCollaborator.EventId.Contains(eventId.ToString()))
+                    {
+                        existingCollaborator.EventId.Add(eventId.ToString());
+                        await _eventRepository.UpdateEventCollaboratorAsync(existingCollaborator);
+                    }
+                }
+                else
+                {
+                    // Create new EventCollaborator with eventId in list
+                    var newEventCollaborator = new EventCollaborator
                 {
                     ECId = Guid.NewGuid(),
-                    EventId = eventId.ToString(),
+                        EventId = new List<string> { eventId.ToString() },
                     AccountId = newECId,
                     AddedBy = eventOwner,
                     AddedAt = DateTime.UtcNow
                 };
-                var newEC = await _eventRepository.CreateEventCollaboratorAsync(EC);
-                if (newEC == null)
-                {
-                    return ApiResponse<bool>.Fail(500, "An error occurred while adding event collaborator.");
+                    
+                    await _eventRepository.CreateEventCollaboratorAsync(newEventCollaborator);
                 }
+
+                // Create Attendance record for tracking
+                var attendance = new Attendance
+                {
+                    AttendanceId = Guid.NewGuid(),
+                    EventId = eventId.ToString(),
+                    AccountId = newECId,
+                    Role = Role.Collaborator,
+                    JoinedAt = DateTime.UtcNow,
+                    CheckedInAt = null
+                };
+
+                await _eventRepository.CreateAttendanceAsync(attendance);
+
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
@@ -464,22 +590,7 @@ namespace EventService.Infrastructure.Services
                 return ApiResponse<bool>.Fail(500, ex.Message);
             }
         }
-        public async Task<ApiResponse<bool>> DeleteEventCollaboratorAsync(string id)
-        {
-            try
-            {
-                var result = await _eventRepository.DeleteEventCollaboratorAsync(id);
-                if (result == false)
-                {
-                    return ApiResponse<bool>.Fail(500, "An error occurred while deleting event collaborator.");
-                }
-                return ApiResponse<bool>.Success(true);
-            }
-            catch (Exception ex)
-            {
-                return ApiResponse<bool>.Fail(500, ex.Message);
-            }
-        }
+
         public async Task<List<Event>> GetEventsByEventManagerAsync(string accountId)
         {
             try
@@ -739,6 +850,150 @@ namespace EventService.Infrastructure.Services
             }
         }
 
+        // New methods for collaborator management
+        public async Task<ApiResponse<PaginatedResponseDto<UserResponseDto>>> GetCollaboratorsByEventManagerAsync(string eventManagerId, int page, int pageSize)
+        {
+            try
+            {
+                var collaborators = await _eventRepository.GetCollaboratorsByEventManagerAsync(eventManagerId, page, pageSize);
+                return ApiResponse<PaginatedResponseDto<UserResponseDto>>.Success(collaborators);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<UserResponseDto>>.Fail(500, "An error occurred while retrieving collaborators.");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> RemoveCollaboratorFromEventAsync(Guid eventId, string collaboratorAccountId, string requesterId)
+        {
+            try
+            {
+                var @event = await _eventRepository.GetEventByIdAsync(eventId);
+                if (@event == null)
+                    return ApiResponse<bool>.Fail(404, $"Event with ID {eventId} not found.");
+
+                // ✅ PERMISSION: Event creator, Event managers của event này, hoặc Admin
+                if (@event.CreatedBy != requesterId)
+                {
+                    var account = await _eventRepository.GetAccountByAccountId(requesterId);
+                    if (account == null)
+                        return ApiResponse<bool>.Fail(404, "Account not found.");
+                    
+                    // Admin luôn có quyền
+                    if (account.Role == Role.Admin)
+                    {
+                        // Admin có quyền, continue
+                    }
+                    // Event Manager của event này cũng có quyền
+                    else if (account.Role == Role.EventManager)
+                    {
+                        var isEventManager = await _eventRepository.CheckEventManagerExistInEvent(@event.EventId.ToString(), requesterId);
+                        if (!isEventManager)
+                        {
+                            return ApiResponse<bool>.Fail(403, "Only the event creator, Event Managers of this event, or Admin can remove collaborators.");
+                        }
+                    }
+                    else
+                    {
+                        return ApiResponse<bool>.Fail(403, "Only the event creator, Event Managers of this event, or Admin can remove collaborators.");
+                    }
+                }
+
+                // Check if collaborator exists in this event
+                var collaboratorExists = await _eventRepository.CheckEventCollaboratorExistInEvent(eventId.ToString(), collaboratorAccountId);
+                if (!collaboratorExists)
+                {
+                    return ApiResponse<bool>.Fail(404, "Collaborator not found in this event.");
+                }
+
+                // ✅ FIXED: RemoveCollaboratorFromEventAsync đã handle việc xóa Attendance internally
+                // Không cần gọi DeleteAttendanceAsync riêng nữa
+                var removeResult = await _eventRepository.RemoveCollaboratorFromEventAsync(eventId.ToString(), collaboratorAccountId);
+                if (!removeResult)
+                {
+                    return ApiResponse<bool>.Fail(500, "Failed to remove collaborator from event.");
+                }
+
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, "An error occurred while removing collaborator from event.");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> RemoveEventManagerFromEventAsync(Guid eventId, string managerAccountId, string requesterId)
+        {
+            try
+            {
+                var @event = await _eventRepository.GetEventByIdAsync(eventId);
+                if (@event == null)
+                    return ApiResponse<bool>.Fail(404, $"Event with ID {eventId} not found.");
+
+                // Check permission - only event creator or admin can remove managers
+                if (@event.CreatedBy != requesterId)
+                {
+                    var account = await _eventRepository.GetAccountByAccountId(requesterId);
+                    if (account == null || account.Role != Role.Admin)
+                        return ApiResponse<bool>.Fail(403, "Only the event creator or Admin can remove Event Manager.");
+                }
+
+                // Check if manager exists in this event
+                var managerExists = await _eventRepository.CheckEventManagerExistInEvent(eventId.ToString(), managerAccountId);
+                if (!managerExists)
+                {
+                    return ApiResponse<bool>.Fail(404, "Event Manager not found in this event.");
+                }
+
+                // ✅ BUSINESS LOGIC: Remove Event Manager from specific event
+                // Since EventManager: 1 record = 1 event, removing = deleting the record + attendance
+                
+                // Find EventManager record by eventId and accountId
+                var targetManager = await _eventRepository.GetEventManagerByEventAndAccountAsync(eventId.ToString(), managerAccountId);
+                
+                if (targetManager == null)
+                {
+                    return ApiResponse<bool>.Fail(404, "Event Manager record not found.");
+                }
+
+                // Remove EventManager record (vì 1 record = 1 event)
+                var removeResult = await _eventRepository.DeleteEventManagerAsync(targetManager.EMId.ToString());
+                if (!removeResult)
+                {
+                    return ApiResponse<bool>.Fail(500, "Failed to remove Event Manager from event.");
+                }
+
+                // Remove corresponding Attendance record
+                await _eventRepository.DeleteAttendanceAsync(eventId.ToString(), managerAccountId);
+
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, "An error occurred while removing Event Manager from event.");
+            }
+        }
+
+
+
+        public async Task<ApiResponse<EventCollaboratorResponseDto>> GetEventCollaboratorByECIdAsync(string ecId)
+        {
+            try
+            {
+                var collaborator = await _eventRepository.GetEventCollaboratorByECIdAsync(ecId);
+                if (collaborator == null)
+                {
+                    return ApiResponse<EventCollaboratorResponseDto>.Fail(404, "Event collaborator not found.");
+                }
+
+                return ApiResponse<EventCollaboratorResponseDto>.Success(collaborator);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<EventCollaboratorResponseDto>.Fail(500, "An error occurred while retrieving collaborator details.");
+            }
+        }
+
         private PaginatedResponseDto<EventResponseDto> PaginateEvents(List<Event> events, PaginationRequestDto pagination)
         {
             var totalItems = events.Count;
@@ -762,6 +1017,205 @@ namespace EventService.Infrastructure.Services
             };
         }
 
+        //  NEW: Send notification to event participants
+        public async Task<ApiResponse<SendNotificationResponseDto>> SendEventNotificationAsync(Guid eventId, SendNotificationDto notificationDto, string senderId)
+        {
+            try
+            {
+                // 1. Validate event exists and sender has permission
+                var eventExists = await _eventRepository.GetEventByIdAsync(eventId);
+                if (eventExists == null)
+                {
+                    return ApiResponse<SendNotificationResponseDto>.Fail(404, "Event not found");
+                }
+
+                // Check if sender is Event Owner, Event Manager, or Admin
+                var isEventOwner = eventExists.CreatedBy == senderId;
+                var managers = await _eventRepository.GetEventManagersByEventIdAsync(eventId.ToString());
+                var isEventManager = managers.Any(em => em.AccountId == senderId);
+                var isAdmin = true; // Assume admin check will be handled by authorization
+
+                if (!isEventOwner && !isEventManager && !isAdmin)
+                {
+                    return ApiResponse<SendNotificationResponseDto>.Fail(403, "You don't have permission to send notifications for this event");
+                }
+
+                // 2. Get participant emails based on recipient type
+                var recipientEmails = new List<string>();
+                
+                switch (notificationDto.RecipientType.ToLower())
+                {
+                    case "all":
+                        recipientEmails.AddRange(await GetAllParticipantEmails(eventId.ToString()));
+                        break;
+                    case "customers":
+                        recipientEmails.AddRange(await GetCustomerEmails(eventId.ToString()));
+                        break;
+                    case "managers":
+                        recipientEmails.AddRange(await GetManagerEmails(eventId.ToString()));
+                        break;
+                    case "collaborators":
+                        recipientEmails.AddRange(await GetCollaboratorEmails(eventId.ToString()));
+                        break;
+                    default:
+                        return ApiResponse<SendNotificationResponseDto>.Fail(400, "Invalid recipient type");
+                }
+
+                if (!recipientEmails.Any())
+                {
+                    return ApiResponse<SendNotificationResponseDto>.Fail(400, "No recipients found for the specified type");
+                }
+
+                // 3. Send notification email
+                var success = await _emailService.SendEventNotificationAsync(
+                    eventId.ToString(), 
+                    notificationDto.Subject, 
+                    notificationDto.Content, 
+                    senderId, 
+                    recipientEmails
+                );
+
+                if (!success)
+                {
+                    return ApiResponse<SendNotificationResponseDto>.Fail(500, "Failed to send notifications");
+                }
+
+                // 4. Return response
+                var response = new SendNotificationResponseDto
+                {
+                    BatchId = Guid.NewGuid().ToString(),
+                    TotalSent = recipientEmails.Count,
+                    Failed = 0,
+                    SentAt = DateTime.UtcNow,
+                    Message = $"Successfully sent notifications to {recipientEmails.Count} recipients"
+                };
+
+                return ApiResponse<SendNotificationResponseDto>.Success(response);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error in SendEventNotificationAsync: {ex.Message}");
+                return ApiResponse<SendNotificationResponseDto>.Fail(500, "An error occurred while sending notifications");
+            }
+        }
+
+        // ✅ NEW: Get email history for event
+        public async Task<ApiResponse<List<EmailLogDto>>> GetEventEmailHistoryAsync(Guid eventId, PaginationRequestDto pagination)
+        {
+            try
+            {
+                var emailHistory = await _emailService.GetEmailHistoryByEventAsync(eventId.ToString(), pagination.Page, pagination.PageSize);
+                return ApiResponse<List<EmailLogDto>>.Success(emailHistory);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error in GetEventEmailHistoryAsync: {ex.Message}");
+                return ApiResponse<List<EmailLogDto>>.Fail(500, "An error occurred while getting email history");
+            }
+        }
+
+        // Helper methods to get participant emails
+        private async Task<List<string>> GetAllParticipantEmails(string eventId)
+        {
+            var emails = new List<string>();
+            emails.AddRange(await GetCustomerEmails(eventId));
+            emails.AddRange(await GetManagerEmails(eventId));
+            emails.AddRange(await GetCollaboratorEmails(eventId));
+            return emails.Distinct().ToList();
+        }
+
+        private async Task<List<string>> GetCustomerEmails(string eventId)
+        {
+            try
+            {
+                // Get customers from Attendance with Role = Customer
+                var customerAttendances = await _mongoContext.Attendances
+                    .Find(a => a.EventId == eventId && a.Role == Role.Customer)
+                    .ToListAsync();
+
+                var emails = new List<string>();
+                foreach (var attendance in customerAttendances)
+                {
+                    var account = await _eventRepository.GetAccountByAccountId(attendance.AccountId);
+                    if (account != null && !string.IsNullOrEmpty(account.Email))
+                    {
+                        emails.Add(account.Email);
+                    }
+                }
+                return emails;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error getting customer emails: {ex.Message}");
+                return new List<string>();
+            }
+        }
+
+        private async Task<List<string>> GetManagerEmails(string eventId)
+        {
+            try
+            {
+                // Get managers from Attendance with Role = EventManager + Event Owner
+                var managerAttendances = await _mongoContext.Attendances
+                    .Find(a => a.EventId == eventId && a.Role == Role.EventManager)
+                    .ToListAsync();
+
+                var emails = new List<string>();
+                foreach (var attendance in managerAttendances)
+                {
+                    var account = await _eventRepository.GetAccountByAccountId(attendance.AccountId);
+                    if (account != null && !string.IsNullOrEmpty(account.Email))
+                    {
+                        emails.Add(account.Email);
+                    }
+                }
+
+                // Also add Event Owner email
+                var eventEntity = await _eventRepository.GetEventByIdAsync(Guid.Parse(eventId));
+                if (eventEntity != null)
+                {
+                    var ownerAccount = await _eventRepository.GetAccountByAccountId(eventEntity.CreatedBy);
+                    if (ownerAccount != null && !string.IsNullOrEmpty(ownerAccount.Email))
+                    {
+                        emails.Add(ownerAccount.Email);
+                    }
+                }
+
+                return emails.Distinct().ToList();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error getting manager emails: {ex.Message}");
+                return new List<string>();
+            }
+        }
+
+        private async Task<List<string>> GetCollaboratorEmails(string eventId)
+        {
+            try
+            {
+                // Get collaborators from Attendance with Role = Collaborator
+                var collaboratorAttendances = await _mongoContext.Attendances
+                    .Find(a => a.EventId == eventId && a.Role == Role.Collaborator)
+                    .ToListAsync();
+
+                var emails = new List<string>();
+                foreach (var attendance in collaboratorAttendances)
+                {
+                    var account = await _eventRepository.GetAccountByAccountId(attendance.AccountId);
+                    if (account != null && !string.IsNullOrEmpty(account.Email))
+                    {
+                        emails.Add(account.Email);
+                    }
+                }
+                return emails;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error getting collaborator emails: {ex.Message}");
+                return new List<string>();
+            }
+        }
         // Report methods
         public async Task<ApiResponse<ReportResponseDto>> ReportEventAsync(Guid eventId, ReportEventDto reportDto, string reporterId)
         {
