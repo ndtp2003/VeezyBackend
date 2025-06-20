@@ -895,7 +895,15 @@ namespace NotificationService.Infrastructure.Services
                 await _hubContext.Clients
                     .Group($"User_{eventManagerId}")
                     .SendAsync("ReceiveNotification", notification);
-                    
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error sending withdrawal approval notification: {ex.Message}");
+            }
+        }
+
+
         public async Task<ApiResponse<bool>> SendAdminNewReportNotificationAsync(
             string reporterId,
             string reportType,
@@ -961,7 +969,6 @@ namespace NotificationService.Infrastructure.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error sending report notification to admin");
                 return ApiResponse<bool>.Fail(500, $"Error sending notification: {ex.Message}");
             }
         }

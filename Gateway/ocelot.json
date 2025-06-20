@@ -48,7 +48,7 @@
       "UpstreamPathTemplate": "/api/User/{everything}",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -64,7 +64,7 @@
       "UpstreamPathTemplate": "/api/User/",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -80,7 +80,7 @@
       "UpstreamPathTemplate": "/api/Content/{everything}",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -96,7 +96,7 @@
       "UpstreamPathTemplate": "/api/Notification/{everything}",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -124,7 +124,7 @@
       "UpstreamPathTemplate": "/api/Event/{everything}",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -140,7 +140,7 @@
       "UpstreamPathTemplate": "/api/Event/",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -156,7 +156,7 @@
       "UpstreamPathTemplate": "/api/Category/{everything}",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -172,7 +172,7 @@
       "UpstreamPathTemplate": "/api/Category/",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -188,7 +188,7 @@
       "UpstreamPathTemplate": "/api/Ticket/{everything}",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -204,7 +204,7 @@
       "UpstreamPathTemplate": "/api/Ticket/",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -220,7 +220,7 @@
       "UpstreamPathTemplate": "/api/News",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       },
       "UpstreamHeaderTransform": {
@@ -239,7 +239,7 @@
       "UpstreamPathTemplate": "/api/News/{everything}",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       },
       "DownstreamHeaderTransform": {
@@ -258,7 +258,7 @@
       "UpstreamPathTemplate": "/api/Order/{everything}",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -274,7 +274,7 @@
       "UpstreamPathTemplate": "/api/Order/",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -340,7 +340,7 @@
       "UpstreamPathTemplate": "/api/Payment/{everything}",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -356,7 +356,7 @@
       "UpstreamPathTemplate": "/api/Payment/",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -372,7 +372,7 @@
       "UpstreamPathTemplate": "/api/DiscountCode",
       "UpstreamHttpMethod": [ "GET", "POST" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -388,7 +388,7 @@
       "UpstreamPathTemplate": "/api/DiscountCode/{discountId}",
       "UpstreamHttpMethod": [ "GET", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -404,7 +404,7 @@
       "UpstreamPathTemplate": "/api/DiscountCode/event/{eventId}",
       "UpstreamHttpMethod": [ "GET" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -420,7 +420,7 @@
       "UpstreamPathTemplate": "/api/DiscountCode/event/{eventId}/active",
       "UpstreamHttpMethod": [ "GET" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -436,7 +436,7 @@
       "UpstreamPathTemplate": "/api/DiscountCode/use",
       "UpstreamHttpMethod": [ "POST" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       }
     },
@@ -452,11 +452,11 @@
       "UpstreamPathTemplate": "/api/Comment",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
       "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
+        "AuthenticationProviderKey": "",
         "AllowedScopes": []
       },
       "DownstreamHeaderTransform": {
-        "Authorization": "{Request.Headers.Authorization}"
+        "Authorization": ""
       }
     },
     {
@@ -470,12 +470,12 @@
       ],
       "UpstreamPathTemplate": "/api/Comment/{everything}",
       "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
-      "AuthenticationOptions": {
-        "AuthenticationProviderKey": "Bearer",
-        "AllowedScopes": []
-      },
+        "AuthenticationOptions": {
+            "AuthenticationProviderKey": "",
+            "AllowedScopes": []
+        },
       "DownstreamHeaderTransform": {
-        "Authorization": "{Request.Headers.Authorization}"
+        "Authorization": ""
       }
     }
   ],

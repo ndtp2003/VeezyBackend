@@ -230,7 +230,155 @@ public class PaymentController : ControllerBase
     }
 
     [HttpGet("PaymentCallbackVnpay")]
-    public async Task<ApiResponse<PaymentFinalResponse>> PaymentCallbackVnpay()
+    public async Task<IActionResult> PaymentCallbackVnpay()
+    {
+        var response = _vnPayService.ExecutePaymentAsync(Request.Query);
+        if (response is null)
+        {
+            return Content(CreateSimpleCallbackHtml("error", "Invalid payment response"), "text/html");
+        }
+
+        var parts = response.OrderDescription.Split(' ');
+        string orderCode = parts.Length >= 2 ? parts[1] : null;
+        double amount = parts.Length == 3 ? double.Parse(parts[2]) : 0;
+
+        // Check if payment was successful
+        if (response.Success != true || response.PaymentId == "0")
+        {
+            // Payment failed - update order status and return error
+            if (!string.IsNullOrEmpty(orderCode))
+            {
+                await _orderService.UpdateStatusAsync(orderCode, "Failed");
+
+                var failedPayment = new PaymentFinalResponse
+                {
+                    OrderId = orderCode,
+                    Amount = amount.ToString(),
+                    PaymentMethod = PaymentMethod.VnPay,
+                    PaymentStatus = PaymentStatus.Failed,
+                    TransactionCode = response.TransactionId,
+                    PaidAt = DateTime.UtcNow,
+                };
+
+                await _paymentService.CreatePaymentVnPayAsync(failedPayment);
+            }
+
+            return Content(CreateSimpleCallbackHtml("error", $"Payment failed: {response.OrderDescription}"), "text/html");
+        }
+
+        // Get order details for fund transaction
+        var orderResult = await _orderService.GetByIdAsync(orderCode);
+        if (!orderResult.Success)
+        {
+            return Content(CreateSimpleCallbackHtml("error", "Order not found"), "text/html");
+        }
+
+        // Update order status
+        var updateOrderStatus = await _orderService.UpdateStatusAsync(orderCode, "Paid");
+        if (!updateOrderStatus.Success)
+        {
+            return Content(CreateSimpleCallbackHtml("error", "Failed to update order status"), "text/html");
+        }
+
+        // Create payment record
+        var payment = new PaymentFinalResponse
+        {
+            OrderId = orderCode,
+            Amount = amount.ToString(),
+            PaymentMethod = PaymentMethod.VnPay,
+            PaymentStatus = PaymentStatus.Success,
+            TransactionCode = response.TransactionId,
+            PaidAt = DateTime.UtcNow,
+        };
+        var createPayment = await _paymentService.CreatePaymentVnPayAsync(payment);
+        if (!createPayment.Success)
+        {
+            return Content(CreateSimpleCallbackHtml("error", "Failed to create payment record"), "text/html");
+        }
+
+        // Add revenue to event fund
+        if (Guid.TryParse(orderResult.Data.EventId, out Guid eventId) &&
+            Guid.TryParse(orderResult.Data.CustomerId, out Guid customerId))
+        {
+            var addRevenueResult = await _fundService.AddRevenueAsync(
+                eventId,
+                orderCode,
+                (decimal)amount,
+                customerId,
+                $"Ticket purchase payment - Order: {orderCode}"
+            );
+
+            if (!addRevenueResult.Success)
+            {
+                Console.WriteLine($"Warning: Failed to add revenue to event fund: {addRevenueResult.Message}");
+            }
+        }
+
+        // Add customer to event attendance for notification feature
+        try
+        {
+            if (!string.IsNullOrEmpty(orderResult.Data.EventId) && !string.IsNullOrEmpty(orderResult.Data.CustomerId))
+            {
+                var attendanceResult = await _paymentService.CreateCustomerAttendanceAsync(
+                    orderResult.Data.EventId,
+                    orderResult.Data.CustomerId
+                );
+
+                if (!attendanceResult)
+                {
+                    Console.WriteLine("Warning: Failed to create customer attendance record");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Warning: Failed to add customer attendance: {ex.Message}");
+        }
+
+        // Generate tickets for the order
+        var generateTickets = await _ticketIssuedService.GenerateTicketsAsync(orderCode);
+        if (!generateTickets.Success)
+        {
+            return Content(CreateSimpleCallbackHtml("error", $"Payment successful but failed to generate tickets: {generateTickets.Message}"), "text/html");
+        }
+
+        // SUCCESS - Send success message to parent window
+        return Content(CreateSimpleCallbackHtml("success", "Payment successful", orderCode, amount.ToString(), response.TransactionId), "text/html");
+    }
+
+    private string CreateSimpleCallbackHtml(string status, string message, string orderId = null, string amount = null, string transactionCode = null)
+    {
+        var messageType = status == "success" ? "PAYMENT_SUCCESS" : "PAYMENT_ERROR";
+        var messageData = "";
+
+        if (status == "success")
+        {
+            messageData = $@"
+                orderId: '{orderId}',
+                amount: '{amount}',
+                transactionCode: '{transactionCode}',";
+        }
+
+        return $@"
+<!DOCTYPE html>
+<html>
+<head><title>Processing...</title></head>
+<body>
+    <script>
+        if (window.opener) {{
+            window.opener.postMessage({{
+                type: '{messageType}',
+                message: '{message}',{messageData}
+            }}, '*');
+        }}
+        window.close();
+    </script>
+</body>
+</html>";
+    }
+
+    [HttpGet("PaymentCallbackVnpay2")]
+    public async Task<ApiResponse<PaymentFinalResponse>> PaymentCallbackVnpay2()
     {
         var response = _vnPayService.ExecutePaymentAsync(Request.Query);
         if(response is null)
@@ -243,7 +391,7 @@ public class PaymentController : ControllerBase
         double amount = parts.Length == 3 ? double.Parse(parts[2]) : 0;
 
         // Check if payment was successful
-        if (response.Success != true)
+        if (response.Success != true || response.PaymentId == "0")
         {
             // Payment failed - update order status and return error
             if (!string.IsNullOrEmpty(orderCode))

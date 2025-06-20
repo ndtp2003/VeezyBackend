@@ -359,10 +359,10 @@ namespace EventService.Infrastructure.Repositories
             return result.ModifiedCount > 0;
         }
 
-        public async Task<EventManager?> GetEventManagerByIdAsync(string eventManagerId)
+        /*public async Task<EventManager?> GetEventManagerByIdAsync(string eventManagerId)
         {
             return await _eventManagers.Find(em => em.EMId.ToString() == eventManagerId).FirstOrDefaultAsync();
-        }
+        }*/
 
         public async Task<EventCollaborator?> GetEventCollaboratorByAccountIdAsync(string accountId)
         {
