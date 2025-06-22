@@ -12,12 +12,12 @@ namespace IdentityService.Infrastructure.Services
 {
     public class UserService : IUserService
     {
-        private readonly MongoDbContext _mongoDbContext;
+        private readonly IUserRepository _userRepository;
         private readonly SupabaseStorageService _supabaseStorage;
 
-        public UserService(MongoDbContext mongoDbContext, SupabaseStorageService supabaseStorage)
+        public UserService(IUserRepository userRepository, SupabaseStorageService supabaseStorage)
         {
-            _mongoDbContext = mongoDbContext;
+            _userRepository = userRepository;
             _supabaseStorage = supabaseStorage;
         }
 
@@ -25,7 +25,7 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
-                var user = await _mongoDbContext.Users.Find(u => u.UserId == userId).FirstOrDefaultAsync();
+                var user = await _userRepository.GetByIdAsync(userId);
                 if (user == null)
                     return ApiResponse<User>.Fail(404, "User not found");
 
@@ -41,7 +41,7 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
-                var user = await _mongoDbContext.Users.Find(u => u.Email == email).FirstOrDefaultAsync();
+                var user = await _userRepository.GetByEmailAsync(email);
                 if (user == null)
                     return ApiResponse<User>.Fail(404, "User not found");
 
@@ -57,7 +57,7 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
-                var user = await _mongoDbContext.Users.Find(u => u.AccountId == accountId).FirstOrDefaultAsync();
+                var user = await _userRepository.GetByAccountIdAsync(accountId);
                 if (user == null)
                     return ApiResponse<User>.Fail(404, "User not found");
 
@@ -69,34 +69,12 @@ namespace IdentityService.Infrastructure.Services
             }
         }
 
-        private async Task<ApiResponse<PaginatedResponseDto<User>>> GetPaginatedUsersAsync(
-            FilterDefinition<User> filter,
-            int page,
-            int pageSize)
+        public async Task<ApiResponse<PaginatedResponseDto<User>>> GetAllUsersAsync(int page, int pageSize)
         {
             try
             {
-                var totalItems = await _mongoDbContext.Users.CountDocumentsAsync(filter);
-                var totalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
-                var skip = (page - 1) * pageSize;
-
-                var users = await _mongoDbContext.Users
-                    .Find(filter)
-                    .Skip(skip)
-                    .Limit(pageSize)
-                    .ToListAsync();
-
-                var paginatedResponse = new PaginatedResponseDto<User>
-                {
-                    Items = users,
-                    TotalItems = (int)totalItems,
-                    TotalPages = totalPages,
-                    CurrentPage = page,
-                    HasNextPage = page < totalPages,
-                    HasPreviousPage = page > 1
-                };
-
-                return ApiResponse<PaginatedResponseDto<User>>.Success(paginatedResponse);
+                var result = await _userRepository.GetAllUsersAsync(page, pageSize);
+                return ApiResponse<PaginatedResponseDto<User>>.Success(result);
             }
             catch (Exception ex)
             {
@@ -104,23 +82,14 @@ namespace IdentityService.Infrastructure.Services
             }
         }
 
-        public async Task<ApiResponse<PaginatedResponseDto<User>>> GetAllUsersAsync(int page, int pageSize)
-        {
-            return await GetPaginatedUsersAsync(Builders<User>.Filter.Empty, page, pageSize);
-        }
-
         public async Task<ApiResponse<PaginatedResponseDto<User>>> GetAllAdminUsersAsync(int page, int pageSize)
         {
             try
             {
-                // Lấy danh sách AccountId có role Admin
-                var accountIds = await _mongoDbContext.Accounts
-                    .Find(a => a.Role == Role.Admin && a.IsActive)
-                    .Project(a => a.AccountId.ToString())
-                    .ToListAsync();
-
+                var accountIds = await _userRepository.GetAccountIdsByRoleAsync(Role.Admin);
                 var filter = Builders<User>.Filter.In(u => u.AccountId, accountIds);
-                return await GetPaginatedUsersAsync(filter, page, pageSize);
+                var result = await _userRepository.GetPaginatedUsersAsync(filter, page, pageSize);
+                return ApiResponse<PaginatedResponseDto<User>>.Success(result);
             }
             catch (Exception ex)
             {
@@ -132,14 +101,10 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
-                // Lấy danh sách AccountId có role Customer
-                var accountIds = await _mongoDbContext.Accounts
-                    .Find(a => a.Role == Role.Customer && a.IsActive)
-                    .Project(a => a.AccountId.ToString())
-                    .ToListAsync();
-
+                var accountIds = await _userRepository.GetAccountIdsByRoleAsync(Role.Customer);
                 var filter = Builders<User>.Filter.In(u => u.AccountId, accountIds);
-                return await GetPaginatedUsersAsync(filter, page, pageSize);
+                var result = await _userRepository.GetPaginatedUsersAsync(filter, page, pageSize);
+                return ApiResponse<PaginatedResponseDto<User>>.Success(result);
             }
             catch (Exception ex)
             {
@@ -151,14 +116,10 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
-                // Lấy danh sách AccountId có trạng thái inactive
-                var accountIds = await _mongoDbContext.Accounts
-                    .Find(a => !a.IsActive)
-                    .Project(a => a.AccountId.ToString())
-                    .ToListAsync();
-
+                var accountIds = await _userRepository.GetInactiveAccountIdsAsync();
                 var filter = Builders<User>.Filter.In(u => u.AccountId, accountIds);
-                return await GetPaginatedUsersAsync(filter, page, pageSize);
+                var result = await _userRepository.GetPaginatedUsersAsync(filter, page, pageSize);
+                return ApiResponse<PaginatedResponseDto<User>>.Success(result);
             }
             catch (Exception ex)
             {
@@ -170,14 +131,10 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
-                // Lấy danh sách AccountId có role tương ứng và đang active
-                var accountIds = await _mongoDbContext.Accounts
-                    .Find(a => a.Role == role && a.IsActive)
-                    .Project(a => a.AccountId.ToString())
-                    .ToListAsync();
-
+                var accountIds = await _userRepository.GetAccountIdsByRoleAsync(role);
                 var filter = Builders<User>.Filter.In(u => u.AccountId, accountIds);
-                return await GetPaginatedUsersAsync(filter, page, pageSize);
+                var result = await _userRepository.GetPaginatedUsersAsync(filter, page, pageSize);
+                return ApiResponse<PaginatedResponseDto<User>>.Success(result);
             }
             catch (Exception ex)
             {
@@ -189,7 +146,7 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
-                var user = await _mongoDbContext.Users.Find(u => u.UserId == userId).FirstOrDefaultAsync();
+                var user = await _userRepository.GetByIdAsync(userId);
                 if (user == null)
                     return ApiResponse<bool>.Fail(404, "User not found");
 
@@ -201,11 +158,7 @@ namespace IdentityService.Infrastructure.Services
                     .Set(u => u.Dob, updateDto.Dob)
                     .Set(u => u.Location, updateDto.Location);
 
-                var result = await _mongoDbContext.Users.UpdateOneAsync(u => u.UserId == userId, update);
-                
-                /*if (result.ModifiedCount == 0)
-                    return ApiResponse<bool>.Fail(400, "No changes were made to the user");*/
-
+                var result = await _userRepository.UpdateAsync(userId, update);
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
@@ -214,16 +167,11 @@ namespace IdentityService.Infrastructure.Services
             }
         }
 
-
-
         public async Task<ApiResponse<UserConfigDto>> GetUserConfigAsync(Guid userId)
         {
             try
             {
-                var userConfig = await _mongoDbContext.UserConfigs
-                    .Find(c => c.UserId == userId.ToString())
-                    .FirstOrDefaultAsync();
-
+                var userConfig = await _userRepository.GetUserConfigAsync(userId);
                 if (userConfig == null)
                     return ApiResponse<UserConfigDto>.Fail(404, "User config not found");
 
@@ -254,10 +202,8 @@ namespace IdentityService.Infrastructure.Services
                     .Set(c => c.ReceiveNotify, configDto.ReceiveNotify)
                     .Set(c => c.UpdatedAt, DateTime.UtcNow);
 
-                var result = await _mongoDbContext.UserConfigs
-                    .UpdateOneAsync(c => c.UserId == userId.ToString(), update);
-
-                if (result.ModifiedCount == 0)
+                var result = await _userRepository.UpdateUserConfigAsync(userId, update);
+                if (!result)
                     return ApiResponse<bool>.Fail(404, "User config not found or no changes were made");
 
                 return ApiResponse<bool>.Success(true);
@@ -273,7 +219,7 @@ namespace IdentityService.Infrastructure.Services
             try
             {
                 // Check if user exists
-                var user = await _mongoDbContext.Users.Find(u => u.UserId == userId).FirstOrDefaultAsync();
+                var user = await _userRepository.GetByIdAsync(userId);
                 if (user == null)
                     return ApiResponse<string>.Fail(404, "User not found");
 
@@ -303,9 +249,9 @@ namespace IdentityService.Infrastructure.Services
 
                 // Update user's avatar URL in database
                 var update = Builders<User>.Update.Set(u => u.AvatarUrl, newAvatarUrl);
-                var result = await _mongoDbContext.Users.UpdateOneAsync(u => u.UserId == userId, update);
+                var result = await _userRepository.UpdateAsync(userId, update);
 
-                if (result.ModifiedCount == 0)
+                if (!result)
                     return ApiResponse<string>.Fail(500, "Failed to update avatar URL in database");
 
                 return ApiResponse<string>.Success(newAvatarUrl);
@@ -320,7 +266,7 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
-                var user = await _mongoDbContext.Users.Find(u => u.UserId == userId).FirstOrDefaultAsync();
+                var user = await _userRepository.GetByIdAsync(userId);
                 if (user == null)
                     return ApiResponse<string>.Fail(404, "User not found");
 
