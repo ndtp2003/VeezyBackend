@@ -62,6 +62,20 @@ namespace EventService.API.Controllers
             return Ok(result);
         }
 
+        [HttpGet("managed")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetManagedEvents([FromQuery] PaginationRequestDto pagination)
+        {
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(userId))
+            {
+                return BadRequest(ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(400, "Invalid token: missing user id"));
+            }
+
+            var result = await _eventService.GetManagedEventsAsync(userId, pagination);
+            return Ok(result);
+        }
+
         [HttpGet("pending")]
         [Authorize(Roles = "Admin")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetPendingEvents([FromQuery] PaginationRequestDto pagination)

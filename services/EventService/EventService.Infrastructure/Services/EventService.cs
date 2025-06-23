@@ -205,6 +205,43 @@ namespace EventService.Infrastructure.Services
             }
         }
 
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetManagedEventsAsync(string managerId, PaginationRequestDto pagination)
+        {
+            try
+            {
+                // Get ALL events this person has access to (created + co-managed)
+                var managedEventIds = await _mongoContext.EventManagers
+                    .Find(em => em.AccountId == managerId)
+                    .Project(em => em.EventId)
+                    .ToListAsync();
+                    
+                // Also include events they created
+                var createdEvents = await _eventRepository.GetEventsByCreatorAsync(managerId);
+                var createdEventIds = createdEvents.Select(e => e.EventId.ToString()).ToList();
+                
+                // Combine both lists and remove duplicates
+                var allEventIds = managedEventIds.Concat(createdEventIds).Distinct().ToList();
+                
+                var events = new List<Event>();
+                foreach (var eventId in allEventIds)
+                {
+                    var eventGuid = Guid.Parse(eventId);
+                    var eventEntity = await _eventRepository.GetEventByIdAsync(eventGuid);
+                    if (eventEntity != null)
+                    {
+                        events.Add(eventEntity);
+                    }
+                }
+
+                var paginatedEvents = PaginateEvents(events, pagination);
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while retrieving managed events.");
+            }
+        }
+
         public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetPendingEventsAsync(PaginationRequestDto pagination)
         {
             try
