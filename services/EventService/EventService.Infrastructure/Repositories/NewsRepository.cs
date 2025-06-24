@@ -42,17 +42,17 @@ namespace EventService.Infrastructure.Repositories
         {
             return await _news.Find(_ => true).ToListAsync();
         }
+        public async Task<List<News>> GetNewsByStatusAsync(NewsStatus status)
+        {
+            return await _news.Find(n => n.Status == status).ToListAsync();
+        }
         public async Task<List<News>> GetAllNewsHomeAsync()
         {
-            return await _news.Find(n => n.Status == true).ToListAsync();
+            return await _news.Find(n => n.Status == NewsStatus.Approved).ToListAsync();
         }
         public async Task<List<News>> GetAllNewsActiveAsync()
         {
-            return await _news.Find(n => n.Status == true).ToListAsync();
-        }
-        public async Task<List<News>> GetAllNewsInactiveAsync()
-        {
-            return await _news.Find(n => n.Status == false).ToListAsync();
+            return await _news.Find(n => n.Status == NewsStatus.Approved).ToListAsync();
         }
         public async Task<News> UpdateNewsAsync(News news)
         {
@@ -117,7 +117,7 @@ namespace EventService.Infrastructure.Repositories
 
             // Get all news from followed event managers
             var news = await _news
-                .Find(n => followedEventManagers.Select(id => id.ToString()).Contains(n.AuthorId) && n.Status == true)
+                .Find(n => followedEventManagers.Select(id => id.ToString()).Contains(n.AuthorId) && n.Status == NewsStatus.Approved)
                 .SortByDescending(n => n.CreatedAt)
                 .ToListAsync();
 

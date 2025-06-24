@@ -18,7 +18,7 @@ namespace EventService.Application.DTOs.Requests
         public string NewsContent { get; set; } = null!;
         [Required]
         public string AuthorId { get; set; } = null!;
-        public bool Status { get; set; }
+        public string? ImageUrl { get; set; }
         [Required]
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }

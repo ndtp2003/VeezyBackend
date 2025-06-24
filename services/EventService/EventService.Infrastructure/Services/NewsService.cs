@@ -61,7 +61,7 @@ namespace EventService.Infrastructure.Services
                     NewsTitle = newsDto.NewsTitle,
                     NewsDescription = newsDto.NewsDescription,
                     NewsContent = newsDto.NewsContent,
-                    Status = true,
+                    Status = NewsStatus.Pending,
                     ImageUrl = string.IsNullOrWhiteSpace(newsDto.ImageUrl)
                         ? "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/public/avatars/f2247cf7-105b-439d-a2a1-d7490fca53b1.jpg"
                         : newsDto.ImageUrl,
@@ -136,20 +136,7 @@ namespace EventService.Infrastructure.Services
         {
             try
             {
-                var news = await _newsRepository.GetAllNewsActiveAsync();
-                var paginatedNews = PaginateNews(news, pagination);
-                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
-            }
-            catch (Exception ex)
-            {
-                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Fail(500, "An error occurred while retrieving approved news.");
-            }
-        }
-        public async Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetAllNewsInactiveAsync(PaginationRequestDto pagination)
-        {
-            try
-            {
-                var news = await _newsRepository.GetAllNewsInactiveAsync();
+                var news = await _newsRepository.GetNewsByStatusAsync(NewsStatus.Approved);
                 var paginatedNews = PaginateNews(news, pagination);
                 return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
             }
@@ -176,6 +163,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var news = await _newsRepository.GetNewsByEventAsync(eventId);
+                news = news.Where(n => n.Status == NewsStatus.Approved).ToList();
                 var paginatedNews = PaginateNews(news, pagination);
                 return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
             }
@@ -202,35 +190,22 @@ namespace EventService.Infrastructure.Services
         {
             try
             {
-                var existingNews = await _newsRepository.GetNewsByIdAsync(newsId);
-                if (existingNews == null)
+                var news = await _newsRepository.GetNewsByIdAsync(newsId);
+                if (news == null)
                     return ApiResponse<NewsResponseDto>.Fail(404, $"News with ID {newsId} not found.");
 
-                if (!string.IsNullOrWhiteSpace(newsDto.EventId))
-                {
-                    Guid eventId = Guid.Parse(newsDto.EventId);
-                    var eventDetail = _eventRepository.GetEventByIdAsync(eventId);
-                    if (eventDetail != null)
-                    {
-                        return ApiResponse<NewsResponseDto>.Fail(404, $"Event with ID {newsDto.EventId} not found.");
-                    }
-                }
+                // Update properties
+                news.NewsTitle = newsDto.NewsTitle ?? news.NewsTitle;
+                news.NewsDescription = newsDto.NewsDescription ?? news.NewsDescription;
+                news.NewsContent = newsDto.NewsContent ?? news.NewsContent;
+                news.EventId = newsDto.EventId ?? news.EventId;
+                news.ImageUrl = newsDto.ImageUrl ?? news.ImageUrl;
+                news.UpdatedAt = DateTime.UtcNow;
 
-                bool check = await _eventRepository.CheckUserExist(newsDto.AuthorId);
-                if (!check)
-                {
-                    return ApiResponse<NewsResponseDto>.Fail(404, $"User with ID {newsDto.AuthorId} not found.");
-                }
+                // Set status to Pending for re-approval
+                news.Status = NewsStatus.Pending;
 
-                existingNews.NewsDescription = newsDto.NewsDescription;
-                existingNews.NewsContent = newsDto.NewsContent;
-                existingNews.NewsTitle = newsDto.NewsTitle;
-                existingNews.UpdatedAt = DateTime.UtcNow;
-                existingNews.Status = newsDto.Status;
-                existingNews.EventId = newsDto.EventId;
-
-
-                var result = await _newsRepository.UpdateNewsAsync(existingNews);
+                var result = await _newsRepository.UpdateNewsAsync(news);
                 return ApiResponse<NewsResponseDto>.Success(NewsMappingProfile.MapToResponseDto(result));
             }
             catch (Exception ex)
@@ -443,6 +418,97 @@ namespace EventService.Infrastructure.Services
             catch (Exception ex)
             {
                 return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Fail(500, "An error occurred while retrieving news from followed event managers.");
+            }
+        }
+
+        public async Task<ApiResponse<NewsResponseDto>> ApproveNewsAsync(Guid newsId)
+        {
+            try
+            {
+                var news = await _newsRepository.GetNewsByIdAsync(newsId);
+                if (news == null)
+                    return ApiResponse<NewsResponseDto>.Fail(404, $"News with ID {newsId} not found.");
+                if (news.Status == NewsStatus.Approved)
+                    return ApiResponse<NewsResponseDto>.Fail(400, "News is already approved.");
+
+                news.Status = NewsStatus.Approved;
+                news.UpdatedAt = DateTime.UtcNow;
+                await _newsRepository.UpdateNewsAsync(news);
+
+                // Gửi notification cho author
+                await _notificationService.SendNewsApprovedNotificationAsync(news.AuthorId, news.NewsTitle, news.NewsId);
+                return ApiResponse<NewsResponseDto>.Success(NewsMappingProfile.MapToResponseDto(news));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<NewsResponseDto>.Fail(500, "An error occurred while approving the news.");
+            }
+        }
+
+        public async Task<ApiResponse<NewsResponseDto>> RejectNewsAsync(Guid newsId, string rejectionReason)
+        {
+            try
+            {
+                var news = await _newsRepository.GetNewsByIdAsync(newsId);
+                if (news == null)
+                    return ApiResponse<NewsResponseDto>.Fail(404, $"News with ID {newsId} not found.");
+                if (news.Status == NewsStatus.Rejected)
+                    return ApiResponse<NewsResponseDto>.Fail(400, "News is already rejected.");
+
+                news.Status = NewsStatus.Rejected;
+                news.RejectionReason = rejectionReason;
+                news.UpdatedAt = DateTime.UtcNow;
+                await _newsRepository.UpdateNewsAsync(news);
+
+                // Gửi notification cho author
+                await _notificationService.SendNewsRejectedNotificationAsync(news.AuthorId, news.NewsTitle, news.NewsId, rejectionReason);
+                return ApiResponse<NewsResponseDto>.Success(NewsMappingProfile.MapToResponseDto(news));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<NewsResponseDto>.Fail(500, "An error occurred while rejecting the news.");
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetPendingNewsAsync(PaginationRequestDto pagination)
+        {
+            try
+            {
+                var news = await _newsRepository.GetNewsByStatusAsync(NewsStatus.Pending);
+                var paginatedNews = PaginateNews(news, pagination);
+                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Fail(500, "An error occurred while retrieving pending news.");
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetRejectedNewsAsync(PaginationRequestDto pagination)
+        {
+            try
+            {
+                var news = await _newsRepository.GetNewsByStatusAsync(NewsStatus.Rejected);
+                var paginatedNews = PaginateNews(news, pagination);
+                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Fail(500, "An error occurred while retrieving rejected news.");
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetMyNewsAsync(PaginationRequestDto pagination, string authorId)
+        {
+            try
+            {
+                var news = await _newsRepository.GetNewsByAuthorAsync(authorId);
+                var paginatedNews = PaginateNews(news, pagination);
+                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Fail(500, "An error occurred while retrieving your news.");
             }
         }
     }

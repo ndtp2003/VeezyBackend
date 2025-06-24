@@ -972,5 +972,61 @@ namespace NotificationService.Infrastructure.Services
                 return ApiResponse<bool>.Fail(500, $"Error sending notification: {ex.Message}");
             }
         }
+
+        public async Task<ApiResponse<bool>> SendNewsApprovedNotificationAsync(string authorId, string newsTitle, Guid newsId)
+        {
+            try
+            {
+                var title = "News Approved";
+                var message = $"Your news '{newsTitle}' has been approved by admin.";
+                var redirectUrl = $"/news/{newsId}";
+                var notification = new Notification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    UserId = authorId,
+                    NotificationTitle = title,
+                    NotificationMessage = message,
+                    NotificationType = NotificationType.Other,
+                    IsRead = false,
+                    RedirectUrl = redirectUrl,
+                    CreatedAt = DateTime.UtcNow
+                };
+                await _mongoDbContext.Notifications.InsertOneAsync(notification);
+                await _hubContext.Clients.Group($"User_{authorId}").SendAsync("ReceiveNotification", notification);
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error sending notification: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> SendNewsRejectedNotificationAsync(string authorId, string newsTitle, Guid newsId, string reason)
+        {
+            try
+            {
+                var title = "News Rejected";
+                var message = $"Your news '{newsTitle}' has been rejected by admin. Reason: {reason}";
+                var redirectUrl = $"/news/{newsId}";
+                var notification = new Notification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    UserId = authorId,
+                    NotificationTitle = title,
+                    NotificationMessage = message,
+                    NotificationType = NotificationType.Other,
+                    IsRead = false,
+                    RedirectUrl = redirectUrl,
+                    CreatedAt = DateTime.UtcNow
+                };
+                await _mongoDbContext.Notifications.InsertOneAsync(notification);
+                await _hubContext.Clients.Group($"User_{authorId}").SendAsync("ReceiveNotification", notification);
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error sending notification: {ex.Message}");
+            }
+        }
     }
 } 

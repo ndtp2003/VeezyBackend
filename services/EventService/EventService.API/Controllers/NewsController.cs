@@ -66,11 +66,41 @@ namespace EventService.API.Controllers
             return Ok(result);
         }
 
-        [HttpGet("inactive")]
+        [HttpGet("pending")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetAllInactiveNews([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetPendingNews([FromQuery] PaginationRequestDto pagination)
         {
-            var result = await _newsService.GetAllNewsInactiveAsync(pagination);
+            var result = await _newsService.GetPendingNewsAsync(pagination);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpGet("rejected")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetRejectedNews([FromQuery] PaginationRequestDto pagination)
+        {
+            var result = await _newsService.GetRejectedNewsAsync(pagination);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpGet("my-news")]
+        [Authorize(Roles = "EventManager")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetMyNews([FromQuery] PaginationRequestDto pagination)
+        {
+            var authorId = User.FindFirstValue("sub");
+            if (string.IsNullOrEmpty(authorId))
+            {
+                return Unauthorized(new ApiResponse<string> { Flag = false, Code = 401, Message = "User not authenticated." });
+            }
+
+            var result = await _newsService.GetMyNewsAsync(pagination, authorId);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -192,86 +222,6 @@ namespace EventService.API.Controllers
             }
         }
 
-        [HttpPost("{newsId}/report")]
-        [Authorize]
-        public async Task<IActionResult> ReportNews(Guid newsId, [FromBody] ReportNewsDto reportDto)
-        {
-            try
-            {
-                Console.WriteLine($"[ReportNews] Start. newsId: {newsId}, reportDto: {JsonSerializer.Serialize(reportDto)}");
-                
-                var reporterId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-                Console.WriteLine($"[ReportNews] ReporterId from token: {reporterId}");
-                
-                if (string.IsNullOrEmpty(reporterId))
-                {
-                    Console.WriteLine("[ReportNews] Unauthorized: Missing reporterId in token");
-                    return Unauthorized();
-                }
-
-                Console.WriteLine("[ReportNews] Calling NewsService.ReportNewsAsync");
-                var result = await _newsService.ReportNewsAsync(newsId, reportDto, reporterId);
-                Console.WriteLine($"[ReportNews] Service result: {JsonSerializer.Serialize(result)}");
-
-                if (!result.Flag)
-                {
-                    Console.WriteLine($"[ReportNews] Bad request: {result.Message}");
-                    return BadRequest(result);
-                }
-
-                Console.WriteLine("[ReportNews] Success");
-                return Ok(result);
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[ReportNews] Exception: {ex}");
-                return StatusCode(500, new { message = "Internal server error", error = ex.Message });
-            }
-        }
-
-        [HttpGet("{newsId}/reports")]
-        [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> GetNewsReports(string newsId)
-        {
-            var result = await _newsService.GetNewsReportsByNewsIdAsync(newsId);
-            return Ok(result);
-        }
-
-        [HttpGet("reports/my-reports")]
-        [Authorize]
-        public async Task<IActionResult> GetMyReports()
-        {
-            var reporterId = User.FindFirst("sub")?.Value;
-            if (string.IsNullOrEmpty(reporterId))
-            {
-                return Unauthorized();
-            }
-
-            var result = await _newsService.GetNewsReportsByReporterIdAsync(reporterId);
-            return Ok(result);
-        }
-
-        [HttpGet("reports")]
-        [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> GetAllReports()
-        {
-            var result = await _newsService.GetAllNewsReportsAsync();
-            return Ok(result);
-        }
-
-        [HttpPut("reports/{reportId}/status")]
-        [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> UpdateReportStatus(Guid reportId, [FromBody] ReportStatus status)
-        {
-            var result = await _newsService.UpdateNewsReportStatusAsync(reportId, status);
-            if (!result.Flag)
-            {
-                return BadRequest(result);
-            }
-
-            return Ok(result);
-        }
-
         [HttpGet("followed")]
         [Authorize]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetNewsFromFollowedEventManagers([FromQuery] PaginationRequestDto pagination)
@@ -287,6 +237,27 @@ namespace EventService.API.Controllers
             {
                 return StatusCode(result.Code, result);
             }
+            return Ok(result);
+        }
+
+        [HttpPut("{newsId}/approve")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<NewsResponseDto>>> ApproveNews(Guid newsId)
+        {
+            var result = await _newsService.ApproveNewsAsync(newsId);
+            return Ok(result);
+        }
+
+        public class RejectNewsDto
+        {
+            public string Reason { get; set; } = null!;
+        }
+
+        [HttpPut("{newsId}/reject")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<NewsResponseDto>>> RejectNews(Guid newsId, [FromBody] RejectNewsDto dto)
+        {
+            var result = await _newsService.RejectNewsAsync(newsId, dto.Reason);
             return Ok(result);
         }
     }
