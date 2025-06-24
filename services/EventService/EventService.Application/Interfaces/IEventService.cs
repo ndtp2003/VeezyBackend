@@ -48,6 +48,8 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<bool>> DeleteCommentAsync(Guid commentId, string accountId);
         Task<ApiResponse<List<CommentResponseDto>>> GetCommentsByEventIdAsync(string eventId);
         Task<ApiResponse<CommentResponseDto>> GetCommentByIdAsync(Guid commentId);
+        Task<ApiResponse<List<CommentResponseDto>>> GetCommentsByUserIdAsync(string userId);
+        Task<ApiResponse<List<CommentResponseDto>>> GetAllCommentsAsync();
 
         // Report methods
         Task<ApiResponse<ReportResponseDto>> ReportEventAsync(Guid eventId, ReportEventDto reportDto, string reporterId);
@@ -57,5 +59,6 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<List<ReportResponseDto>>> GetReportsByReporterIdAsync(string reporterId);
         Task<ApiResponse<List<ReportResponseDto>>> GetAllReportsAsync();
         Task<ApiResponse<ReportResponseDto>> UpdateReportStatusAsync(Guid reportId, ReportStatus status);
+        Task<ApiResponse<List<ReportResponseDto>>> GetReportsByStatusAsync(string status);
     }
 } 

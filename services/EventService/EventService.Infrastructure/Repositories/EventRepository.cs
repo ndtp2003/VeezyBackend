@@ -489,5 +489,14 @@ namespace EventService.Infrastructure.Repositories
         {
             return await _eventManagers.Find(em => em.EventId == eventId && em.AccountId == accountId).FirstOrDefaultAsync();
         }
+
+        public async Task<List<Comment>> GetCommentsByUserIdAsync(string userId)
+        {
+            return await _comments.Find(c => c.UserId == userId && c.IsActive).ToListAsync();
+        }
+        public async Task<List<Comment>> GetAllCommentsAsync()
+        {
+            return await _comments.Find(c => c.IsActive).ToListAsync();
+        }
     }
 } 

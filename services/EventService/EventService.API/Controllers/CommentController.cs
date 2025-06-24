@@ -152,5 +152,39 @@ namespace EventService.API.Controllers
                 return StatusCode(500, "An error occurred while retrieving the comment");
             }
         }
+
+        [HttpGet("user/{userId}")]
+        public async Task<IActionResult> GetCommentsByUserId(string userId)
+        {
+            try
+            {
+                _logger.LogInformation("[GetCommentsByUserId] Start. UserId: {UserId}", userId);
+                var result = await _eventService.GetCommentsByUserIdAsync(userId);
+                _logger.LogInformation("[GetCommentsByUserId] Service result: {Result}", JsonSerializer.Serialize(result));
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[GetCommentsByUserId] Error occurred while getting comments by user");
+                return StatusCode(500, "An error occurred while retrieving comments by user");
+            }
+        }
+
+        [HttpGet("all")]
+        public async Task<IActionResult> GetAllComments()
+        {
+            try
+            {
+                _logger.LogInformation("[GetAllComments] Start.");
+                var result = await _eventService.GetAllCommentsAsync();
+                _logger.LogInformation("[GetAllComments] Service result: {Result}", JsonSerializer.Serialize(result));
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[GetAllComments] Error occurred while getting all comments");
+                return StatusCode(500, "An error occurred while retrieving all comments");
+            }
+        }
     }
 } 
