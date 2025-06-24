@@ -29,6 +29,17 @@ namespace EventService.API.Controllers
         [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<NewsResponseDto>>> CreateNews(CreateNewsDto createNewsDto)
         {
+            var accountId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(accountId))
+            {
+                return Unauthorized(new ApiResponse<string> { Flag = false, Code = 401, Message = "User not authenticated." });
+            }
+            var user = await _newsService.GetUserByAccountId(accountId);
+            if (user == null)
+            {
+                return Unauthorized(new ApiResponse<string> { Flag = false, Code = 401, Message = "User not found." });
+            }
+            createNewsDto.AuthorId = user.UserId.ToString();
             var result = await _newsService.CreateNewsAsync(createNewsDto);
             return Ok(result);
         }
@@ -94,13 +105,18 @@ namespace EventService.API.Controllers
         [Authorize(Roles = "EventManager")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetMyNews([FromQuery] PaginationRequestDto pagination)
         {
-            var authorId = User.FindFirstValue("sub");
-            if (string.IsNullOrEmpty(authorId))
+            var accountId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(accountId))
             {
                 return Unauthorized(new ApiResponse<string> { Flag = false, Code = 401, Message = "User not authenticated." });
             }
-
-            var result = await _newsService.GetMyNewsAsync(pagination, authorId);
+            var user = await _newsService.GetUserByAccountId(accountId);
+            if (user == null)
+            {
+                return Unauthorized(new ApiResponse<string> { Flag = false, Code = 401, Message = "User not found." });
+            }
+            var userId = user.UserId.ToString();
+            var result = await _newsService.GetMyNewsAsync(pagination, userId);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -147,6 +163,17 @@ namespace EventService.API.Controllers
         [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<NewsResponseDto>>> UpdateNews(Guid newsId, UpdateNewsDto newsDto)
         {
+            var accountId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(accountId))
+            {
+                return Unauthorized(new ApiResponse<string> { Flag = false, Code = 401, Message = "User not authenticated." });
+            }
+            var user = await _newsService.GetUserByAccountId(accountId);
+            if (user == null)
+            {
+                return Unauthorized(new ApiResponse<string> { Flag = false, Code = 401, Message = "User not found." });
+            }
+            newsDto.AuthorId = user.UserId.ToString();
             var result = await _newsService.UpdateNewsAsync(newsId, newsDto);
             if (!result.Flag)
             {
