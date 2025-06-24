@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\FeedbackService.Domain\FeedbackService.Domain.csproj" />
+    <ProjectReference Include="..\..\..\building-blocks\SharedPref\SharedPref.csproj" />
+    <ProjectReference Include="..\..\..\building-blocks\Data.Mongo\Data.Mongo.csproj" />
   </ItemGroup>
 
 </Project>

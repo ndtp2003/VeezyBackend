@@ -152,36 +152,5 @@ namespace EventService.API.Controllers
                 return StatusCode(500, "An error occurred while retrieving the comment");
             }
         }
-
-        [HttpPost("{commentId}/report")]
-        [Authorize]
-        public async Task<IActionResult> ReportComment(Guid commentId, [FromBody] ReportCommentDto reportDto)
-        {
-            try
-            {
-                _logger.LogInformation("[ReportComment] Start. CommentId: {CommentId}, ReportDto: {ReportDto}", 
-                    commentId, JsonSerializer.Serialize(reportDto));
-
-                var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-                _logger.LogInformation("[ReportComment] AccountId from token: {AccountId}", accountId);
-
-                if (string.IsNullOrEmpty(accountId))
-                {
-                    _logger.LogWarning("[ReportComment] Unauthorized: Missing accountId in token");
-                    return Unauthorized();
-                }
-
-                _logger.LogInformation("[ReportComment] Calling EventService.ReportCommentAsync");
-                var result = await _eventService.ReportCommentAsync(commentId, reportDto, accountId);
-                _logger.LogInformation("[ReportComment] Service result: {Result}", JsonSerializer.Serialize(result));
-
-                return Ok(result);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "[ReportComment] Error occurred while reporting comment");
-                return StatusCode(500, "An error occurred while reporting the comment");
-            }
-        }
     }
 } 

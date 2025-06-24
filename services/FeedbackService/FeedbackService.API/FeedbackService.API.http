@@ -4,3 +4,62 @@ GET {{FeedbackService.API_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+### Report Event
+POST https://localhost:7001/api/report/event/{{eventId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "reason": "Inappropriate content",
+  "description": "This event contains inappropriate content"
+}
+
+### Report Event Manager
+POST https://localhost:7001/api/report/event-manager/{{eventManagerId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "reason": "Spam behavior",
+  "description": "This event manager is posting spam content"
+}
+
+### Report Comment
+POST https://localhost:7001/api/report/comment/{{commentId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "reason": "Offensive language",
+  "description": "This comment contains offensive language"
+}
+
+### Report News
+POST https://localhost:7001/api/report/news/{{newsId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "reason": "Fake news",
+  "description": "This news article contains false information"
+}
+
+### Get Reports by Target ID (Admin only)
+GET https://localhost:7001/api/report/target/{{targetId}}?targetType=Event
+Authorization: Bearer {{adminToken}}
+
+### Get My Reports
+GET https://localhost:7001/api/report/my-reports
+Authorization: Bearer {{token}}
+
+### Get All Reports (Admin only)
+GET https://localhost:7001/api/report
+Authorization: Bearer {{adminToken}}
+
+### Update Report Status (Admin only)
+PUT https://localhost:7001/api/report/{{reportId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+"Resolved"
