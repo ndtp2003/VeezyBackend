@@ -66,11 +66,41 @@ namespace EventService.API.Controllers
             return Ok(result);
         }
 
-        [HttpGet("inactive")]
+        [HttpGet("pending")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetAllInactiveNews([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetPendingNews([FromQuery] PaginationRequestDto pagination)
         {
-            var result = await _newsService.GetAllNewsInactiveAsync(pagination);
+            var result = await _newsService.GetPendingNewsAsync(pagination);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpGet("rejected")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetRejectedNews([FromQuery] PaginationRequestDto pagination)
+        {
+            var result = await _newsService.GetRejectedNewsAsync(pagination);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpGet("my-news")]
+        [Authorize(Roles = "EventManager")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetMyNews([FromQuery] PaginationRequestDto pagination)
+        {
+            var authorId = User.FindFirstValue("sub");
+            if (string.IsNullOrEmpty(authorId))
+            {
+                return Unauthorized(new ApiResponse<string> { Flag = false, Code = 401, Message = "User not authenticated." });
+            }
+
+            var result = await _newsService.GetMyNewsAsync(pagination, authorId);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -207,6 +237,27 @@ namespace EventService.API.Controllers
             {
                 return StatusCode(result.Code, result);
             }
+            return Ok(result);
+        }
+
+        [HttpPut("{newsId}/approve")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<NewsResponseDto>>> ApproveNews(Guid newsId)
+        {
+            var result = await _newsService.ApproveNewsAsync(newsId);
+            return Ok(result);
+        }
+
+        public class RejectNewsDto
+        {
+            public string Reason { get; set; } = null!;
+        }
+
+        [HttpPut("{newsId}/reject")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<NewsResponseDto>>> RejectNews(Guid newsId, [FromBody] RejectNewsDto dto)
+        {
+            var result = await _newsService.RejectNewsAsync(newsId, dto.Reason);
             return Ok(result);
         }
     }
