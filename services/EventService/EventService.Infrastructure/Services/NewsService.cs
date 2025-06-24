@@ -503,29 +503,12 @@ namespace EventService.Infrastructure.Services
         {
             try
             {
-                Console.WriteLine($"[GetMyNewsAsync] Start. Received AuthorId (AccountId): {authorId}, Page: {pagination.Page}, PageSize: {pagination.PageSize}");
+                // authorId bây giờ đã là UserId được truyền từ controller
+                Console.WriteLine($"[GetMyNewsAsync] Start. Received UserId: {authorId}, Page: {pagination.Page}, PageSize: {pagination.PageSize}");
 
-                // Step 1: Find User by AccountId to get UserId
-                var user = await _mongoDbContext.Users.Find(u => u.AccountId == authorId).FirstOrDefaultAsync();
-
-                if (user == null)
-                {
-                    Console.WriteLine($"[GetMyNewsAsync] User not found for AccountId: {authorId}");
-                    // Return empty list as the user does not exist, which means no news.
-                    return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(new PaginatedResponseDto<NewsResponseDto>
-                    {
-                        Items = new List<NewsResponseDto>(),
-                        CurrentPage = pagination.Page,
-                        PageSize = pagination.PageSize
-                    });
-                }
-
-                var userId = user.UserId.ToString();
-                Console.WriteLine($"[GetMyNewsAsync] Found UserId: {userId} for AccountId: {authorId}");
-
-                // Step 2: Get news by UserId (assuming News.AuthorId stores UserId)
-                var news = await _newsRepository.GetNewsByAuthorAsync(userId);
-                Console.WriteLine($"[GetMyNewsAsync] Found {news.Count} news items for UserId: {userId}");
+                // Step 1: Get news by UserId (assuming News.AuthorId stores UserId)
+                var news = await _newsRepository.GetNewsByAuthorAsync(authorId);
+                Console.WriteLine($"[GetMyNewsAsync] Found {news.Count} news items for UserId: {authorId}");
                 
                 var paginatedNews = PaginateNews(news, pagination);
                 Console.WriteLine($"[GetMyNewsAsync] After pagination: {paginatedNews.Items.Count} items, TotalPages: {paginatedNews.TotalPages}");
