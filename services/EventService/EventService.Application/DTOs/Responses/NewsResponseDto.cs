@@ -15,7 +15,7 @@ namespace EventService.Application.DTOs.Responses
         public string NewsContent { get; set; } = null!;
         public string AuthorId { get; set; } = null!;
         public string? ImageUrl { get; set; } = null!;
-        public bool Status { get; set; } = true; // Default to true, indicating the news is active or published
+        public string Status { get; set; } = null!;
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
     }

@@ -27,5 +27,6 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetNewsFromFollowedEventManagersAsync(PaginationRequestDto pagination, string userId);
         Task<ApiResponse<NewsResponseDto>> ApproveNewsAsync(Guid newsId);
         Task<ApiResponse<NewsResponseDto>> RejectNewsAsync(Guid newsId, string rejectionReason);
+        Task<User?> GetUserByAccountId(string accountId);
     }
 } 

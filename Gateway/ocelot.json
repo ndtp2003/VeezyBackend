@@ -222,9 +222,6 @@
       "AuthenticationOptions": {
         "AuthenticationProviderKey": "",
         "AllowedScopes": []
-      },
-      "UpstreamHeaderTransform": {
-        "Authorization": "{Request.Headers.Authorization}"
       }
     },
     {
@@ -241,9 +238,6 @@
       "AuthenticationOptions": {
         "AuthenticationProviderKey": "",
         "AllowedScopes": []
-      },
-      "DownstreamHeaderTransform": {
-        "Authorization": "{Request.Headers.Authorization}"
       }
     },
     {

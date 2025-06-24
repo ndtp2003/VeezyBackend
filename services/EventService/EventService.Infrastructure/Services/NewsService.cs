@@ -9,6 +9,8 @@ using NotificationService.Application.Interfaces;
 using System.Text.Json;
 using AutoMapper;
 using EventService.Domain.Models;
+using Data.Mongo;
+using MongoDB.Driver;
 
 namespace EventService.Infrastructure.Services
 {
@@ -18,13 +20,15 @@ namespace EventService.Infrastructure.Services
         private readonly IEventRepository _eventRepository;
         private readonly INotificationService _notificationService;
         private readonly IMapper _mapper;
+        private readonly MongoDbContext _mongoDbContext;
 
-        public NewsService(INewsRepository newsRepository, IEventRepository eventRepository, INotificationService notificationService, IMapper mapper)
+        public NewsService(INewsRepository newsRepository, IEventRepository eventRepository, INotificationService notificationService, IMapper mapper, MongoDbContext mongoDbContext)
         {
             _newsRepository = newsRepository;
             _eventRepository = eventRepository;
             _notificationService = notificationService;
             _mapper = mapper;
+            _mongoDbContext = mongoDbContext;
         }
 
         public async Task<ApiResponse<NewsResponseDto>> CreateNewsAsync(CreateNewsDto newsDto)
@@ -194,19 +198,16 @@ namespace EventService.Infrastructure.Services
                 if (news == null)
                     return ApiResponse<NewsResponseDto>.Fail(404, $"News with ID {newsId} not found.");
 
-                // Update properties
-                news.NewsTitle = newsDto.NewsTitle ?? news.NewsTitle;
-                news.NewsDescription = newsDto.NewsDescription ?? news.NewsDescription;
-                news.NewsContent = newsDto.NewsContent ?? news.NewsContent;
-                news.EventId = newsDto.EventId ?? news.EventId;
-                news.ImageUrl = newsDto.ImageUrl ?? news.ImageUrl;
+                // Luôn cập nhật AuthorId bằng userId đã được lấy từ token ở controller
+                news.AuthorId = newsDto.AuthorId;
+                news.NewsTitle = newsDto.NewsTitle;
+                news.NewsDescription = newsDto.NewsDescription;
+                news.NewsContent = newsDto.NewsContent;
+                news.ImageUrl = newsDto.ImageUrl;
                 news.UpdatedAt = DateTime.UtcNow;
 
-                // Set status to Pending for re-approval
-                news.Status = NewsStatus.Pending;
-
-                var result = await _newsRepository.UpdateNewsAsync(news);
-                return ApiResponse<NewsResponseDto>.Success(NewsMappingProfile.MapToResponseDto(result));
+                await _newsRepository.UpdateNewsAsync(news);
+                return ApiResponse<NewsResponseDto>.Success(NewsMappingProfile.MapToResponseDto(news));
             }
             catch (Exception ex)
             {
@@ -502,14 +503,45 @@ namespace EventService.Infrastructure.Services
         {
             try
             {
-                var news = await _newsRepository.GetNewsByAuthorAsync(authorId);
+                Console.WriteLine($"[GetMyNewsAsync] Start. Received AuthorId (AccountId): {authorId}, Page: {pagination.Page}, PageSize: {pagination.PageSize}");
+
+                // Step 1: Find User by AccountId to get UserId
+                var user = await _mongoDbContext.Users.Find(u => u.AccountId == authorId).FirstOrDefaultAsync();
+
+                if (user == null)
+                {
+                    Console.WriteLine($"[GetMyNewsAsync] User not found for AccountId: {authorId}");
+                    // Return empty list as the user does not exist, which means no news.
+                    return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(new PaginatedResponseDto<NewsResponseDto>
+                    {
+                        Items = new List<NewsResponseDto>(),
+                        CurrentPage = pagination.Page,
+                        PageSize = pagination.PageSize
+                    });
+                }
+
+                var userId = user.UserId.ToString();
+                Console.WriteLine($"[GetMyNewsAsync] Found UserId: {userId} for AccountId: {authorId}");
+
+                // Step 2: Get news by UserId (assuming News.AuthorId stores UserId)
+                var news = await _newsRepository.GetNewsByAuthorAsync(userId);
+                Console.WriteLine($"[GetMyNewsAsync] Found {news.Count} news items for UserId: {userId}");
+                
                 var paginatedNews = PaginateNews(news, pagination);
+                Console.WriteLine($"[GetMyNewsAsync] After pagination: {paginatedNews.Items.Count} items, TotalPages: {paginatedNews.TotalPages}");
+                
                 return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
             }
             catch (Exception ex)
             {
+                Console.WriteLine($"[GetMyNewsAsync] Exception: {ex.Message}\n{ex.StackTrace}");
                 return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Fail(500, "An error occurred while retrieving your news.");
             }
+        }
+
+        public async Task<User?> GetUserByAccountId(string accountId)
+        {
+            return await _mongoDbContext.Users.Find(u => u.AccountId == accountId).FirstOrDefaultAsync();
         }
     }
 } 
