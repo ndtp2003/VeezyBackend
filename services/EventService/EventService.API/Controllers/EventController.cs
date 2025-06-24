@@ -319,6 +319,25 @@ namespace EventService.API.Controllers
             return Ok(result);
         }
 
+        // NEW: Get events assigned to collaborator
+        [HttpGet("collaborator/my-events")]
+        [Authorize(Roles = "Collaborator,Admin")]
+        public async Task<ActionResult<ApiResponse<List<EventResponseDto>>>> GetMyAssignedEvents()
+        {
+            var collaboratorAccountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(collaboratorAccountId))
+            {
+                return BadRequest(ApiResponse<List<EventResponseDto>>.Fail(400, "Invalid token: missing user id"));
+            }
+
+            var result = await _eventService.GetEventsByCollaboratorAsync(collaboratorAccountId);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
         [HttpGet("{eventId}/collaborators")]
         public async Task<ActionResult<List<EventCollaboratorResponseDto>>> GetEventCollaboratorsByEventId(string eventId)
         {

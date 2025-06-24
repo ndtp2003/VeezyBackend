@@ -903,7 +903,6 @@ namespace NotificationService.Infrastructure.Services
             }
         }
 
-
         public async Task<ApiResponse<bool>> SendAdminNewReportNotificationAsync(
             string reporterId,
             string reportType,
@@ -912,15 +911,9 @@ namespace NotificationService.Infrastructure.Services
         {
             try
             {
-                // Get reporter's username
-                var reporterAccount = await _mongoDbContext.Accounts
-                    .Find(a => a.AccountId.ToString() == reporterId)
-                    .FirstOrDefaultAsync();
-                var reporterName = reporterAccount?.Username ?? reporterId;
-
                 // Get all admin accounts
                 var adminAccounts = await _mongoDbContext.Accounts
-                    .Find(a => a.Role == Role.Admin)
+                    .Find(a => a.Role == SharedPref.Enums.Role.Admin && a.IsActive)
                     .ToListAsync();
 
                 if (!adminAccounts.Any())
@@ -928,9 +921,9 @@ namespace NotificationService.Infrastructure.Services
                     return ApiResponse<bool>.Success(true, "No admin accounts found");
                 }
 
-                var title = "New Report";
-                var message = $"User {reporterName} has reported a {reportType} with ID {targetId}. Reason: {reason}";
-                var redirectUrl = $"/reports/{targetId}";
+                var title = $"New {reportType} Report";
+                var message = $"A new {reportType.ToLower()} report has been submitted. Reason: {reason}";
+                var redirectUrl = $"/admin/reports/{targetId}";
 
                 var notifications = new List<Notification>();
                 var notificationTasks = new List<Task>();
@@ -965,11 +958,103 @@ namespace NotificationService.Infrastructure.Services
 
                 // Send all real-time notifications
                 await Task.WhenAll(notificationTasks);
+
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
             {
+                return ApiResponse<bool>.Fail(500, $"Error sending notifications to admin: {ex.Message}");
+            }
+        }
+
+        // NEW: Send notification to a single user
+        public async Task<ApiResponse<bool>> SendNotificationToUserAsync(
+            string userId,
+            string title,
+            string message,
+            NotificationType notificationType,
+            string? redirectUrl = null)
+        {
+            try
+            {
+                var notification = new Notification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    UserId = userId,
+                    NotificationTitle = title,
+                    NotificationMessage = message,
+                    NotificationType = notificationType,
+                    IsRead = false,
+                    RedirectUrl = redirectUrl,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                // Save notification to database
+                await _mongoDbContext.Notifications.InsertOneAsync(notification);
+
+                // Send real-time notification
+                await _hubContext.Clients
+                    .Group($"User_{userId}")
+                    .SendAsync("ReceiveNotification", notification);
+
+                return ApiResponse<bool>.Success(true, "Notification sent successfully");
+            }
+            catch (Exception ex)
+            {
                 return ApiResponse<bool>.Fail(500, $"Error sending notification: {ex.Message}");
+            }
+        }
+
+        // NEW: Mark notification as read
+        public async Task<ApiResponse<bool>> MarkAsReadAsync(string notificationId, string userId)
+        {
+            try
+            {
+                var update = Builders<Notification>.Update
+                    .Set(n => n.IsRead, true)
+                    .Set(n => n.ReadAt, DateTime.UtcNow);
+
+                var filter = Builders<Notification>.Filter.And(
+                    Builders<Notification>.Filter.Eq(n => n.NotificationId, Guid.Parse(notificationId)),
+                    Builders<Notification>.Filter.Eq(n => n.UserId, userId)
+                );
+
+                var result = await _mongoDbContext.Notifications.UpdateOneAsync(filter, update);
+
+                if (result.MatchedCount == 0)
+                {
+                    return ApiResponse<bool>.Fail(404, "Notification not found or access denied");
+                }
+
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error marking notification as read: {ex.Message}");
+            }
+        }
+
+        // NEW: Mark all notifications as read for user
+        public async Task<ApiResponse<bool>> MarkAllAsReadAsync(string userId)
+        {
+            try
+            {
+                var update = Builders<Notification>.Update
+                    .Set(n => n.IsRead, true)
+                    .Set(n => n.ReadAt, DateTime.UtcNow);
+
+                var filter = Builders<Notification>.Filter.And(
+                    Builders<Notification>.Filter.Eq(n => n.UserId, userId),
+                    Builders<Notification>.Filter.Eq(n => n.IsRead, false)
+                );
+
+                var result = await _mongoDbContext.Notifications.UpdateManyAsync(filter, update);
+
+                return ApiResponse<bool>.Success(true, $"Marked {result.ModifiedCount} notifications as read");
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error marking notifications as read: {ex.Message}");
             }
         }
     }

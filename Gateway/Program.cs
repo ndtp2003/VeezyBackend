@@ -9,8 +9,8 @@ using Gateway.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Configure default URLs
-builder.WebHost.UseUrls("http://localhost:5000");
+// Configure default URLs to accept connections from all interfaces
+builder.WebHost.UseUrls("http://0.0.0.0:5000");
 
 // Add Ocelot
 builder.Services.AddOcelot();

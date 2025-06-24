@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Net.Http.Headers;
+using Data.Mongo;
+using MongoDB.Driver;
 
 namespace IdentityService.API.Controllers
 {
@@ -15,10 +17,14 @@ namespace IdentityService.API.Controllers
     public class AccountController : ControllerBase
     {
         private readonly IAccountService _accountService;
+        private readonly IUserService _userService;
+        private readonly MongoDbContext _mongoDbContext;
 
-        public AccountController(IAccountService accountService)
+        public AccountController(IAccountService accountService, IUserService userService, MongoDbContext mongoDbContext)
         {
             _accountService = accountService;
+            _userService = userService;
+            _mongoDbContext = mongoDbContext;
         }
 
         [HttpPost("register")]
@@ -596,6 +602,73 @@ namespace IdentityService.API.Controllers
                 return StatusCode(result.Code, result);
             }
             return Ok(result);
+        }
+
+        [Authorize]
+        [HttpPut("user-config")]
+        public async Task<ActionResult<ApiResponse<bool>>> UpdateUserConfig(UserConfigDto configDto)
+        {
+            var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(subClaim))
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
+            }
+
+            if (!Guid.TryParse(subClaim, out Guid accountId))
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: user id is not a valid GUID"));
+            }
+
+            // Get userId from accountId
+            var user = await _mongoDbContext.Users.Find(u => u.AccountId == accountId.ToString()).FirstOrDefaultAsync();
+            if (user == null)
+            {
+                return BadRequest(ApiResponse<bool>.Fail(404, "User profile not found"));
+            }
+
+            var result = await _userService.UpdateUserConfigAsync(user.UserId, configDto);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [Authorize]
+        [HttpPost("upload-avatar")]
+        public async Task<ActionResult<ApiResponse<string>>> UploadAvatar(IFormFile avatarFile)
+        {
+            var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(subClaim))
+            {
+                return BadRequest(ApiResponse<string>.Fail(400, "Invalid token: missing user id"));
+            }
+
+            if (!Guid.TryParse(subClaim, out Guid accountId))
+            {
+                return BadRequest(ApiResponse<string>.Fail(400, "Invalid token: user id is not a valid GUID"));
+            }
+
+            // Get userId from accountId
+            var user = await _mongoDbContext.Users.Find(u => u.AccountId == accountId.ToString()).FirstOrDefaultAsync();
+            if (user == null)
+            {
+                return BadRequest(ApiResponse<string>.Fail(404, "User profile not found"));
+            }
+
+            var result = await _userService.UpdateAvatarUrlAsync(user.UserId, avatarFile);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+
+            return Ok(new ApiResponse<object>
+            {
+                Flag = true,
+                Code = 200,
+                Message = "Avatar uploaded successfully",
+                Data = new { avatarUrl = result.Data }
+            });
         }
     }
 } 

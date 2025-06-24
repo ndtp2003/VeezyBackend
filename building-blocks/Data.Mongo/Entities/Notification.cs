@@ -34,6 +34,11 @@ namespace Data.Mongo.Entities
         [BsonElement("createdAt")]
         public DateTime CreatedAt { get; set; }
 
+        [BsonElement("readAt")]
+        [BsonIgnoreIfNull]
+        public DateTime? ReadAt { get; set; }
+
         public DateTime GetCreatedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(CreatedAt);
+        public DateTime? GetReadAtInVietnamTime() => ReadAt.HasValue ? TimeUtils.ConvertToVietnamTime(ReadAt.Value) : null;
     }
 }

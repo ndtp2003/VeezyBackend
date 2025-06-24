@@ -176,11 +176,11 @@ public class TicketIssuedService : ITicketIssuedService
             var ticket = await _ticketIssuedRepository.GetByQrCodeAsync(qrCode);
             if (ticket == null)
             {
-                return ApiResponse<bool>.Fail("Ticket not found");
+                return ApiResponse<bool>.Fail("TICKET_NOT_FOUND");
             }
             if (ticket.Used is true)
             {
-                return ApiResponse<bool>.Fail("Ticket has already been used");
+                return ApiResponse<bool>.Fail("TICKET_ALREADY_USED");
             }
             ticket.Used = true;
             ticket.CheckedInAt = DateTime.UtcNow;
@@ -188,7 +188,7 @@ public class TicketIssuedService : ITicketIssuedService
             var updateTicket = await _ticketIssuedRepository.UpdateAsync(ticket);
             if (updateTicket == null)
             {
-                return ApiResponse<bool>.Fail("Failed to update ticket status");
+                return ApiResponse<bool>.Fail("UPDATE_FAILED");
             }
             var checkIn = new CheckInLog
             {
@@ -201,14 +201,14 @@ public class TicketIssuedService : ITicketIssuedService
             var checkInLog = await _ticketIssuedRepository.CreateCheckInLogAsync(checkIn);
             if (checkInLog == null)
             {
-                return ApiResponse<bool>.Fail("Failed to create check-in log");
+                return ApiResponse<bool>.Fail("LOG_CREATION_FAILED");
             }
 
             return ApiResponse<bool>.Succeed(true);
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"Failed to get ticket: {ex.Message}");
+            return ApiResponse<bool>.Fail($"CHECKIN_ERROR");
         }
     }
 
@@ -222,6 +222,22 @@ public class TicketIssuedService : ITicketIssuedService
         catch (Exception ex)
         {
             return ApiResponse<List<TicketIssuedResponse>>.Fail($"Failed to get tickets: {ex.Message}");
+        }
+    }
+
+    // NEW: Get check-in history for event
+    public async Task<ApiResponse<List<TicketIssuedResponse>>> GetCheckinHistoryByEventAsync(string eventId)
+    {
+        try
+        {
+            var tickets = await _ticketIssuedRepository.GetByEventIdAsync(eventId);
+            // Only return tickets that have been checked in
+            var checkedInTickets = tickets.Where(t => t.Used && t.CheckedInAt.HasValue).ToList();
+            return ApiResponse<List<TicketIssuedResponse>>.Succeed(checkedInTickets.Select(MapToResponse).ToList());
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<List<TicketIssuedResponse>>.Fail($"Failed to get check-in history: {ex.Message}");
         }
     }
 

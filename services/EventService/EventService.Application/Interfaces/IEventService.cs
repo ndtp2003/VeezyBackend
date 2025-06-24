@@ -40,6 +40,9 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<bool>> RemoveCollaboratorFromEventAsync(Guid eventId, string collaboratorAccountId, string requesterId);
         Task<ApiResponse<bool>> RemoveEventManagerFromEventAsync(Guid eventId, string managerAccountId, string requesterId);
         
+        // NEW: Get events assigned to collaborator
+        Task<ApiResponse<List<EventResponseDto>>> GetEventsByCollaboratorAsync(string collaboratorAccountId);
+        
         // NEW: Send notification to event participants
         Task<ApiResponse<SendNotificationResponseDto>> SendEventNotificationAsync(Guid eventId, SendNotificationDto notificationDto, string senderId);
         Task<ApiResponse<List<EmailLogDto>>> GetEventEmailHistoryAsync(Guid eventId, PaginationRequestDto pagination);

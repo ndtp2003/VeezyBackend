@@ -9,10 +9,13 @@ namespace IdentityService.Application.DTOs.Responses
         public Guid AccountId { get; set; }
         public Guid UserId { get; set; }
         public string Username { get; set; } = null!;
+        public string FullName { get; set; } = null!;
         public string Email { get; set; } = null!;
         public string? Phone { get; set; }
         public Role Role { get; set; }
         public Gender Gender { get; set; }
+        public DateTime? Dob { get; set; }
+        public string? Location { get; set; }
         public string? Avatar { get; set; }
         public bool IsActive { get; set; }
         public bool IsEmailVerified { get; set; }

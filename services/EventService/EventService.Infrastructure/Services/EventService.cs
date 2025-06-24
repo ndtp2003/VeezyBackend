@@ -1543,5 +1543,20 @@ namespace EventService.Infrastructure.Services
                 UpdatedAt = comment.GetUpdatedAtInVietnamTime()
             };
         }
+
+        // NEW: Get events assigned to collaborator
+        public async Task<ApiResponse<List<EventResponseDto>>> GetEventsByCollaboratorAsync(string collaboratorAccountId)
+        {
+            try
+            {
+                var events = await _eventRepository.GetEventsByCollaboratorAsync(collaboratorAccountId);
+                var eventResponseDtos = events.Select(EventMappingProfile.MapToResponseDto).ToList();
+                return ApiResponse<List<EventResponseDto>>.Success(eventResponseDtos);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<List<EventResponseDto>>.Fail(500, "An error occurred while retrieving events assigned to collaborator.");
+            }
+        }
     }
 } 

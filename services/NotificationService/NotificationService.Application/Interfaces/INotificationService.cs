@@ -6,7 +6,17 @@ namespace NotificationService.Application.Interfaces
 {
     public interface INotificationService
     {
-        Task<ApiResponse<PaginatedResponseDto<NotificationResponseDto>>> GetUserNotificationsAsync(string userId, int page, int pageSize);
+        Task<ApiResponse<PaginatedResponseDto<NotificationResponseDto>>> GetUserNotificationsAsync(
+            string userId,
+            int page = 1,
+            int pageSize = 10);
+
+        // NEW: Mark notification as read
+        Task<ApiResponse<bool>> MarkAsReadAsync(string notificationId, string userId);
+        
+        // NEW: Mark all notifications as read for user
+        Task<ApiResponse<bool>> MarkAllAsReadAsync(string userId);
+
         Task<ApiResponse<PaginatedResponseDto<NotificationResponseDto>>> GetAllNotificationsAsync(int page, int pageSize);
         
         // New methods for event manager notifications
@@ -91,5 +101,13 @@ namespace NotificationService.Application.Interfaces
             string reportType,
             Guid targetId,
             string reason);
+
+        // Send notification to a single user
+        Task<ApiResponse<bool>> SendNotificationToUserAsync(
+            string userId,
+            string title,
+            string message,
+            NotificationType notificationType,
+            string? redirectUrl = null);
     }
 } 
