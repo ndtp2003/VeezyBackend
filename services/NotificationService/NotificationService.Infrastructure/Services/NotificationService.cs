@@ -1024,7 +1024,9 @@ namespace NotificationService.Infrastructure.Services
                 {
                     return ApiResponse<bool>.Fail(404, "Notification not found or access denied");
                 }
-             catch (Exception ex)
+                return ApiResponse<bool>.Success(true, "Notification marked as read");
+            }
+            catch (Exception ex)
             {
                 return ApiResponse<bool>.Fail(500, $"Error marking notification as read: {ex.Message}");
             }

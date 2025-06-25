@@ -1556,6 +1556,8 @@ namespace EventService.Infrastructure.Services
             catch (Exception ex)
             {
                 return ApiResponse<List<EventResponseDto>>.Fail(500, "An error occurred while retrieving events assigned to collaborator.");
+            }
+        }
         public async Task<ApiResponse<List<CommentResponseDto>>> GetCommentsByUserIdAsync(string userId)
         {
             try

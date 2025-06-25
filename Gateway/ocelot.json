@@ -486,20 +486,26 @@
         "AuthenticationOptions": {
             "AuthenticationProviderKey": "",
             "AllowedScopes": []
-      "DownstreamPathTemplate": "/api/Report/{everything}",
-      "DownstreamScheme": "http",
-      "DownstreamHostAndPorts": [
-        {
-          "Host": "localhost",
-          "Port": 5008
+        },
+        "DownstreamHeaderTransform": {
+            "Authorization": ""
         }
-      ],
-      "UpstreamPathTemplate": "/api/Report/{everything}",
-      "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
-      "AuthenticationOptions": {
-        "AuthenticationProviderKey": "",
-        "AllowedScopes": []
-      }
+    },
+    {
+        "DownstreamPathTemplate": "/api/Report/{everything}",
+        "DownstreamScheme": "http",
+        "DownstreamHostAndPorts": [
+            {
+                "Host": "localhost",
+                "Port": 5008
+            }
+        ],
+        "UpstreamPathTemplate": "/api/Report/{everything}",
+        "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
+        "AuthenticationOptions": {
+            "AuthenticationProviderKey": "",
+            "AllowedScopes": []
+        }
     },
     {
       "DownstreamPathTemplate": "/api/Report/",
