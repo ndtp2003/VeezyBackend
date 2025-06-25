@@ -14,6 +14,8 @@ namespace NotificationService.Application.DTOs.Responses
         public string? RedirectUrl { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime CreatedAtVietnam { get; set; }
+        public DateTime? ReadAt { get; set; }
+        public DateTime? ReadAtVietnam { get; set; }
 
         public static NotificationResponseDto FromEntity(Notification notification)
         {
@@ -27,7 +29,9 @@ namespace NotificationService.Application.DTOs.Responses
                 IsRead = notification.IsRead,
                 RedirectUrl = notification.RedirectUrl,
                 CreatedAt = notification.CreatedAt,
-                CreatedAtVietnam = notification.GetCreatedAtInVietnamTime()
+                CreatedAtVietnam = notification.GetCreatedAtInVietnamTime(),
+                ReadAt = notification.ReadAt,
+                ReadAtVietnam = notification.GetReadAtInVietnamTime()
             };
         }
     }

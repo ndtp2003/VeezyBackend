@@ -20,6 +20,8 @@ namespace IdentityService.Application.DTOs.Requests
         
         public Gender Gender { get; set; }
         
+        public string? Location { get; set; }
+        
         public string? AvatarUrl { get; set; }
     }
 } 

@@ -41,5 +41,36 @@ namespace IdentityService.Infrastructure.Services
             // Return the public URL for the uploaded file
             return $"{_settings.ProjectUrl}/storage/v1/object/public/{bucketName}/{fileName}";
         }
+
+        public async Task<bool> DeleteImageAsync(string imageUrl, string bucketName)
+        {
+            try
+            {
+                // Extract file path from URL
+                var uri = new Uri(imageUrl);
+                var path = uri.AbsolutePath;
+                var filePath = path.Split(new[] { $"/storage/v1/object/public/{bucketName}/" }, StringSplitOptions.None)[1];
+
+                // Create delete request
+                var url = $"{_settings.ProjectUrl}/storage/v1/object/{bucketName}/{filePath}";
+                using var request = new HttpRequestMessage(HttpMethod.Delete, url);
+                request.Headers.Add("apikey", _settings.ApiKey);
+                request.Headers.Add("Authorization", $"Bearer {_settings.ApiKey}");
+
+                var response = await _httpClient.SendAsync(request);
+                
+                if (!response.IsSuccessStatusCode)
+                {
+                    var error = await response.Content.ReadAsStringAsync();
+                    throw new Exception($"Delete failed: {error}");
+                }
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException($"Failed to delete image: {ex.Message}", ex);
+            }
+        }
     }
 } 

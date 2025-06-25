@@ -566,7 +566,8 @@ namespace IdentityService.Infrastructure.Services
                         .Set(u => u.Phone, updateDto.Phone)
                         .Set(u => u.Gender, updateDto.Gender)
                         .Set(u => u.Dob, updateDto.Dob)
-                        .Set(u => u.AvatarUrl, updateDto.AvatarUrl);
+                        .Set(u => u.Location, updateDto.Location);
+                        //.Set(u => u.AvatarUrl, updateDto.AvatarUrl);
 
                     await _mongoDbContext.Users.UpdateOneAsync(u => u.UserId == user.UserId, userUpdate);
                 }

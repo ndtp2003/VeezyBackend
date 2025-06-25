@@ -63,14 +63,9 @@ namespace EventService.Infrastructure.Repositories
 
         public async Task<List<Event>> GetEventsByEventManagerAsync(string accountId)
         {
-            var eventIds = await _eventManagers
-                .Find(em => em.AccountId == accountId)
-                .Project(em => em.EventId)
-                .ToListAsync();
-
-            return eventIds.Count == 0
-                ? new List<Event>()
-                : await _events.Find(e => eventIds.Contains(e.EventId.ToString())).ToListAsync();
+            var eventManagers = await _eventManagers.Find(em => em.AccountId == accountId).ToListAsync();
+            var eventIds = eventManagers.Select(em => Guid.Parse(em.EventId)).ToList();
+            return await _events.Find(e => eventIds.Contains(e.EventId)).ToListAsync();
         }
         /*public async Task<List<EventManager>> GetEventManagersByEventIdAsync(string eventId)
         {
@@ -490,6 +485,23 @@ namespace EventService.Infrastructure.Repositories
             return await _eventManagers.Find(em => em.EventId == eventId && em.AccountId == accountId).FirstOrDefaultAsync();
         }
 
+        // NEW: Get events assigned to collaborator
+        public async Task<List<Event>> GetEventsByCollaboratorAsync(string collaboratorAccountId)
+        {
+            // Get EventCollaborator record for this account
+            var eventCollaborator = await _eventCollabs.Find(ec => ec.AccountId == collaboratorAccountId).FirstOrDefaultAsync();
+            
+            if (eventCollaborator == null || !eventCollaborator.EventId.Any())
+                return new List<Event>();
+
+            // Convert string eventIds to Guid
+            var eventIds = eventCollaborator.EventId.Select(id => Guid.Parse(id)).ToList();
+            
+            // Get events and return only approved, active events
+            var events = await _events.Find(e => eventIds.Contains(e.EventId) 
+                                                && e.IsApproved == EventTime.Approved 
+                                                && e.IsCancelled != true).ToListAsync();
+            return events;
         public async Task<List<Comment>> GetCommentsByUserIdAsync(string userId)
         {
             return await _comments.Find(c => c.UserId == userId && c.IsActive).ToListAsync();

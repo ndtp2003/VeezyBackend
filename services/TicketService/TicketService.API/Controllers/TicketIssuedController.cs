@@ -62,6 +62,14 @@ public class TicketIssuedController : ControllerBase
         return await _ticketIssuedService.GetByEmailAsync(email);
     }
 
+    // NEW: Get check-in history for event
+    [HttpGet("event/{eventId}/checkin-history")]
+    [Authorize(Roles = "Admin,EventManager,Collaborator")]
+    public async Task<ApiResponse<List<TicketIssuedResponse>>> GetCheckinHistoryByEvent(string eventId)
+    {
+        return await _ticketIssuedService.GetCheckinHistoryByEventAsync(eventId);
+    }
+
     /*[HttpPost("checkin")]
     [Authorize(Roles = "Admin,EventManager")]
     public async Task<ApiResponse<TicketIssuedResponse>> UploadImage(IFormFile file)
@@ -80,17 +88,17 @@ public class TicketIssuedController : ControllerBase
                 return ApiResponse<TicketIssuedResponse>.Fail("Invalid file format. Only jpg, jpeg, png, and gif are allowed.");
             }
 
-            // ??c file thành m?ng byte
+            // ??c file thï¿½nh m?ng byte
             using var memoryStream = new MemoryStream();
             await file.CopyToAsync(memoryStream);
             var fileBytes = memoryStream.ToArray();
 
-            // Convert sang base64 và upload
+            // Convert sang base64 vï¿½ upload
             var base64String = Convert.ToBase64String(fileBytes);
             var mimeType = file.ContentType;
             var base64FileData = $"data:{mimeType};base64,{base64String}";
 
-            // T?o tên file v?i GUID
+            // T?o tï¿½n file v?i GUID
             var fileName = $"{Guid.NewGuid()}{extension}";
             
 
@@ -161,20 +169,31 @@ public class TicketIssuedController : ControllerBase
     }
 
     [HttpPost("checkinMobile")]
-    [Authorize(Roles = "Admin,EventManager")]
-    public async Task<ApiResponse<TicketIssuedResponse>> CheckInByQrContent([FromBody] QrContentRequest request)
+    [Authorize(Roles = "Admin,EventManager,Collaborator")]
+    public async Task<ApiResponse<bool>> CheckInByQrContent([FromBody] QrContentRequest request)
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(request.QrContent))
-                return ApiResponse<TicketIssuedResponse>.Fail("QR content is required");
+            var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(subClaim))
+            {
+                return ApiResponse<bool>.Fail("Invalid token: missing user id");
+            }
 
-            var ticketIssuedResponse = await _ticketIssuedService.GetByQrCodeAsync(request.QrContent);
-            return ticketIssuedResponse;
+            if (!Guid.TryParse(subClaim, out Guid accountId))
+            {
+                return ApiResponse<bool>.Fail("Invalid token: user id is not a valid GUID");
+            }
+
+            if (string.IsNullOrWhiteSpace(request.QrContent))
+                return ApiResponse<bool>.Fail("QR content is required");
+
+            var checkinResult = await _ticketIssuedService.CheckinByQrCodeAsync(accountId, request.QrContent);
+            return checkinResult;
         }
         catch (Exception ex)
         {
-            return ApiResponse<TicketIssuedResponse>.Fail("An error occurred during check-in");
+            return ApiResponse<bool>.Fail("An error occurred during check-in");
         }
     }
 

@@ -1,0 +1,240 @@
+using SharedPref.Enums;
+
+namespace AnalyticsService.Application.DTOs.Responses
+{
+    public class AdminDashboardDto
+    {
+        public SystemOverviewDto SystemOverview { get; set; } = new();
+        public FinancialOverviewDto FinancialOverview { get; set; } = new();
+        public UserStatisticsDto UserStatistics { get; set; } = new();
+        public EventStatisticsDto EventStatistics { get; set; } = new();
+        public List<RecentActivityDto> RecentActivities { get; set; } = new();
+        public DateTime GeneratedAt { get; set; } = DateTime.UtcNow;
+    }
+
+    public class SystemOverviewDto
+    {
+        public int TotalUsers { get; set; }
+        public int TotalEvents { get; set; }
+        public int TotalTicketsSold { get; set; }
+        public decimal TotalRevenue { get; set; }
+        public decimal PlatformRevenue { get; set; } // 1% platform fee
+        public int PendingWithdrawals { get; set; }
+        public int PendingEventApprovals { get; set; }
+        public int ActiveEvents { get; set; }
+        public int CompletedEvents { get; set; }
+        
+        // Growth percentages compared to previous period
+        public GrowthMetricsDto Growth { get; set; } = new();
+    }
+
+    public class GrowthMetricsDto
+    {
+        public decimal UsersGrowth { get; set; }
+        public decimal EventsGrowth { get; set; }
+        public decimal RevenueGrowth { get; set; }
+        public decimal TicketsGrowth { get; set; }
+    }
+
+    public class FinancialOverviewDto
+    {
+        public decimal TodayRevenue { get; set; }
+        public decimal WeekRevenue { get; set; }
+        public decimal MonthRevenue { get; set; }
+        public decimal YearRevenue { get; set; }
+        
+        // Detailed revenue timeline
+        public List<RevenueByPeriodDto> RevenueTimeline { get; set; } = new();
+        
+        // Top performing events
+        public List<TopEventRevenueDto> TopEventsByRevenue { get; set; } = new();
+        
+        // Withdrawal statistics
+        public WithdrawalStatisticsDto WithdrawalStats { get; set; } = new();
+        
+        // Platform fee details
+        public PlatformFeeBreakdownDto PlatformFees { get; set; } = new();
+    }
+
+    public class RevenueByPeriodDto
+    {
+        public DateTime Period { get; set; }
+        public decimal Revenue { get; set; }
+        public decimal PlatformFee { get; set; }
+        public int TransactionCount { get; set; }
+        public string PeriodLabel { get; set; } = string.Empty; // "Jan 2024", "Week 1", etc.
+    }
+
+    public class TopEventRevenueDto
+    {
+        public Guid EventId { get; set; }
+        public string EventName { get; set; } = string.Empty;
+        public string EventManagerName { get; set; } = string.Empty;
+        public decimal Revenue { get; set; }
+        public int TicketsSold { get; set; }
+        public DateTime EventDate { get; set; }
+        public EventStatus Status { get; set; }
+    }
+
+    public class WithdrawalStatisticsDto
+    {
+        public int TotalRequests { get; set; }
+        public int PendingRequests { get; set; }
+        public int ApprovedRequests { get; set; }
+        public int RejectedRequests { get; set; }
+        public decimal TotalWithdrawn { get; set; }
+        public decimal PendingAmount { get; set; }
+        public decimal AverageWithdrawalAmount { get; set; }
+        public double AverageProcessingTimeHours { get; set; }
+    }
+
+    public class PlatformFeeBreakdownDto
+    {
+        public decimal TotalCollected { get; set; }
+        public decimal ThisMonth { get; set; }
+        public decimal ThisYear { get; set; }
+        public decimal AveragePerEvent { get; set; }
+        public List<PlatformFeeByEventDto> TopContributingEvents { get; set; } = new();
+    }
+
+    public class PlatformFeeByEventDto
+    {
+        public Guid EventId { get; set; }
+        public string EventName { get; set; } = string.Empty;
+        public decimal FeeCollected { get; set; }
+        public decimal EventRevenue { get; set; }
+    }
+
+    public class UserStatisticsDto
+    {
+        public UserGrowthDto Growth { get; set; } = new();
+        public UserDemographicsDto Demographics { get; set; } = new();
+        public UserActivityDto Activity { get; set; } = new();
+    }
+
+    public class UserGrowthDto
+    {
+        public int NewUsersToday { get; set; }
+        public int NewUsersThisWeek { get; set; }
+        public int NewUsersThisMonth { get; set; }
+        public int NewUsersThisYear { get; set; }
+        public List<UserGrowthByPeriodDto> GrowthChart { get; set; } = new();
+        
+        // User breakdown by role
+        public Dictionary<string, int> UsersByRole { get; set; } = new();
+        public int ActiveUsers { get; set; }
+        public int InactiveUsers { get; set; }
+    }
+
+    public class UserGrowthByPeriodDto
+    {
+        public DateTime Period { get; set; }
+        public int NewUsers { get; set; }
+        public int TotalUsers { get; set; }
+        public string PeriodLabel { get; set; } = string.Empty;
+    }
+
+    public class UserDemographicsDto
+    {
+        public Dictionary<string, int> UsersByGender { get; set; } = new();
+        public Dictionary<string, int> UsersByLocation { get; set; } = new();
+        public Dictionary<string, int> UsersByAgeGroup { get; set; } = new();
+        public double AverageAge { get; set; }
+    }
+
+    public class UserActivityDto
+    {
+        public int DailyActiveUsers { get; set; }
+        public int WeeklyActiveUsers { get; set; }
+        public int MonthlyActiveUsers { get; set; }
+        public List<UserActivityByPeriodDto> ActivityTrend { get; set; } = new();
+    }
+
+    public class UserActivityByPeriodDto
+    {
+        public DateTime Period { get; set; }
+        public int ActiveUsers { get; set; }
+        public int NewUsers { get; set; }
+        public string PeriodLabel { get; set; } = string.Empty;
+    }
+
+    public class EventStatisticsDto
+    {
+        public EventOverviewDto Overview { get; set; } = new();
+        public List<EventByStatusDto> EventsByStatus { get; set; } = new();
+        public List<EventByCategoryDto> EventsByCategory { get; set; } = new();
+        public List<EventPerformanceDto> TopPerformingEvents { get; set; } = new();
+        public EventApprovalMetricsDto ApprovalMetrics { get; set; } = new();
+    }
+
+    public class EventOverviewDto
+    {
+        public int TotalEvents { get; set; }
+        public int EventsThisMonth { get; set; }
+        public int EventsThisYear { get; set; }
+        public int UpcomingEvents { get; set; }
+        public int OngoingEvents { get; set; }
+        public int CompletedEvents { get; set; }
+        public decimal AverageTicketPrice { get; set; }
+        public double AverageEventDuration { get; set; } // in hours
+    }
+
+    public class EventByStatusDto
+    {
+        public EventStatus Status { get; set; }
+        public int Count { get; set; }
+        public decimal Percentage { get; set; }
+    }
+
+    public class EventByCategoryDto
+    {
+        public string CategoryId { get; set; } = string.Empty;
+        public string CategoryName { get; set; } = string.Empty;
+        public int Count { get; set; }
+        public decimal Revenue { get; set; }
+        public int TicketsSold { get; set; }
+    }
+
+    public class EventPerformanceDto
+    {
+        public Guid EventId { get; set; }
+        public string EventName { get; set; } = string.Empty;
+        public string EventManagerName { get; set; } = string.Empty;
+        public decimal Revenue { get; set; }
+        public int TicketsSold { get; set; }
+        public int TotalTickets { get; set; }
+        public decimal SoldPercentage { get; set; }
+        public DateTime EventDate { get; set; }
+        public EventStatus Status { get; set; }
+    }
+
+    public class EventApprovalMetricsDto
+    {
+        public int PendingApprovals { get; set; }
+        public int ApprovedToday { get; set; }
+        public int RejectedToday { get; set; }
+        public int ApprovedThisWeek { get; set; }
+        public int RejectedThisWeek { get; set; }
+        public double AverageApprovalTimeHours { get; set; }
+        public List<EventApprovalTrendDto> ApprovalTrend { get; set; } = new();
+    }
+
+    public class EventApprovalTrendDto
+    {
+        public DateTime Period { get; set; }
+        public int Approved { get; set; }
+        public int Rejected { get; set; }
+        public int Pending { get; set; }
+        public string PeriodLabel { get; set; } = string.Empty;
+    }
+
+    public class RecentActivityDto
+    {
+        public string ActivityType { get; set; } = string.Empty; // "USER_REGISTERED", "EVENT_CREATED", "WITHDRAWAL_REQUESTED", etc.
+        public string Description { get; set; } = string.Empty;
+        public string UserName { get; set; } = string.Empty;
+        public DateTime Timestamp { get; set; }
+        public string RelatedEntityId { get; set; } = string.Empty; // EventId, UserId, etc.
+        public string RelatedEntityType { get; set; } = string.Empty; // "Event", "User", "Withdrawal"
+    }
+} 

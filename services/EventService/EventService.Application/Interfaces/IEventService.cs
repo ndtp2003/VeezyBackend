@@ -11,6 +11,7 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<EventResponseDto>> CreateEventAsync(CreateEventDto createEventDto, string createdBy);
         Task<ApiResponse<EventResponseDto>> GetEventByIdAsync(Guid eventId);
         Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetEventsByCreatorAsync(string creatorId, PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetManagedEventsAsync(string managerId, PaginationRequestDto pagination);
         Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetPendingEventsAsync(PaginationRequestDto pagination);
         Task<ApiResponse<EventResponseDto>> ApproveEventAsync(Guid eventId, ApproveEventDto approveEventDto, string adminId);
         Task<ApiResponse<bool>> CancelEventAsync(Guid eventId, string userId);
@@ -38,6 +39,9 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<EventCollaboratorResponseDto>> GetEventCollaboratorByECIdAsync(string ecId);
         Task<ApiResponse<bool>> RemoveCollaboratorFromEventAsync(Guid eventId, string collaboratorAccountId, string requesterId);
         Task<ApiResponse<bool>> RemoveEventManagerFromEventAsync(Guid eventId, string managerAccountId, string requesterId);
+        
+        // NEW: Get events assigned to collaborator
+        Task<ApiResponse<List<EventResponseDto>>> GetEventsByCollaboratorAsync(string collaboratorAccountId);
         
         // NEW: Send notification to event participants
         Task<ApiResponse<SendNotificationResponseDto>> SendEventNotificationAsync(Guid eventId, SendNotificationDto notificationDto, string senderId);

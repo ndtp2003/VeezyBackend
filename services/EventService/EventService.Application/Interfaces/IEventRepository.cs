@@ -39,6 +39,9 @@ namespace EventService.Application.Interfaces
         Task<List<EventCollaboratorResponseDto>> GetEventCollaboratorsByEventIdAsync(string eventId);
         Task<List<EventManagerResponseDto>> GetEventManagersByEventIdAsync(string eventId);
 
+        // NEW: Get events assigned to collaborator
+        Task<List<Event>> GetEventsByCollaboratorAsync(string collaboratorAccountId);
+
         // New methods for EventCollaborator with List<string> EventId support
         Task<EventCollaborator?> GetEventCollaboratorByAccountIdAsync(string accountId);
         Task<EventCollaborator> UpdateEventCollaboratorAsync(EventCollaborator eventCollaborator);

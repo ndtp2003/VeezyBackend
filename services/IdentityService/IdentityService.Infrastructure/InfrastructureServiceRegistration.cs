@@ -11,13 +11,16 @@ namespace IdentityService.Infrastructure
         {
             // Register repositories
             services.AddScoped<IAccountRepository, AccountRepository>();
+            services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<IVerificationCodeRepository, VerificationCodeRepository>();
+            services.AddScoped<IFollowRepository, FollowRepository>();
 
             // Register services
             services.AddScoped<IAccountService, AccountService>();
             services.AddScoped<IUserService, UserService>();
             services.AddScoped<IEmailService, EmailService>();
             services.AddScoped<IJwtService, JwtService>();
+            services.AddScoped<IFollowService, FollowService>();
 
             return services;
         }

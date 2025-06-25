@@ -473,6 +473,19 @@
       }
     },
     {
+        "DownstreamPathTemplate": "/api/analytics/{everything}",
+        "DownstreamScheme": "http",
+        "DownstreamHostAndPorts": [
+            {
+                "Host": "localhost",
+                "Port": 5006
+            }
+        ],
+        "UpstreamPathTemplate": "/api/analytics/{everything}",
+        "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
+        "AuthenticationOptions": {
+            "AuthenticationProviderKey": "",
+            "AllowedScopes": []
       "DownstreamPathTemplate": "/api/Report/{everything}",
       "DownstreamScheme": "http",
       "DownstreamHostAndPorts": [
@@ -504,6 +517,23 @@
         "AllowedScopes": []
       }
     }
+    //,
+    //{
+    //  "DownstreamPathTemplate": "/api/analytics",
+    //  "DownstreamScheme": "http",
+    //  "DownstreamHostAndPorts": [
+    //    {
+    //      "Host": "localhost",
+    //      "Port": 5006
+    //    }
+    //  ],
+    //  "UpstreamPathTemplate": "/api/analytics",
+    //  "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
+    //  "AuthenticationOptions": {
+    //    "AuthenticationProviderKey": "",
+    //    "AllowedScopes": []
+    //  }
+    //}
   ],
   "GlobalConfiguration": {
     "BaseUrl": "http://localhost:5000"

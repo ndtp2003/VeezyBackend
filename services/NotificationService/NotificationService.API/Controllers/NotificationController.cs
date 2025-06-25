@@ -55,5 +55,43 @@ namespace NotificationService.API.Controllers
             }
             return Ok(result);
         }
+
+        // NEW: Mark notification as read
+        [HttpPut("{notificationId}/read")]
+        public async Task<ActionResult<ApiResponse<bool>>> MarkNotificationAsRead(string notificationId)
+        {
+            var currentUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(currentUserId))
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
+            }
+
+            var result = await _notificationService.MarkAsReadAsync(notificationId, currentUserId);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        // NEW: Mark all notifications as read
+        [HttpPut("user/{userId}/read-all")]
+        public async Task<ActionResult<ApiResponse<bool>>> MarkAllNotificationsAsRead(string userId)
+        {
+            var currentUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var isAdmin = User.IsInRole("Admin");
+
+            if (currentUserId != userId && !isAdmin)
+            {
+                return Forbid();
+            }
+
+            var result = await _notificationService.MarkAllAsReadAsync(userId);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
     }
 } 
