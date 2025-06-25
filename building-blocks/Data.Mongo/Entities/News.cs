@@ -29,7 +29,8 @@ namespace Data.Mongo.Entities
         public string? ImageUrl { get; set; } = null!;
 
         [BsonElement("status")]
-        public bool Status { get; set; }
+        [BsonRepresentation(BsonType.String)]
+        public NewsStatus Status { get; set; }
 
         [BsonElement("createdAt")]
         public DateTime CreatedAt { get; set; }
@@ -37,7 +38,17 @@ namespace Data.Mongo.Entities
         [BsonElement("updatedAt")]
         public DateTime UpdatedAt { get; set; }
 
+        [BsonElement("rejectionReason")]
+        public string? RejectionReason { get; set; }
+
         public DateTime GetCreatedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(CreatedAt);
         public DateTime GetUpdatedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(UpdatedAt);
+    }
+
+    public enum NewsStatus
+    {
+        Pending,
+        Approved,
+        Rejected
     }
 }

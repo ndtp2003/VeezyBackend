@@ -109,5 +109,15 @@ namespace NotificationService.Application.Interfaces
             string message,
             NotificationType notificationType,
             string? redirectUrl = null);
+        Task<ApiResponse<bool>> SendNewsApprovedNotificationAsync(
+            string authorId,
+            string newsTitle,
+            Guid newsId);
+
+        Task<ApiResponse<bool>> SendNewsRejectedNotificationAsync(
+            string authorId,
+            string newsTitle,
+            Guid newsId,
+            string reason);
     }
 } 

@@ -1,0 +1,14 @@
+using Data.Mongo.Entities;
+
+namespace FeedbackService.Application.Interfaces
+{
+    public interface IReportRepository
+    {
+        Task<Report> CreateReportAsync(Report report);
+        Task<Report?> GetReportByIdAsync(Guid reportId);
+        Task<List<Report>> GetReportsByTargetIdAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType);
+        Task<List<Report>> GetReportsByReporterIdAsync(string reporterId);
+        Task<List<Report>> GetAllReportsAsync();
+        Task<Report> UpdateReportStatusAsync(Guid reportId, Data.Mongo.Entities.ReportStatus status);
+    }
+} 

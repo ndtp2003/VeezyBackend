@@ -9,6 +9,8 @@ using NotificationService.Application.Interfaces;
 using System.Text.Json;
 using AutoMapper;
 using EventService.Domain.Models;
+using Data.Mongo;
+using MongoDB.Driver;
 
 namespace EventService.Infrastructure.Services
 {
@@ -18,13 +20,15 @@ namespace EventService.Infrastructure.Services
         private readonly IEventRepository _eventRepository;
         private readonly INotificationService _notificationService;
         private readonly IMapper _mapper;
+        private readonly MongoDbContext _mongoDbContext;
 
-        public NewsService(INewsRepository newsRepository, IEventRepository eventRepository, INotificationService notificationService, IMapper mapper)
+        public NewsService(INewsRepository newsRepository, IEventRepository eventRepository, INotificationService notificationService, IMapper mapper, MongoDbContext mongoDbContext)
         {
             _newsRepository = newsRepository;
             _eventRepository = eventRepository;
             _notificationService = notificationService;
             _mapper = mapper;
+            _mongoDbContext = mongoDbContext;
         }
 
         public async Task<ApiResponse<NewsResponseDto>> CreateNewsAsync(CreateNewsDto newsDto)
@@ -61,7 +65,7 @@ namespace EventService.Infrastructure.Services
                     NewsTitle = newsDto.NewsTitle,
                     NewsDescription = newsDto.NewsDescription,
                     NewsContent = newsDto.NewsContent,
-                    Status = true,
+                    Status = NewsStatus.Pending,
                     ImageUrl = string.IsNullOrWhiteSpace(newsDto.ImageUrl)
                         ? "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/public/avatars/f2247cf7-105b-439d-a2a1-d7490fca53b1.jpg"
                         : newsDto.ImageUrl,
@@ -136,20 +140,7 @@ namespace EventService.Infrastructure.Services
         {
             try
             {
-                var news = await _newsRepository.GetAllNewsActiveAsync();
-                var paginatedNews = PaginateNews(news, pagination);
-                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
-            }
-            catch (Exception ex)
-            {
-                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Fail(500, "An error occurred while retrieving approved news.");
-            }
-        }
-        public async Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetAllNewsInactiveAsync(PaginationRequestDto pagination)
-        {
-            try
-            {
-                var news = await _newsRepository.GetAllNewsInactiveAsync();
+                var news = await _newsRepository.GetNewsByStatusAsync(NewsStatus.Approved);
                 var paginatedNews = PaginateNews(news, pagination);
                 return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
             }
@@ -176,6 +167,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var news = await _newsRepository.GetNewsByEventAsync(eventId);
+                news = news.Where(n => n.Status == NewsStatus.Approved).ToList();
                 var paginatedNews = PaginateNews(news, pagination);
                 return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
             }
@@ -202,36 +194,20 @@ namespace EventService.Infrastructure.Services
         {
             try
             {
-                var existingNews = await _newsRepository.GetNewsByIdAsync(newsId);
-                if (existingNews == null)
+                var news = await _newsRepository.GetNewsByIdAsync(newsId);
+                if (news == null)
                     return ApiResponse<NewsResponseDto>.Fail(404, $"News with ID {newsId} not found.");
 
-                if (!string.IsNullOrWhiteSpace(newsDto.EventId))
-                {
-                    Guid eventId = Guid.Parse(newsDto.EventId);
-                    var eventDetail = _eventRepository.GetEventByIdAsync(eventId);
-                    if (eventDetail != null)
-                    {
-                        return ApiResponse<NewsResponseDto>.Fail(404, $"Event with ID {newsDto.EventId} not found.");
-                    }
-                }
+                // Luôn cập nhật AuthorId bằng userId đã được lấy từ token ở controller
+                news.AuthorId = newsDto.AuthorId;
+                news.NewsTitle = newsDto.NewsTitle;
+                news.NewsDescription = newsDto.NewsDescription;
+                news.NewsContent = newsDto.NewsContent;
+                news.ImageUrl = newsDto.ImageUrl;
+                news.UpdatedAt = DateTime.UtcNow;
 
-                bool check = await _eventRepository.CheckUserExist(newsDto.AuthorId);
-                if (!check)
-                {
-                    return ApiResponse<NewsResponseDto>.Fail(404, $"User with ID {newsDto.AuthorId} not found.");
-                }
-
-                existingNews.NewsDescription = newsDto.NewsDescription;
-                existingNews.NewsContent = newsDto.NewsContent;
-                existingNews.NewsTitle = newsDto.NewsTitle;
-                existingNews.UpdatedAt = DateTime.UtcNow;
-                existingNews.Status = newsDto.Status;
-                existingNews.EventId = newsDto.EventId;
-
-
-                var result = await _newsRepository.UpdateNewsAsync(existingNews);
-                return ApiResponse<NewsResponseDto>.Success(NewsMappingProfile.MapToResponseDto(result));
+                await _newsRepository.UpdateNewsAsync(news);
+                return ApiResponse<NewsResponseDto>.Success(NewsMappingProfile.MapToResponseDto(news));
             }
             catch (Exception ex)
             {
@@ -444,6 +420,111 @@ namespace EventService.Infrastructure.Services
             {
                 return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Fail(500, "An error occurred while retrieving news from followed event managers.");
             }
+        }
+
+        public async Task<ApiResponse<NewsResponseDto>> ApproveNewsAsync(Guid newsId)
+        {
+            try
+            {
+                var news = await _newsRepository.GetNewsByIdAsync(newsId);
+                if (news == null)
+                    return ApiResponse<NewsResponseDto>.Fail(404, $"News with ID {newsId} not found.");
+                if (news.Status == NewsStatus.Approved)
+                    return ApiResponse<NewsResponseDto>.Fail(400, "News is already approved.");
+
+                news.Status = NewsStatus.Approved;
+                news.UpdatedAt = DateTime.UtcNow;
+                await _newsRepository.UpdateNewsAsync(news);
+
+                // Gửi notification cho author
+                await _notificationService.SendNewsApprovedNotificationAsync(news.AuthorId, news.NewsTitle, news.NewsId);
+                return ApiResponse<NewsResponseDto>.Success(NewsMappingProfile.MapToResponseDto(news));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<NewsResponseDto>.Fail(500, "An error occurred while approving the news.");
+            }
+        }
+
+        public async Task<ApiResponse<NewsResponseDto>> RejectNewsAsync(Guid newsId, string rejectionReason)
+        {
+            try
+            {
+                var news = await _newsRepository.GetNewsByIdAsync(newsId);
+                if (news == null)
+                    return ApiResponse<NewsResponseDto>.Fail(404, $"News with ID {newsId} not found.");
+                if (news.Status == NewsStatus.Rejected)
+                    return ApiResponse<NewsResponseDto>.Fail(400, "News is already rejected.");
+
+                news.Status = NewsStatus.Rejected;
+                news.RejectionReason = rejectionReason;
+                news.UpdatedAt = DateTime.UtcNow;
+                await _newsRepository.UpdateNewsAsync(news);
+
+                // Gửi notification cho author
+                await _notificationService.SendNewsRejectedNotificationAsync(news.AuthorId, news.NewsTitle, news.NewsId, rejectionReason);
+                return ApiResponse<NewsResponseDto>.Success(NewsMappingProfile.MapToResponseDto(news));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<NewsResponseDto>.Fail(500, "An error occurred while rejecting the news.");
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetPendingNewsAsync(PaginationRequestDto pagination)
+        {
+            try
+            {
+                var news = await _newsRepository.GetNewsByStatusAsync(NewsStatus.Pending);
+                var paginatedNews = PaginateNews(news, pagination);
+                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Fail(500, "An error occurred while retrieving pending news.");
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetRejectedNewsAsync(PaginationRequestDto pagination)
+        {
+            try
+            {
+                var news = await _newsRepository.GetNewsByStatusAsync(NewsStatus.Rejected);
+                var paginatedNews = PaginateNews(news, pagination);
+                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Fail(500, "An error occurred while retrieving rejected news.");
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetMyNewsAsync(PaginationRequestDto pagination, string authorId)
+        {
+            try
+            {
+                // authorId bây giờ đã là UserId được truyền từ controller
+                Console.WriteLine($"[GetMyNewsAsync] Start. Received UserId: {authorId}, Page: {pagination.Page}, PageSize: {pagination.PageSize}");
+
+                // Step 1: Get news by UserId (assuming News.AuthorId stores UserId)
+                var news = await _newsRepository.GetNewsByAuthorAsync(authorId);
+                Console.WriteLine($"[GetMyNewsAsync] Found {news.Count} news items for UserId: {authorId}");
+                
+                var paginatedNews = PaginateNews(news, pagination);
+                Console.WriteLine($"[GetMyNewsAsync] After pagination: {paginatedNews.Items.Count} items, TotalPages: {paginatedNews.TotalPages}");
+                
+                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[GetMyNewsAsync] Exception: {ex.Message}\n{ex.StackTrace}");
+                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Fail(500, "An error occurred while retrieving your news.");
+            }
+        }
+
+        public async Task<User?> GetUserByAccountId(string accountId)
+        {
+            return await _mongoDbContext.Users.Find(u => u.AccountId == accountId).FirstOrDefaultAsync();
         }
     }
 } 

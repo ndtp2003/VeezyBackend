@@ -470,5 +470,29 @@ namespace EventService.API.Controllers
             }
             return Ok(result);
         }
+
+        [HttpGet("report/pending")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<List<ReportResponseDto>>>> GetPendingReports()
+        {
+            var result = await _eventService.GetReportsByStatusAsync("Pending");
+            return Ok(result);
+        }
+
+        [HttpGet("report/approved")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<List<ReportResponseDto>>>> GetApprovedReports()
+        {
+            var result = await _eventService.GetReportsByStatusAsync("Approved");
+            return Ok(result);
+        }
+
+        [HttpGet("report/rejected")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<List<ReportResponseDto>>>> GetRejectedReports()
+        {
+            var result = await _eventService.GetReportsByStatusAsync("Rejected");
+            return Ok(result);
+        }
     }
 } 

@@ -70,5 +70,8 @@ namespace EventService.Application.Interfaces
         Task<List<Report>> GetReportsByReporterIdAsync(string reporterId);
         Task<List<Report>> GetAllReportsAsync();
         Task<Report> UpdateReportStatusAsync(Guid reportId, Data.Mongo.Entities.ReportStatus status);
+
+        Task<List<Comment>> GetCommentsByUserIdAsync(string userId);
+        Task<List<Comment>> GetAllCommentsAsync();
     }
 } 

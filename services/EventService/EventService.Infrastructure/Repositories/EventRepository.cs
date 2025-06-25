@@ -502,6 +502,13 @@ namespace EventService.Infrastructure.Repositories
                                                 && e.IsApproved == EventTime.Approved 
                                                 && e.IsCancelled != true).ToListAsync();
             return events;
+        public async Task<List<Comment>> GetCommentsByUserIdAsync(string userId)
+        {
+            return await _comments.Find(c => c.UserId == userId && c.IsActive).ToListAsync();
+        }
+        public async Task<List<Comment>> GetAllCommentsAsync()
+        {
+            return await _comments.Find(c => c.IsActive).ToListAsync();
         }
     }
 } 

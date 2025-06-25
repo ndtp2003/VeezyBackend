@@ -1556,6 +1556,43 @@ namespace EventService.Infrastructure.Services
             catch (Exception ex)
             {
                 return ApiResponse<List<EventResponseDto>>.Fail(500, "An error occurred while retrieving events assigned to collaborator.");
+        public async Task<ApiResponse<List<CommentResponseDto>>> GetCommentsByUserIdAsync(string userId)
+        {
+            try
+            {
+                var comments = await _eventRepository.GetCommentsByUserIdAsync(userId);
+                return ApiResponse<List<CommentResponseDto>>.Success(comments.Select(MapToCommentResponseDto).ToList());
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<List<CommentResponseDto>>.Fail(500, "An error occurred while retrieving comments by user.");
+            }
+        }
+
+        public async Task<ApiResponse<List<CommentResponseDto>>> GetAllCommentsAsync()
+        {
+            try
+            {
+                var comments = await _eventRepository.GetAllCommentsAsync();
+                return ApiResponse<List<CommentResponseDto>>.Success(comments.Select(MapToCommentResponseDto).ToList());
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<List<CommentResponseDto>>.Fail(500, "An error occurred while retrieving all comments.");
+            }
+        }
+
+        public async Task<ApiResponse<List<ReportResponseDto>>> GetReportsByStatusAsync(string status)
+        {
+            try
+            {
+                var allReports = await _eventRepository.GetAllReportsAsync();
+                var filtered = allReports.Where(r => r.Status.ToString().Equals(status, StringComparison.OrdinalIgnoreCase)).ToList();
+                return ApiResponse<List<ReportResponseDto>>.Success(filtered.Select(MapToReportResponseDto).ToList());
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<List<ReportResponseDto>>.Fail(500, "An error occurred while retrieving reports by status.");
             }
         }
     }
