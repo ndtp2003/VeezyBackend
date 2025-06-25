@@ -670,5 +670,16 @@ namespace IdentityService.API.Controllers
                 Data = new { avatarUrl = result.Data }
             });
         }
+
+        [HttpPost("{userId}/avatar")]
+        public async Task<ActionResult<ApiResponse<string>>> UpdateAvatar(Guid userId, IFormFile avatarFile)
+        {
+            var result = await _userService.UpdateAvatarUrlAsync(userId, avatarFile);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
     }
 } 

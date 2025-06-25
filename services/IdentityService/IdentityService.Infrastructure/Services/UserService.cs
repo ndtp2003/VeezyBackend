@@ -236,6 +236,9 @@ namespace IdentityService.Infrastructure.Services
                 if (!allowedTypes.Contains(avatarFile.ContentType.ToLower()))
                     return ApiResponse<string>.Fail(400, "Only JPEG, PNG, and GIF files are allowed");
 
+                // Store current avatar URL for deletion later
+                var currentAvatarUrl = user.AvatarUrl;
+
                 // Upload new avatar to Supabase
                 using var stream = avatarFile.OpenReadStream();
                 var fileName = $"{userId}_{DateTime.UtcNow.Ticks}{Path.GetExtension(avatarFile.FileName)}";
@@ -254,12 +257,39 @@ namespace IdentityService.Infrastructure.Services
                 if (!result)
                     return ApiResponse<string>.Fail(500, "Failed to update avatar URL in database");
 
+                // Delete old avatar from Supabase (if it's not a default avatar and exists)
+                if (!string.IsNullOrEmpty(currentAvatarUrl) && IsCustomAvatar(currentAvatarUrl))
+                {
+                    try
+                    {
+                        await _supabaseStorage.DeleteImageAsync(currentAvatarUrl, "avatars");
+                    }
+                    catch (Exception ex)
+                    {
+                        // Log the error but don't fail the update since the new avatar was already uploaded
+                        Console.WriteLine($"Warning: Failed to delete old avatar: {ex.Message}");
+                    }
+                }
+
                 return ApiResponse<string>.Success(newAvatarUrl);
             }
             catch (Exception ex)
             {
                 return ApiResponse<string>.Fail(500, "An error occurred while updating avatar.");
             }
+        }
+
+        private bool IsCustomAvatar(string avatarUrl)
+        {
+            // Check if the avatar is not one of the default system avatars
+            var defaultAvatars = new[]
+            {
+                "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/public/avatars/70105f1a-a136-43dd-b847-6d6278b646db.png", // Male default
+                "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/public/avatars/eb0aca1f-4f71-46d4-90ee-e2b86a4c819f.jpg", // Female/Other default
+                "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/public/avatars/f2247cf7-105b-439d-a2a1-d7490fca53b1.jpg"  // System logo
+            };
+
+            return !defaultAvatars.Contains(avatarUrl);
         }
 
         public async Task<ApiResponse<string>> GetUserAvatarUrlAsync(Guid userId)
