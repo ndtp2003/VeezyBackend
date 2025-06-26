@@ -5,6 +5,7 @@ using System.Text;
 using System.Threading.Tasks;
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Bson;
+using Data.Mongo.Entities;
 
 namespace EventService.Application.DTOs.Requests
 {
@@ -16,7 +17,8 @@ namespace EventService.Application.DTOs.Requests
         public string NewsContent { get; set; } = null!;
         public string AuthorId { get; set; } = null!;
         public string? ImageUrl { get; set; } = null!;
-        public bool Status { get; set; } = true;
+        public NewsStatus IsApprove { get; set; } = NewsStatus.Pending;
+        public bool Status { get; set; } = true; // true = visible, false = hidden
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
     }
