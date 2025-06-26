@@ -40,6 +40,11 @@ namespace EventService.API.Controllers
                 return Unauthorized(new ApiResponse<string> { Flag = false, Code = 401, Message = "User not found." });
             }
             createNewsDto.AuthorId = user.UserId.ToString();
+            // Nếu là Admin thì tự động duyệt
+            if (User.IsInRole("Admin"))
+            {
+                createNewsDto.IsApprove = Data.Mongo.Entities.NewsStatus.Approved;
+            }
             var result = await _newsService.CreateNewsAsync(createNewsDto);
             return Ok(result);
         }

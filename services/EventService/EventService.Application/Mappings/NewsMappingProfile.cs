@@ -35,7 +35,8 @@ namespace EventService.Application.Mappings
                 NewsContent = news.NewsContent,
                 AuthorId = news.AuthorId,
                 ImageUrl = news.ImageUrl,
-                Status = status,
+                Status = news.Status,
+                IsApprove = status,
                 CreatedAt = news.GetCreatedAtInVietnamTime(),
                 UpdatedAt = news.GetUpdatedAtInVietnamTime()
             };
