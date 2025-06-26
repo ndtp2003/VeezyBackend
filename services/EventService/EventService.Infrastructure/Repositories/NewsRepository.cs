@@ -42,17 +42,17 @@ namespace EventService.Infrastructure.Repositories
         {
             return await _news.Find(_ => true).ToListAsync();
         }
-        public async Task<List<News>> GetNewsByStatusAsync(NewsStatus status)
+        public async Task<List<News>> GetNewsByIsApproveAsync(NewsStatus isApprove)
         {
-            return await _news.Find(n => n.Status == status).ToListAsync();
+            return await _news.Find(n => n.IsApprove == isApprove).ToListAsync();
         }
         public async Task<List<News>> GetAllNewsHomeAsync()
         {
-            return await _news.Find(n => n.Status == NewsStatus.Approved).ToListAsync();
+            return await _news.Find(n => n.IsApprove == NewsStatus.Approved && n.Status == true).ToListAsync();
         }
         public async Task<List<News>> GetAllNewsActiveAsync()
         {
-            return await _news.Find(n => n.Status == NewsStatus.Approved).ToListAsync();
+            return await _news.Find(n => n.IsApprove == NewsStatus.Approved && n.Status == true).ToListAsync();
         }
         public async Task<News> UpdateNewsAsync(News news)
         {
@@ -117,7 +117,7 @@ namespace EventService.Infrastructure.Repositories
 
             // Get all news from followed event managers
             var news = await _news
-                .Find(n => followedEventManagers.Select(id => id.ToString()).Contains(n.AuthorId) && n.Status == NewsStatus.Approved)
+                .Find(n => followedEventManagers.Select(id => id.ToString()).Contains(n.AuthorId) && n.IsApprove == NewsStatus.Approved && n.Status == true)
                 .SortByDescending(n => n.CreatedAt)
                 .ToListAsync();
 

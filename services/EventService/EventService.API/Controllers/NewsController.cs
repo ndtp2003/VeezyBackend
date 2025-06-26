@@ -66,7 +66,7 @@ namespace EventService.API.Controllers
             return Ok(result);
         }
 
-        [HttpGet("active")]
+        [HttpGet("approve")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetAllActiveNews([FromQuery] PaginationRequestDto pagination)
         {
             var result = await _newsService.GetAllNewsActiveAsync(pagination);
@@ -102,7 +102,7 @@ namespace EventService.API.Controllers
         }
 
         [HttpGet("my-news")]
-        [Authorize(Roles = "EventManager")]
+        [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetMyNews([FromQuery] PaginationRequestDto pagination)
         {
             var accountId = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -285,6 +285,30 @@ namespace EventService.API.Controllers
         public async Task<ActionResult<ApiResponse<NewsResponseDto>>> RejectNews(Guid newsId, [FromBody] RejectNewsDto dto)
         {
             var result = await _newsService.RejectNewsAsync(newsId, dto.Reason);
+            return Ok(result);
+        }
+
+        [HttpPost("migrate-status")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<bool>>> MigrateNewsStatus()
+        {
+            var result = await _newsService.MigrateNewsStatusToIsApproveAsync();
+            return Ok(result);
+        }
+
+        [HttpPut("{newsId}/hide")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<NewsResponseDto>>> HideNews(Guid newsId)
+        {
+            var result = await _newsService.UpdateNewsStatusAsync(newsId, false);
+            return Ok(result);
+        }
+
+        [HttpPut("{newsId}/show")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<NewsResponseDto>>> ShowNews(Guid newsId)
+        {
+            var result = await _newsService.UpdateNewsStatusAsync(newsId, true);
             return Ok(result);
         }
     }
