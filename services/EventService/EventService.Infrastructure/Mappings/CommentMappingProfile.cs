@@ -12,8 +12,7 @@ namespace EventService.Infrastructure.Mappings
             CreateMap<Comment, CommentResponseDto>();
             CreateMap<CreateCommentDto, Comment>()
                 .ForMember(dest => dest.CommentId, opt => opt.MapFrom(src => Guid.NewGuid()))
-                .ForMember(dest => dest.CreatedAt, opt => opt.MapFrom(src => DateTime.UtcNow))
-                .ForMember(dest => dest.IsActive, opt => opt.MapFrom(src => true));
+                .ForMember(dest => dest.CreatedAt, opt => opt.MapFrom(src => DateTime.UtcNow));
         }
     }
 } 

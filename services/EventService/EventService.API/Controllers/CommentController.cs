@@ -4,6 +4,7 @@ using EventService.Application.DTOs.Requests;
 using EventService.Application.Interfaces;
 using System.Security.Claims;
 using System.Text.Json;
+using System.Net.Http;
 
 namespace EventService.API.Controllers
 {
@@ -13,11 +14,13 @@ namespace EventService.API.Controllers
     {
         private readonly IEventService _eventService;
         private readonly ILogger<CommentController> _logger;
+        private readonly HttpClient _httpClient;
 
-        public CommentController(IEventService eventService, ILogger<CommentController> logger)
+        public CommentController(IEventService eventService, ILogger<CommentController> logger, HttpClient httpClient)
         {
             _eventService = eventService;
             _logger = logger;
+            _httpClient = httpClient;
         }
 
         [HttpPost]
@@ -106,9 +109,18 @@ namespace EventService.API.Controllers
                     return Unauthorized();
                 }
 
+                var isAdmin = User.IsInRole("Admin");
+                _logger.LogInformation("[DeleteComment] IsAdmin: {IsAdmin}", isAdmin);
+
                 _logger.LogInformation("[DeleteComment] Calling EventService.DeleteCommentAsync");
-                var result = await _eventService.DeleteCommentAsync(commentId, accountId);
+                var result = await _eventService.DeleteCommentAsync(commentId, accountId, isAdmin);
                 _logger.LogInformation("[DeleteComment] Service result: {Result}", JsonSerializer.Serialize(result));
+
+                // Xóa report liên quan đến comment này
+                if (result.Flag)
+                {
+                    await _eventService.DeleteReportsByTargetIdAndTypeAsync(commentId.ToString(), Data.Mongo.Entities.ReportTargetType.Comment);
+                }
 
                 return Ok(result);
             }

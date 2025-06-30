@@ -27,12 +27,20 @@ namespace EventService.API.Controllers
         [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<EventResponseDto>>> CreateEvent(CreateEventDto createEventDto)
         {
-            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (string.IsNullOrEmpty(userId))
+            var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(accountId))
             {
                 return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "Invalid token: missing user id"));
             }
 
+            // Convert accountId to userId similar to NewsController
+            var user = await _eventService.GetUserByAccountId(accountId);
+            if (user == null)
+            {
+                return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "User not found"));
+            }
+
+            var userId = user.UserId.ToString();
             var result = await _eventService.CreateEventAsync(createEventDto, userId);
             return Ok(result);
         }
@@ -492,6 +500,24 @@ namespace EventService.API.Controllers
         public async Task<ActionResult<ApiResponse<List<ReportResponseDto>>>> GetRejectedReports()
         {
             var result = await _eventService.GetReportsByStatusAsync("Rejected");
+            return Ok(result);
+        }
+
+        [HttpDelete("{eventId}")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<bool>>> DeleteEvent(Guid eventId)
+        {
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var isAdmin = User.IsInRole("Admin");
+            if (string.IsNullOrEmpty(userId))
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
+            }
+            var result = await _eventService.DeleteEventWithDependenciesAsync(eventId, userId, isAdmin);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
             return Ok(result);
         }
     }

@@ -9,6 +9,9 @@ using System.Security.Claims;
 using Data.Mongo.Entities;
 using EventService.Infrastructure.Services;
 using System.Text.Json;
+using NotificationService.Application.Interfaces;
+using System.Net.Http;
+using SharedPref.Enums;
 
 namespace EventService.API.Controllers
 {
@@ -18,11 +21,13 @@ namespace EventService.API.Controllers
     {
         private readonly INewsService _newsService;
         private readonly IStorageService _storageService;
+        private readonly HttpClient _httpClient;
 
-        public NewsController(INewsService newsService, IStorageService storageService)
+        public NewsController(INewsService newsService, IStorageService storageService, HttpClient httpClient)
         {
             _newsService = newsService;
             _storageService = storageService;
+            _httpClient = httpClient;
         }
 
         [HttpPost]
@@ -191,7 +196,18 @@ namespace EventService.API.Controllers
         [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<bool>>> DeleteNews(Guid newsId)
         {
+            Console.WriteLine($"[DeleteNews] Start. NewsId: {newsId}");
+            
             var result = await _newsService.DeleteNewsAsync(newsId);
+            Console.WriteLine($"[DeleteNews] DeleteNewsAsync result: {result.Flag}, Message: {result.Message}");
+            
+            if (result.Flag)
+            {
+                Console.WriteLine($"[DeleteNews] Calling DeleteReportsByTargetIdAndTypeAsync for newsId: {newsId}");
+                await _newsService.DeleteReportsByTargetIdAndTypeAsync(newsId.ToString(), Data.Mongo.Entities.ReportTargetType.News);
+                Console.WriteLine($"[DeleteNews] DeleteReportsByTargetIdAndTypeAsync completed");
+            }
+            
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);

@@ -38,7 +38,8 @@ namespace EventService.Application.Mappings
                 Status = news.Status,
                 IsApprove = status,
                 CreatedAt = news.GetCreatedAtInVietnamTime(),
-                UpdatedAt = news.GetUpdatedAtInVietnamTime()
+                UpdatedAt = news.GetUpdatedAtInVietnamTime(),
+                RejectionReason = news.RejectionReason
             };
         }
 

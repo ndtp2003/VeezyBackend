@@ -178,24 +178,33 @@ namespace FeedbackService.API.Controllers
             }
         }
 
-        [HttpPut("{reportId}/status")]
-        [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> UpdateReportStatus(Guid reportId, [FromBody] SharedPref.Enums.ReportStatus status)
+        public class UpdateReportStatusDto
         {
-            try
+            public string Note { get; set; } = null!;
+        }
+
+        [HttpPut("{reportId}/approve")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> ApproveReport(Guid reportId, [FromBody] UpdateReportStatusDto dto)
+        {
+            var result = await _reportService.ApproveReportAsync(reportId, dto.Note);
+            if (!result.Flag)
             {
-                var result = await _reportService.UpdateReportStatusAsync(reportId, (Data.Mongo.Entities.ReportStatus)status);
-                if (!result.Flag)
-                {
-                    return BadRequest(result);
-                }
-                return Ok(result);
+                return BadRequest(result);
             }
-            catch (Exception ex)
+            return Ok(result);
+        }
+
+        [HttpPut("{reportId}/reject")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> RejectReport(Guid reportId, [FromBody] UpdateReportStatusDto dto)
+        {
+            var result = await _reportService.RejectReportAsync(reportId, dto.Note);
+            if (!result.Flag)
             {
-                _logger.LogError(ex, "[UpdateReportStatus] Error occurred while updating report status");
-                return StatusCode(500, "An error occurred while updating report status");
+                return BadRequest(result);
             }
+            return Ok(result);
         }
 
         [HttpGet("events")]
@@ -227,6 +236,25 @@ namespace FeedbackService.API.Controllers
         public async Task<IActionResult> GetEventManagerReports()
         {
             var result = await _reportService.GetReportsByTargetIdAsync(string.Empty, Data.Mongo.Entities.ReportTargetType.EventManager);
+            return Ok(result);
+        }
+
+        [HttpDelete("{reportId}")]
+        [Authorize]
+        public async Task<IActionResult> DeleteReport(Guid reportId)
+        {
+            // Lấy userId từ token
+            var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var isAdmin = User.IsInRole("Admin");
+            if (string.IsNullOrEmpty(userId))
+            {
+                return Unauthorized();
+            }
+            var result = await _reportService.DeleteReportAsync(reportId, userId, isAdmin);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
             return Ok(result);
         }
     }

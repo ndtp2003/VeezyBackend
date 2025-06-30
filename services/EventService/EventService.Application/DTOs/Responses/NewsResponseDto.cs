@@ -19,5 +19,6 @@ namespace EventService.Application.DTOs.Responses
         public string IsApprove { get; set; } = null!; // Approved, Pending, Rejected
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
+        public string? RejectionReason { get; set; }
     }
 }
