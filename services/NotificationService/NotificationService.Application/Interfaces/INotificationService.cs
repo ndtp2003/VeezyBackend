@@ -119,5 +119,8 @@ namespace NotificationService.Application.Interfaces
             string newsTitle,
             Guid newsId,
             string reason);
+
+        // NEW: Delete notifications by redirect URL pattern
+        Task<ApiResponse<bool>> DeleteNotificationsByRedirectUrlAsync(string redirectUrlPattern);
     }
 } 

@@ -1111,5 +1111,23 @@ namespace NotificationService.Infrastructure.Services
                 return ApiResponse<bool>.Fail(500, $"Error sending notification: {ex.Message}");
             }
         }
+
+        // NEW: Delete notifications by redirect URL pattern
+        public async Task<ApiResponse<bool>> DeleteNotificationsByRedirectUrlAsync(string redirectUrlPattern)
+        {
+            try
+            {
+                // Create a filter to find notifications with redirectUrl containing the pattern
+                var filter = Builders<Notification>.Filter.Regex(n => n.RedirectUrl, new MongoDB.Bson.BsonRegularExpression(redirectUrlPattern, "i"));
+                
+                var result = await _mongoDbContext.Notifications.DeleteManyAsync(filter);
+                
+                return ApiResponse<bool>.Success(true, $"Successfully deleted {result.DeletedCount} notifications");
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error deleting notifications: {ex.Message}");
+            }
+        }
     }
 } 

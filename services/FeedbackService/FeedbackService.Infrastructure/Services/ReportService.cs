@@ -271,17 +271,49 @@ namespace FeedbackService.Infrastructure.Services
             }
         }
 
-        public async Task<ApiResponse<ReportResponseDto>> UpdateReportStatusAsync(Guid reportId, Data.Mongo.Entities.ReportStatus status)
+        public async Task<ApiResponse<ReportResponseDto>> ApproveReportAsync(Guid reportId, string note)
         {
             try
             {
-                var report = await _reportRepository.UpdateReportStatusAsync(reportId, status);
+                var report = await _reportRepository.UpdateReportStatusAndNoteAsync(reportId, Data.Mongo.Entities.ReportStatus.Resolved, note);
                 return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(report));
             }
             catch (Exception ex)
             {
-                return ApiResponse<ReportResponseDto>.Fail(500, "An error occurred while updating report status.");
+                return ApiResponse<ReportResponseDto>.Fail(500, "An error occurred while approving report.");
             }
+        }
+
+        public async Task<ApiResponse<ReportResponseDto>> RejectReportAsync(Guid reportId, string note)
+        {
+            try
+            {
+                var report = await _reportRepository.UpdateReportStatusAndNoteAsync(reportId, Data.Mongo.Entities.ReportStatus.Rejected, note);
+                return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(report));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<ReportResponseDto>.Fail(500, "An error occurred while rejecting report.");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> DeleteReportAsync(Guid reportId, string userId, bool isAdmin)
+        {
+            var report = await _reportRepository.GetReportByIdAsync(reportId);
+            if (report == null)
+            {
+                return ApiResponse<bool>.Fail(404, "Report not found");
+            }
+            if (!isAdmin && report.ReporterId != userId)
+            {
+                return ApiResponse<bool>.Fail(403, "You are not allowed to delete this report");
+            }
+            var deleted = await _reportRepository.DeleteReportAsync(reportId);
+            if (!deleted)
+            {
+                return ApiResponse<bool>.Fail(500, "Failed to delete report");
+            }
+            return ApiResponse<bool>.Success(true);
         }
 
         private ReportResponseDto MapToReportResponseDto(Report report)
@@ -296,7 +328,8 @@ namespace FeedbackService.Infrastructure.Services
                 Description = report.Description,
                 Status = report.Status,
                 CreatedAt = report.CreatedAt,
-                UpdatedAt = report.UpdatedAt
+                UpdatedAt = report.UpdatedAt,
+                Note = report.Note
             };
         }
     }

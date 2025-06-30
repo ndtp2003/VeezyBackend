@@ -28,9 +28,12 @@ namespace Data.Mongo.Entities
         [BsonElement("imageUrl")]
         public string? ImageUrl { get; set; } = null!;
 
-        [BsonElement("status")]
+        [BsonElement("isApprove")]
         [BsonRepresentation(BsonType.String)]
-        public NewsStatus Status { get; set; }
+        public NewsStatus IsApprove { get; set; }
+
+        [BsonElement("status")]
+        public bool Status { get; set; } = true; // true = visible, false = hidden
 
         [BsonElement("createdAt")]
         public DateTime CreatedAt { get; set; }

@@ -12,6 +12,20 @@ namespace EventService.Application.Mappings
     {
         public static NewsResponseDto MapToResponseDto(News news)
         {
+            string status;
+            if (news.IsApprove == NewsStatus.Approved)
+            {
+                status = "Approved";
+            }
+            else if (news.IsApprove == NewsStatus.Rejected)
+            {
+                status = "Rejected";
+            }
+            else
+            {
+                status = "Pending";
+            }
+
             return new NewsResponseDto
             {
                 NewsId = news.NewsId,
@@ -21,9 +35,11 @@ namespace EventService.Application.Mappings
                 NewsContent = news.NewsContent,
                 AuthorId = news.AuthorId,
                 ImageUrl = news.ImageUrl,
-                Status = news.Status.ToString(),
+                Status = news.Status,
+                IsApprove = status,
                 CreatedAt = news.GetCreatedAtInVietnamTime(),
-                UpdatedAt = news.GetUpdatedAtInVietnamTime()
+                UpdatedAt = news.GetUpdatedAtInVietnamTime(),
+                RejectionReason = news.RejectionReason
             };
         }
 

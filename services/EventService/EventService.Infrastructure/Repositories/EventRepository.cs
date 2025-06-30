@@ -325,7 +325,7 @@ namespace EventService.Infrastructure.Repositories
 
         public async Task<List<Comment>> GetCommentsByEventIdAsync(string eventId)
         {
-            return await _comments.Find(c => c.EventId == eventId && c.IsActive).ToListAsync();
+            return await _comments.Find(c => c.EventId == eventId).ToListAsync();
         }
 
         public async Task<Comment> CreateCommentAsync(Comment comment)
@@ -346,12 +346,8 @@ namespace EventService.Infrastructure.Repositories
 
         public async Task<bool> DeleteCommentAsync(Guid commentId)
         {
-            var update = Builders<Comment>.Update
-                .Set(c => c.IsActive, false)
-                .Set(c => c.UpdatedAt, DateTime.UtcNow);
-            
-            var result = await _comments.UpdateOneAsync(c => c.CommentId == commentId, update);
-            return result.ModifiedCount > 0;
+            var result = await _comments.DeleteOneAsync(c => c.CommentId == commentId);
+            return result.DeletedCount > 0;
         }
 
         /*public async Task<EventManager?> GetEventManagerByIdAsync(string eventManagerId)
@@ -505,11 +501,28 @@ namespace EventService.Infrastructure.Repositories
         }
         public async Task<List<Comment>> GetCommentsByUserIdAsync(string userId)
         {
-            return await _comments.Find(c => c.UserId == userId && c.IsActive).ToListAsync();
+            return await _comments.Find(c => c.UserId == userId).ToListAsync();
         }
         public async Task<List<Comment>> GetAllCommentsAsync()
         {
-            return await _comments.Find(c => c.IsActive).ToListAsync();
+            return await _comments.Find(c => true).ToListAsync();
+        }
+
+        public Task DeleteReportsByTargetIdAndTypeAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType)
+        {
+            throw new NotImplementedException();
+        }
+
+        public async Task<bool> DeleteEventAsync(Guid eventId)
+        {
+            var result = await _events.DeleteOneAsync(e => e.EventId == eventId);
+            return result.DeletedCount > 0;
+        }
+
+        public async Task<long> DeleteCommentsByEventIdAsync(string eventId)
+        {
+            var result = await _comments.DeleteManyAsync(c => c.EventId == eventId);
+            return result.DeletedCount;
         }
 
         public async Task<string?> GetUserNameByIdAsync(string userId)

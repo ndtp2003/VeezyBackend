@@ -49,7 +49,7 @@ namespace EventService.Application.Interfaces
         // Comment methods
         Task<ApiResponse<CommentResponseDto>> CreateCommentAsync(CreateCommentDto createCommentDto, string accountId);
         Task<ApiResponse<CommentResponseDto>> UpdateCommentAsync(Guid commentId, UpdateCommentDto updateCommentDto, string accountId, bool isAdmin);
-        Task<ApiResponse<bool>> DeleteCommentAsync(Guid commentId, string accountId);
+        Task<ApiResponse<bool>> DeleteCommentAsync(Guid commentId, string accountId, bool isAdmin);
         Task<ApiResponse<List<CommentResponseDto>>> GetCommentsByEventIdAsync(string eventId);
         Task<ApiResponse<CommentResponseDto>> GetCommentByIdAsync(Guid commentId);
         Task<ApiResponse<List<CommentResponseDto>>> GetCommentsByUserIdAsync(string userId);
@@ -64,5 +64,16 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<List<ReportResponseDto>>> GetAllReportsAsync();
         Task<ApiResponse<ReportResponseDto>> UpdateReportStatusAsync(Guid reportId, ReportStatus status);
         Task<ApiResponse<List<ReportResponseDto>>> GetReportsByStatusAsync(string status);
+
+        // Xóa report liên quan đến comment hoặc news
+        Task DeleteReportsByTargetIdAndTypeAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType);
+
+        Task<ApiResponse<bool>> DeleteEventWithDependenciesAsync(Guid eventId, string userId, bool isAdmin);
+        
+        // Helper method to get user by accountId
+        Task<User?> GetUserByAccountId(string accountId);
+        
+        // Helper method to get accountId by userId
+        Task<string?> GetAccountIdByUserId(string userId);
     }
 } 

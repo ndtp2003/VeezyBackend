@@ -15,9 +15,10 @@ namespace EventService.Application.DTOs.Responses
         public string NewsContent { get; set; } = null!;
         public string AuthorId { get; set; } = null!;
         public string? ImageUrl { get; set; } = null!;
-        public string Status { get; set; } = null!;
-        public string? AuthorName { get; set; } = null!;
+        public bool Status { get; set; } // true = visible, false = hidden
+        public string IsApprove { get; set; } = null!; // Approved, Pending, Rejected
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
+        public string? RejectionReason { get; set; }
     }
 }

@@ -9,6 +9,9 @@ using System.Security.Claims;
 using Data.Mongo.Entities;
 using EventService.Infrastructure.Services;
 using System.Text.Json;
+using NotificationService.Application.Interfaces;
+using System.Net.Http;
+using SharedPref.Enums;
 
 namespace EventService.API.Controllers
 {
@@ -18,11 +21,13 @@ namespace EventService.API.Controllers
     {
         private readonly INewsService _newsService;
         private readonly IStorageService _storageService;
+        private readonly HttpClient _httpClient;
 
-        public NewsController(INewsService newsService, IStorageService storageService)
+        public NewsController(INewsService newsService, IStorageService storageService, HttpClient httpClient)
         {
             _newsService = newsService;
             _storageService = storageService;
+            _httpClient = httpClient;
         }
 
         [HttpPost]
@@ -40,6 +45,11 @@ namespace EventService.API.Controllers
                 return Unauthorized(new ApiResponse<string> { Flag = false, Code = 401, Message = "User not found." });
             }
             createNewsDto.AuthorId = user.UserId.ToString();
+            // Nếu là Admin thì tự động duyệt
+            if (User.IsInRole("Admin"))
+            {
+                createNewsDto.IsApprove = Data.Mongo.Entities.NewsStatus.Approved;
+            }
             var result = await _newsService.CreateNewsAsync(createNewsDto);
             return Ok(result);
         }
@@ -66,7 +76,7 @@ namespace EventService.API.Controllers
             return Ok(result);
         }
 
-        [HttpGet("active")]
+        [HttpGet("approve")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetAllActiveNews([FromQuery] PaginationRequestDto pagination)
         {
             var result = await _newsService.GetAllNewsActiveAsync(pagination);
@@ -102,7 +112,7 @@ namespace EventService.API.Controllers
         }
 
         [HttpGet("my-news")]
-        [Authorize(Roles = "EventManager")]
+        [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetMyNews([FromQuery] PaginationRequestDto pagination)
         {
             var accountId = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -186,7 +196,18 @@ namespace EventService.API.Controllers
         [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<bool>>> DeleteNews(Guid newsId)
         {
+            Console.WriteLine($"[DeleteNews] Start. NewsId: {newsId}");
+            
             var result = await _newsService.DeleteNewsAsync(newsId);
+            Console.WriteLine($"[DeleteNews] DeleteNewsAsync result: {result.Flag}, Message: {result.Message}");
+            
+            if (result.Flag)
+            {
+                Console.WriteLine($"[DeleteNews] Calling DeleteReportsByTargetIdAndTypeAsync for newsId: {newsId}");
+                await _newsService.DeleteReportsByTargetIdAndTypeAsync(newsId.ToString(), Data.Mongo.Entities.ReportTargetType.News);
+                Console.WriteLine($"[DeleteNews] DeleteReportsByTargetIdAndTypeAsync completed");
+            }
+            
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -285,6 +306,30 @@ namespace EventService.API.Controllers
         public async Task<ActionResult<ApiResponse<NewsResponseDto>>> RejectNews(Guid newsId, [FromBody] RejectNewsDto dto)
         {
             var result = await _newsService.RejectNewsAsync(newsId, dto.Reason);
+            return Ok(result);
+        }
+
+        [HttpPost("migrate-status")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<bool>>> MigrateNewsStatus()
+        {
+            var result = await _newsService.MigrateNewsStatusToIsApproveAsync();
+            return Ok(result);
+        }
+
+        [HttpPut("{newsId}/hide")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<NewsResponseDto>>> HideNews(Guid newsId)
+        {
+            var result = await _newsService.UpdateNewsStatusAsync(newsId, false);
+            return Ok(result);
+        }
+
+        [HttpPut("{newsId}/show")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<NewsResponseDto>>> ShowNews(Guid newsId)
+        {
+            var result = await _newsService.UpdateNewsStatusAsync(newsId, true);
             return Ok(result);
         }
     }

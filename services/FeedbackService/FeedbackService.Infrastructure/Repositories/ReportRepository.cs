@@ -26,7 +26,16 @@ namespace FeedbackService.Infrastructure.Repositories
 
         public async Task<List<Report>> GetReportsByTargetIdAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType)
         {
-            return await _reports.Find(r => r.TargetId == targetId && r.TargetType == targetType).ToListAsync();
+            if (string.IsNullOrEmpty(targetId))
+            {
+                // Lấy tất cả report theo loại
+                return await _reports.Find(r => r.TargetType == targetType).ToListAsync();
+            }
+            else
+            {
+                // Lấy report theo loại và id cụ thể
+                return await _reports.Find(r => r.TargetId == targetId && r.TargetType == targetType).ToListAsync();
+            }
         }
 
         public async Task<List<Report>> GetReportsByReporterIdAsync(string reporterId)
@@ -47,6 +56,23 @@ namespace FeedbackService.Infrastructure.Repositories
 
             await _reports.UpdateOneAsync(r => r.ReportId == reportId, update);
             return await GetReportByIdAsync(reportId) ?? throw new Exception("Report not found");
+        }
+
+        public async Task<Report> UpdateReportStatusAndNoteAsync(Guid reportId, Data.Mongo.Entities.ReportStatus status, string note)
+        {
+            var update = Builders<Report>.Update
+                .Set(r => r.Status, status)
+                .Set(r => r.UpdatedAt, DateTime.UtcNow)
+                .Set("Note", note);
+
+            await _reports.UpdateOneAsync(r => r.ReportId == reportId, update);
+            return await GetReportByIdAsync(reportId) ?? throw new Exception("Report not found");
+        }
+
+        public async Task<bool> DeleteReportAsync(Guid reportId)
+        {
+            var result = await _reports.DeleteOneAsync(r => r.ReportId == reportId);
+            return result.DeletedCount > 0;
         }
     }
 } 

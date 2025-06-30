@@ -28,5 +28,9 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<NewsResponseDto>> ApproveNewsAsync(Guid newsId);
         Task<ApiResponse<NewsResponseDto>> RejectNewsAsync(Guid newsId, string rejectionReason);
         Task<User?> GetUserByAccountId(string accountId);
+        Task<ApiResponse<bool>> MigrateNewsStatusToIsApproveAsync();
+        Task<ApiResponse<NewsResponseDto>> UpdateNewsStatusAsync(Guid newsId, bool status);
+        Task DeleteReportsByTargetIdAndTypeAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType);
+        Task<long> DeleteNewsByEventIdAsync(string eventId);
     }
 } 
