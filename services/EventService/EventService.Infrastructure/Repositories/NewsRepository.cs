@@ -67,29 +67,29 @@ namespace EventService.Infrastructure.Repositories
 
         public async Task<Report> CreateNewsReportAsync(Report report)
         {
-            report.TargetType = ReportTargetType.News;
+            report.TargetType = Data.Mongo.Entities.ReportTargetType.News;
             await _reports.InsertOneAsync(report);
             return report;
         }
 
         public async Task<Report?> GetNewsReportByIdAsync(Guid reportId)
         {
-            return await _reports.Find(r => r.ReportId == reportId && r.TargetType == ReportTargetType.News).FirstOrDefaultAsync();
+            return await _reports.Find(r => r.ReportId == reportId && r.TargetType == Data.Mongo.Entities.ReportTargetType.News).FirstOrDefaultAsync();
         }
 
         public async Task<List<Report>> GetNewsReportsByNewsIdAsync(string newsId)
         {
-            return await _reports.Find(r => r.TargetId == newsId && r.TargetType == ReportTargetType.News).ToListAsync();
+            return await _reports.Find(r => r.TargetId == newsId && r.TargetType == Data.Mongo.Entities.ReportTargetType.News).ToListAsync();
         }
 
         public async Task<List<Report>> GetNewsReportsByReporterIdAsync(string reporterId)
         {
-            return await _reports.Find(r => r.ReporterId == reporterId && r.TargetType == ReportTargetType.News).ToListAsync();
+            return await _reports.Find(r => r.ReporterId == reporterId && r.TargetType == Data.Mongo.Entities.ReportTargetType.News).ToListAsync();
         }
 
         public async Task<List<Report>> GetAllNewsReportsAsync()
         {
-            return await _reports.Find(r => r.TargetType == ReportTargetType.News).ToListAsync();
+            return await _reports.Find(r => r.TargetType == Data.Mongo.Entities.ReportTargetType.News).ToListAsync();
         }
 
         public async Task<Report> UpdateNewsReportStatusAsync(Guid reportId, ReportStatus status)
@@ -98,7 +98,7 @@ namespace EventService.Infrastructure.Repositories
                 .Set(r => r.Status, status)
                 .Set(r => r.UpdatedAt, DateTime.UtcNow);
 
-            await _reports.UpdateOneAsync(r => r.ReportId == reportId && r.TargetType == ReportTargetType.News, update);
+            await _reports.UpdateOneAsync(r => r.ReportId == reportId && r.TargetType == Data.Mongo.Entities.ReportTargetType.News, update);
             return await GetNewsReportByIdAsync(reportId) ?? throw new Exception("Report not found");
         }
 
@@ -122,6 +122,37 @@ namespace EventService.Infrastructure.Repositories
                 .ToListAsync();
 
             return news;
+        }
+
+        public async Task<long> DeleteNewsByEventIdAsync(string eventId)
+        {
+            var result = await _news.DeleteManyAsync(n => n.EventId == eventId);
+            return result.DeletedCount;
+        }
+
+        public async Task DeleteReportsByTargetIdAndTypeAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType)
+        {
+            try
+            {
+                Console.WriteLine($"[NewsRepository.DeleteReportsByTargetIdAndTypeAsync] Start. TargetId: {targetId}, TargetType: {targetType}");
+                
+                var filter = Builders<Report>.Filter.And(
+                    Builders<Report>.Filter.Eq(r => r.TargetId, targetId),
+                    Builders<Report>.Filter.Eq(r => r.TargetType, targetType)
+                );
+                
+                // Đếm số report trước khi xóa
+                var countBefore = await _reports.CountDocumentsAsync(filter);
+                Console.WriteLine($"[NewsRepository.DeleteReportsByTargetIdAndTypeAsync] Found {countBefore} reports to delete");
+                
+                var result = await _reports.DeleteManyAsync(filter);
+                Console.WriteLine($"[NewsRepository.DeleteReportsByTargetIdAndTypeAsync] Deleted {result.DeletedCount} reports");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[NewsRepository.DeleteReportsByTargetIdAndTypeAsync] Error: {ex.Message}");
+                throw;
+            }
         }
     }
 } 

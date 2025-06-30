@@ -25,9 +25,6 @@ namespace Data.Mongo.Entities
         [BsonElement("updatedAt")]
         public DateTime? UpdatedAt { get; set; }
 
-        [BsonElement("isActive")]
-        public bool IsActive { get; set; } = true;
-
         public DateTime GetCreatedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(CreatedAt);
         public DateTime? GetUpdatedAtInVietnamTime() => UpdatedAt.HasValue ? TimeUtils.ConvertToVietnamTime(UpdatedAt.Value) : null;
     }

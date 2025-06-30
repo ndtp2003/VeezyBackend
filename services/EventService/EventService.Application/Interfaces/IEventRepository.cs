@@ -10,6 +10,7 @@ namespace EventService.Application.Interfaces
         Task<bool> CheckUserExist(string userId);
         Task<bool> DeleteEventManagerAsync(string id);
         Task<bool> DeleteEventCollaboratorAsync(string id);
+        Task<bool> DeleteEventAsync(Guid eventId);
         Task<bool> CheckEventManagerExistInEvent(string eventId, string accountId);
         Task<bool> CheckEventCollaboratorExistInEvent(string eventId, string accountId);
         Task<Event> CreateEventAsync(Event @event);
@@ -73,5 +74,10 @@ namespace EventService.Application.Interfaces
 
         Task<List<Comment>> GetCommentsByUserIdAsync(string userId);
         Task<List<Comment>> GetAllCommentsAsync();
+
+        // Xóa report liên quan đến comment hoặc news
+        Task DeleteReportsByTargetIdAndTypeAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType);
+
+        Task<long> DeleteCommentsByEventIdAsync(string eventId);
     }
 } 

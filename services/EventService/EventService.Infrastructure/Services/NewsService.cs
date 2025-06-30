@@ -295,7 +295,7 @@ namespace EventService.Infrastructure.Services
                     ReportId = Guid.NewGuid(),
                     TargetId = newsId.ToString(),
                     ReporterId = reporterId,
-                    TargetType = ReportTargetType.News,
+                    TargetType = Data.Mongo.Entities.ReportTargetType.News,
                     Reason = reportDto.Reason,
                     Status = ReportStatus.Pending,
                     CreatedAt = DateTime.UtcNow
@@ -582,6 +582,29 @@ namespace EventService.Infrastructure.Services
             {
                 return ApiResponse<NewsResponseDto>.Fail(500, "An error occurred while updating the news status.");
             }
+        }
+
+        public async Task DeleteReportsByTargetIdAndTypeAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType)
+        {
+            try
+            {
+                Console.WriteLine($"[DeleteReportsByTargetIdAndTypeAsync] Start. TargetId: {targetId}, TargetType: {targetType}");
+                
+                // Gọi hàm từ NewsRepository
+                await _newsRepository.DeleteReportsByTargetIdAndTypeAsync(targetId, targetType);
+                
+                Console.WriteLine($"[DeleteReportsByTargetIdAndTypeAsync] Completed successfully");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[DeleteReportsByTargetIdAndTypeAsync] Error: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<long> DeleteNewsByEventIdAsync(string eventId)
+        {
+            return await _newsRepository.DeleteNewsByEventIdAsync(eventId);
         }
     }
 } 

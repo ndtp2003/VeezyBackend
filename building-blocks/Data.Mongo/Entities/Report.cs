@@ -35,6 +35,9 @@ namespace Data.Mongo.Entities
         [BsonElement("updatedAt")]
         public DateTime? UpdatedAt { get; set; }
 
+        [BsonElement("note")]
+        public string? Note { get; set; }
+
         public DateTime GetCreatedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(CreatedAt);
         public DateTime? GetUpdatedAtInVietnamTime() => UpdatedAt.HasValue ? TimeUtils.ConvertToVietnamTime(UpdatedAt.Value) : null;
     }

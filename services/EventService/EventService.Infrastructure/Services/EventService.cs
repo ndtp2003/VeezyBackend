@@ -1,5 +1,4 @@
 using Data.Mongo.Entities;
-using EventService.Application.DTOs.Requests;
 using EventService.Application.DTOs.Responses;
 using EventService.Application.Common;
 using EventService.Application.Interfaces;
@@ -11,6 +10,9 @@ using SharedPref.Enums;
 using Microsoft.Extensions.Logging;
 using NotificationService.Application.Interfaces;
 using Data.Mongo;
+using System.Net.Http;
+using System.Net.Http.Json;
+using EventService.Application.DTOs.Requests;
 
 namespace EventService.Infrastructure.Services
 {
@@ -23,6 +25,8 @@ namespace EventService.Infrastructure.Services
         private readonly IFundRepository _fundRepository;
         private readonly IEmailService _emailService;
         private readonly MongoDbContext _mongoContext;
+        private readonly INewsService _newsService;
+        private readonly HttpClient _httpClient;
 
         public EventService(
             IEventRepository eventRepository, 
@@ -31,7 +35,9 @@ namespace EventService.Infrastructure.Services
             INotificationService notificationService,
             IFundRepository fundRepository,
             IEmailService emailService,
-            MongoDbContext mongoContext)
+            MongoDbContext mongoContext,
+            INewsService newsService,
+            HttpClient httpClient)
         {
             _eventRepository = eventRepository;
             _storageService = storageService;
@@ -40,6 +46,8 @@ namespace EventService.Infrastructure.Services
             _fundRepository = fundRepository;
             _emailService = emailService;
             _mongoContext = mongoContext;
+            _newsService = newsService;
+            _httpClient = httpClient;
         }
 
         public async Task<ApiResponse<EventResponseDto>> CreateEventAsync(CreateEventDto createEventDto, string createdBy)
@@ -50,7 +58,7 @@ namespace EventService.Infrastructure.Services
                 _logger.LogInformation("Event details: Name={EventName}, StartAt={StartAt}, EndAt={EndAt}", 
                     createEventDto.EventName, createEventDto.StartAt, createEventDto.EndAt);
 
-                // Validate creator exists
+                // Validate creator exists - using CheckUserExist since createdBy is now userId (converted from accountId)
                 var creatorExists = await _eventRepository.CheckUserExist(createdBy);
                 _logger.LogInformation("Creator existence check: {CreatorExists}", creatorExists);
                 
@@ -301,11 +309,18 @@ namespace EventService.Infrastructure.Services
                 @event.ApprovedAt = DateTime.UtcNow;
                 @event.RejectionReason = approveEventDto.IsApproved == EventTime.Rejected ? approveEventDto.RejectionReason : null;
 
+                var accountId = await GetAccountIdByUserId(@event.CreatedBy);
+                if (string.IsNullOrEmpty(accountId))
+                {
+                    _logger.LogError("Failed to get accountId for userId: {UserId}", @event.CreatedBy);
+                    return ApiResponse<EventResponseDto>.Fail(500, "Failed to get account information for event creator.");
+                }
+
                 var em = new EventManager
                 {
                     EMId = Guid.NewGuid(),
                     EventId = eventId.ToString(),
-                    AccountId = @event.CreatedBy,
+                    AccountId = accountId, // Convert userId to accountId
                     Permisson = Permisson.Owner,
                     AddedBy = adminId,
                     AddedAt = DateTime.UtcNow
@@ -463,8 +478,19 @@ namespace EventService.Infrastructure.Services
                         return ApiResponse<bool>.Fail(403, "Only the event creator or Admin can add new Event Manager.");
                 }
 
+                var newEm = await _eventRepository.GetAccountByAccountId(newEMId);
+                if (newEm == null)
+                    return ApiResponse<bool>.Fail(404, $"Account with ID {newEMId} not found.");
+                if (newEm.Role != Role.EventManager && newEm.Role != Role.Admin)
+                    return ApiResponse<bool>.Fail(403, "Only accounts with Event Manager or Admin role can be added as Event Manager.");
+
+                // Convert newEMId (which is accountId) to userId for comparison with event creator
+                var newEmUser = await GetUserByAccountId(newEMId);
+                if (newEmUser == null)
+                    return ApiResponse<bool>.Fail(404, "User information not found for the specified account.");
+
                 // ✅ PREVENT: Owner không thể là Manager của chính event mình tạo
-                if (@event.CreatedBy == newEMId)
+                if (@event.CreatedBy == newEmUser.UserId.ToString())
                 {
                     return ApiResponse<bool>.Fail(400, "Event owner cannot be added as Event Manager of their own event.");
                 }
@@ -474,17 +500,12 @@ namespace EventService.Infrastructure.Services
                 {
                     return ApiResponse<bool>.Fail(400, "Event Manager already exists for this event.");
                 }
-                var newEm = await _eventRepository.GetAccountByAccountId(newEMId);
-                if (newEm == null)
-                    return ApiResponse<bool>.Fail(404, $"Account with ID {newEMId} not found.");
-                if (newEm.Role != Role.EventManager && newEm.Role != Role.Admin)
-                    return ApiResponse<bool>.Fail(403, "Only accounts with Event Manager or Admin role can be added as Event Manager.");
 
                 var em = new EventManager
                 {
                     EMId = Guid.NewGuid(),
                     EventId = eventId.ToString(),
-                    AccountId = newEMId,
+                    AccountId = newEMId, // Keep as accountId for EventManager table
                     Permisson = Permisson.Manager,
                     AddedBy = eventOwner,
                     AddedAt = DateTime.UtcNow
@@ -1441,11 +1462,18 @@ namespace EventService.Infrastructure.Services
         {
             try
             {
+                // Convert accountId to userId
+                var user = await GetUserByAccountId(accountId);
+                if (user == null)
+                {
+                    return ApiResponse<CommentResponseDto>.Fail(404, "User not found");
+                }
+
                 var comment = new Comment
                 {
                     CommentId = Guid.NewGuid(),
                     EventId = createCommentDto.EventId,
-                    UserId = accountId,
+                    UserId = user.UserId.ToString(), // Use userId instead of accountId
                     Content = createCommentDto.Content,
                     CreatedAt = DateTime.UtcNow
                 };
@@ -1467,8 +1495,16 @@ namespace EventService.Infrastructure.Services
                 if (comment == null)
                     return ApiResponse<CommentResponseDto>.Fail(404, "Comment not found.");
 
-                if (!isAdmin && comment.UserId != accountId)
-                    return ApiResponse<CommentResponseDto>.Fail(403, "You are not authorized to update this comment.");
+                if (!isAdmin)
+                {
+                    // Convert accountId to userId for comparison
+                    var user = await GetUserByAccountId(accountId);
+                    if (user == null)
+                        return ApiResponse<CommentResponseDto>.Fail(404, "User not found");
+                    
+                    if (comment.UserId != user.UserId.ToString())
+                        return ApiResponse<CommentResponseDto>.Fail(403, "You are not authorized to update this comment.");
+                }
 
                 comment.Content = updateCommentDto.Content;
                 comment.UpdatedAt = DateTime.UtcNow;
@@ -1482,24 +1518,27 @@ namespace EventService.Infrastructure.Services
             }
         }
 
-        public async Task<ApiResponse<bool>> DeleteCommentAsync(Guid commentId, string accountId)
+        public async Task<ApiResponse<bool>> DeleteCommentAsync(Guid commentId, string accountId, bool isAdmin)
         {
-            try
+            var comment = await _eventRepository.GetCommentByIdAsync(commentId);
+            if (comment == null)
+                return ApiResponse<bool>.Fail(404, "Comment not found");
+            
+            if (!isAdmin)
             {
-                var comment = await _eventRepository.GetCommentByIdAsync(commentId);
-                if (comment == null)
-                    return ApiResponse<bool>.Fail(404, "Comment not found.");
-
-                if (comment.UserId != accountId)
-                    return ApiResponse<bool>.Fail(403, "You are not authorized to delete this comment.");
-
-                var result = await _eventRepository.DeleteCommentAsync(commentId);
-                return ApiResponse<bool>.Success(result);
+                // Convert accountId to userId for comparison
+                var user = await GetUserByAccountId(accountId);
+                if (user == null)
+                    return ApiResponse<bool>.Fail(404, "User not found");
+                
+                if (comment.UserId != user.UserId.ToString())
+                    return ApiResponse<bool>.Fail(403, "You are not allowed to delete this comment");
             }
-            catch (Exception ex)
-            {
-                return ApiResponse<bool>.Fail(500, "An error occurred while deleting the comment.");
-            }
+            
+            var deleted = await _eventRepository.DeleteCommentAsync(commentId);
+            if (!deleted)
+                return ApiResponse<bool>.Fail(500, "Failed to delete comment");
+            return ApiResponse<bool>.Success(true);
         }
 
         public async Task<ApiResponse<List<CommentResponseDto>>> GetCommentsByEventIdAsync(string eventId)
@@ -1596,6 +1635,87 @@ namespace EventService.Infrastructure.Services
             {
                 return ApiResponse<List<ReportResponseDto>>.Fail(500, "An error occurred while retrieving reports by status.");
             }
+        }
+
+        public async Task DeleteReportsByTargetIdAndTypeAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType)
+        {
+            var filter = Builders<Report>.Filter.And(
+                Builders<Report>.Filter.Eq(r => r.TargetId, targetId),
+                Builders<Report>.Filter.Eq(r => r.TargetType, targetType)
+            );
+            await _mongoContext.Reports.DeleteManyAsync(filter);
+        }
+
+        public async Task<ApiResponse<bool>> DeleteEventWithDependenciesAsync(Guid eventId, string userId, bool isAdmin)
+        {
+            // 1. Lấy event
+            var eventEntity = await _eventRepository.GetEventByIdAsync(eventId);
+            if (eventEntity == null)
+                return ApiResponse<bool>.Fail(404, "Event not found");
+
+            // 2. Kiểm tra quyền
+            if (!isAdmin && eventEntity.CreatedBy != userId)
+                return ApiResponse<bool>.Fail(403, "You are not allowed to delete this event");
+
+            // 3. Kiểm tra đã bán vé chưa (giả lập, cần thay bằng gọi thực tế sang TicketService)
+            int soldTickets = 0;
+            // TODO: Gọi TicketService để lấy số lượng vé đã bán của event này
+            // soldTickets = await _ticketService.GetTotalSoldTicketsByEventIdAsync(eventId);
+            if (soldTickets > 0)
+                return ApiResponse<bool>.Fail(400, "Event already has tickets sold, cannot delete");
+
+            // 4. Xóa các dữ liệu liên quan
+            // Lấy danh sách news và comment trước khi xóa để xóa report và notification
+            var newsList = await _newsService.GetNewsByEventAsync(new PaginationRequestDto { Page = 1, PageSize = 1000 }, eventId.ToString());
+            var comments = await GetCommentsByEventIdAsync(eventId.ToString());
+            
+            // Xóa report và notification liên quan đến news
+            if (newsList.Flag && newsList.Data != null)
+            {
+                foreach (var news in newsList.Data.Items)
+                {
+                    await _newsService.DeleteReportsByTargetIdAndTypeAsync(news.NewsId.ToString(), Data.Mongo.Entities.ReportTargetType.News);
+                    await _notificationService.DeleteNotificationsByRedirectUrlAsync($"/news/{news.NewsId}");
+                }
+            }
+            
+            // Xóa report và notification liên quan đến comment
+            if (comments.Flag && comments.Data != null)
+            {
+                foreach (var comment in comments.Data)
+                {
+                    await DeleteReportsByTargetIdAndTypeAsync(comment.CommentId.ToString(), Data.Mongo.Entities.ReportTargetType.Comment);
+                    await _notificationService.DeleteNotificationsByRedirectUrlAsync($"/comments/{comment.CommentId}");
+                }
+            }
+            
+            // Xóa report và notification liên quan đến event
+            await DeleteReportsByTargetIdAndTypeAsync(eventId.ToString(), Data.Mongo.Entities.ReportTargetType.Event);
+            await _notificationService.DeleteNotificationsByRedirectUrlAsync($"/events/{eventId}");
+            await _notificationService.DeleteNotificationsByRedirectUrlAsync($"/admin/reports/{eventId}");
+            
+            // Xóa tất cả news liên quan đến event
+            await _newsService.DeleteNewsByEventIdAsync(eventId.ToString());
+            // Xóa tất cả comment liên quan đến event
+            await _eventRepository.DeleteCommentsByEventIdAsync(eventId.ToString());
+
+            // 5. Xóa event
+            var deleted = await _eventRepository.DeleteEventAsync(eventId);
+            if (!deleted)
+                return ApiResponse<bool>.Fail(500, "Failed to delete event from database");
+
+            return ApiResponse<bool>.Success(true);
+        }
+
+        public async Task<User?> GetUserByAccountId(string accountId)
+        {
+            return await _mongoContext.Users.Find(u => u.AccountId == accountId).FirstOrDefaultAsync();
+        }
+
+        public async Task<string?> GetAccountIdByUserId(string userId)
+        {
+            var user = await _mongoContext.Users.Find(u => u.UserId.ToString() == userId).FirstOrDefaultAsync();
+            return user?.AccountId;
         }
     }
 } 

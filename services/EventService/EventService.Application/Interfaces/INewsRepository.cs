@@ -15,6 +15,8 @@ namespace EventService.Application.Interfaces
         Task<List<News>> GetAllNewsActiveAsync();
         Task<News> UpdateNewsAsync(News news);
         Task<bool> DeleteNewsAsync(Guid newsId);
+        Task<long> DeleteNewsByEventIdAsync(string eventId);
+        Task DeleteReportsByTargetIdAndTypeAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType);
 
         // Report methods
         Task<Report> CreateNewsReportAsync(Report report);
