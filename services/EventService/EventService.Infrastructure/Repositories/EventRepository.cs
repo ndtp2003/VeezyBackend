@@ -511,5 +511,12 @@ namespace EventService.Infrastructure.Repositories
         {
             return await _comments.Find(c => c.IsActive).ToListAsync();
         }
+
+        public async Task<string?> GetUserNameByIdAsync(string userId)
+        {
+            return await _user.Find(u => u.UserId.ToString() == userId)
+                .Project(u => u.FullName)
+                .FirstOrDefaultAsync();
+        }
     }
 } 
