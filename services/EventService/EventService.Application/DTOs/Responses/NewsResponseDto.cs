@@ -14,6 +14,7 @@ namespace EventService.Application.DTOs.Responses
         public string NewsTitle { get; set; } = null!;
         public string NewsContent { get; set; } = null!;
         public string AuthorId { get; set; } = null!;
+        public string? AuthorName { get; set; } = null!; // For mobile response, to include author's name
         public string? ImageUrl { get; set; } = null!;
         public bool Status { get; set; } // true = visible, false = hidden
         public string IsApprove { get; set; } = null!; // Approved, Pending, Rejected
