@@ -8,39 +8,13 @@ using IdentityService.Application.Interfaces;
 using IdentityService.Infrastructure.Repositories;
 using SharedPref.Hubs;
 using System.Text;
+using Data.Postgre;
+using IdentityService.Infrastructure.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddControllers();
-
-// Add MongoDB
-builder.Services.AddSingleton<MongoDbContext>();
-
-// Add SignalR
-builder.Services.AddSignalR();
-
-// Add Follow Repository
-builder.Services.AddScoped<IFollowRepository, FollowRepository>();
-
-// Add Notification Service
-builder.Services.AddScoped<INotificationService, NotificationServiceImpl>();
-
-// Add JWT Authentication
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
-    {
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
-            ValidIssuer = builder.Configuration["JwtSettings:Issuer"],
-            ValidAudience = builder.Configuration["JwtSettings:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["JwtSettings:Secret"]!))
-        };
-    });
 
 // Add Swagger
 builder.Services.AddEndpointsApiExplorer();
@@ -71,6 +45,45 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
+builder.Services.Configure<MongoDbSettings>(
+builder.Configuration.GetSection("MongoDbSettings"));
+builder.Services.AddSingleton<MongoDbContext>();
+
+//builder.Services.Configure<SupabaseSettings>(
+//builder.Configuration.GetSection("Supabase"));
+
+builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSettings"));
+var jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSettings>()
+    ?? throw new InvalidOperationException("JWT Settings not configured");
+
+// Add MongoDB
+//builder.Services.AddSingleton<MongoDbContext>();
+
+// Add SignalR
+builder.Services.AddSignalR();
+
+// Add Follow Repository
+builder.Services.AddScoped<IFollowRepository, FollowRepository>();
+
+// Add Notification Service
+builder.Services.AddScoped<INotificationService, NotificationServiceImpl>();
+
+// Add JWT Authentication
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = builder.Configuration["JwtSettings:Issuer"],
+            ValidAudience = builder.Configuration["JwtSettings:Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["JwtSettings:Secret"]!))
+        };
+    });
+
 // Add CORS
 builder.Services.AddCors(options =>
 {
@@ -99,8 +112,3 @@ app.MapControllers();
 app.MapHub<NotificationHub>("/hubs/notifications");
 
 app.Run();
-
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-}

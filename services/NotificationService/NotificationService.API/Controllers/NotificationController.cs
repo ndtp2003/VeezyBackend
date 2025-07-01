@@ -26,13 +26,13 @@ namespace NotificationService.API.Controllers
             [FromQuery] int pageSize = 10)
         {
             // Kiểm tra quyền truy cập
-            var currentUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            /*var currentUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             var isAdmin = User.IsInRole("Admin");
 
             if (currentUserId != userId && !isAdmin)
             {
                 return Forbid();
-            }
+            }*/
 
             var result = await _notificationService.GetUserNotificationsAsync(userId, page, pageSize);
             if (!result.Flag)
@@ -43,7 +43,7 @@ namespace NotificationService.API.Controllers
         }
 
         [HttpGet("all")]
-        [Authorize(Roles = "Admin")]
+        //[Authorize(Roles = "Admin")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NotificationResponseDto>>>> GetAllNotifications(
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 10)

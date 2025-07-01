@@ -47,6 +47,7 @@ public class MongoDbContext
         Migrations = _database.GetCollection<Migration>("Migrations");
         VerificationCodes = _database.GetCollection<VerificationCode>("VerificationCodes");
         Comments = _database.GetCollection<Comment>("Comments");
+        KnowledgeChunks = _database.GetCollection<KnowledgeChunk>("KnowledgeChunks");
     }
 
     public IMongoCollection<Account> Accounts { get; }
@@ -82,6 +83,7 @@ public class MongoDbContext
     public IMongoCollection<Migration> Migrations { get; }
     public IMongoCollection<VerificationCode> VerificationCodes { get; }
     public IMongoCollection<Comment> Comments { get; }
+    public IMongoCollection<KnowledgeChunk> KnowledgeChunks { get; }
 
     public IMongoCollection<T> GetCollection<T>(string collectionName)
     {
