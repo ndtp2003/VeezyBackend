@@ -53,7 +53,6 @@ namespace Data.Mongo.Entities
     public enum ReportStatus
     {
         Pending,
-        UnderReview,
         Resolved,
         Rejected
     }

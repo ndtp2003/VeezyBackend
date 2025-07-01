@@ -524,5 +524,19 @@ namespace EventService.Infrastructure.Repositories
             var result = await _comments.DeleteManyAsync(c => c.EventId == eventId);
             return result.DeletedCount;
         }
+
+        public async Task<Event> HideEventAsync(Guid eventId)
+        {
+            var update = Builders<Event>.Update.Set(e => e.IsActive, false);
+            await _events.UpdateOneAsync(e => e.EventId == eventId, update);
+            return await _events.Find(e => e.EventId == eventId).FirstOrDefaultAsync();
+        }
+
+        public async Task<Event> ShowEventAsync(Guid eventId)
+        {
+            var update = Builders<Event>.Update.Set(e => e.IsActive, true);
+            await _events.UpdateOneAsync(e => e.EventId == eventId, update);
+            return await _events.Find(e => e.EventId == eventId).FirstOrDefaultAsync();
+        }
     }
 } 

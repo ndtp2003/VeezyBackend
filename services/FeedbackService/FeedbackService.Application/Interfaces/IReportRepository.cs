@@ -9,6 +9,7 @@ namespace FeedbackService.Application.Interfaces
         Task<List<Report>> GetReportsByTargetIdAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType);
         Task<List<Report>> GetReportsByReporterIdAsync(string reporterId);
         Task<List<Report>> GetAllReportsAsync();
+        Task<List<Report>> GetReportsByStatusAsync(Data.Mongo.Entities.ReportStatus status);
         Task<Report> UpdateReportStatusAsync(Guid reportId, Data.Mongo.Entities.ReportStatus status);
         Task<Report> UpdateReportStatusAndNoteAsync(Guid reportId, Data.Mongo.Entities.ReportStatus status, string note);
         Task<bool> DeleteReportAsync(Guid reportId);

@@ -79,5 +79,9 @@ namespace EventService.Application.Interfaces
         Task DeleteReportsByTargetIdAndTypeAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType);
 
         Task<long> DeleteCommentsByEventIdAsync(string eventId);
+        
+        // Hide/Show event methods
+        Task<Event> HideEventAsync(Guid eventId);
+        Task<Event> ShowEventAsync(Guid eventId);
     }
 } 
