@@ -538,6 +538,7 @@ namespace EventService.Infrastructure.Repositories
             var update = Builders<Event>.Update.Set(e => e.IsActive, true);
             await _events.UpdateOneAsync(e => e.EventId == eventId, update);
             return await _events.Find(e => e.EventId == eventId).FirstOrDefaultAsync();
+        }
 
         public async Task<string?> GetUserNameByIdAsync(string userId)
         {
