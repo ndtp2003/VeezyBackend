@@ -8,5 +8,7 @@ namespace EventService.Application.DTOs.Responses
         public string Content { get; set; } = null!;
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
+        public string? AvatarUrl { get; set; }
+        public string? FullName { get; set; }
     }
 } 

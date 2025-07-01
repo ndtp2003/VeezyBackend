@@ -111,8 +111,24 @@ namespace NotificationService.Infrastructure.Services
             }
         }
 
+        // Helper: Convert accountId (Guid/string) to userId (string)
+        private async Task<string?> ConvertAccountIdToUserIdAsync(object accountId)
+        {
+            if (accountId is Guid guid)
+            {
+                var user = await _followRepository.GetUserByAccountIdAsync(guid);
+                return user?.UserId.ToString();
+            }
+            if (accountId is string str && Guid.TryParse(str, out var guid2))
+            {
+                var user = await _followRepository.GetUserByAccountIdAsync(guid2);
+                return user?.UserId.ToString();
+            }
+            return null;
+        }
+
         public async Task<ApiResponse<bool>> SendEventManagerNotificationAsync(
-            Guid eventManagerId,
+            Guid eventManagerAccountId,
             string title,
             string message,
             NotificationType notificationType,
@@ -120,8 +136,8 @@ namespace NotificationService.Infrastructure.Services
         {
             try
             {
-                // Convert eventManagerId (accountId) to userId
-                var eventManagerUser = await _followRepository.GetUserByAccountIdAsync(eventManagerId);
+                // Convert eventManagerAccountId to userId
+                var eventManagerUser = await _followRepository.GetUserByAccountIdAsync(eventManagerAccountId);
                 if (eventManagerUser == null)
                 {
                     return ApiResponse<bool>.Success(true, "Event manager not found");
@@ -139,14 +155,14 @@ namespace NotificationService.Infrastructure.Services
 
                 foreach (var follow in followers)
                 {
-                    // Get follower user to get accountId for notification
+                    // Get follower user to get userId for notification
                     var followerUser = await _followRepository.GetUserByUserIdAsync(follow.FollowerId);
                     if (followerUser == null) continue;
 
                     var notification = new Notification
                     {
                         NotificationId = Guid.NewGuid(),
-                        UserId = followerUser.AccountId, // Use accountId for notification
+                        UserId = followerUser.UserId.ToString(), // Dùng userId thực sự (string)
                         NotificationTitle = title,
                         NotificationMessage = message,
                         NotificationType = notificationType,
@@ -157,9 +173,9 @@ namespace NotificationService.Infrastructure.Services
 
                     notifications.Add(notification);
 
-                    // Add task to send real-time notification using accountId for SignalR
+                    // Add task to send real-time notification using userId for SignalR
                     notificationTasks.Add(_hubContext.Clients
-                        .Group($"User_{followerUser.AccountId}")
+                        .Group($"User_{followerUser.UserId.ToString()}")
                         .SendAsync("ReceiveNotification", notification));
                 }
 
@@ -181,22 +197,19 @@ namespace NotificationService.Infrastructure.Services
         }
 
         public async Task<ApiResponse<bool>> SendEventManagerNewPostNotificationAsync(
-            Guid eventManagerId,
+            Guid eventManagerAccountId,
             string postTitle,
             Guid postId)
         {
-            // Truy vấn username một lần
-            var eventManagerAccount = await _mongoDbContext.Accounts
-                .Find(a => a.AccountId == eventManagerId)
-                .FirstOrDefaultAsync();
-            var eventManagerName = eventManagerAccount?.Username ?? eventManagerId.ToString();
+            var eventManagerUser = await _followRepository.GetUserByAccountIdAsync(eventManagerAccountId);
+            var eventManagerName = !string.IsNullOrEmpty(eventManagerUser?.FullName) ? eventManagerUser.FullName : eventManagerUser?.AccountId ?? eventManagerAccountId.ToString();
 
             var title = "New Post";
             var message = $"Event manager {eventManagerName} has created a new post: {postTitle}";
             var redirectUrl = $"/posts/{postId}";
 
             return await SendEventManagerNotificationAsync(
-                eventManagerId,
+                eventManagerAccountId,
                 title,
                 message,
                 NotificationType.EventManagerNewPost,
@@ -204,22 +217,19 @@ namespace NotificationService.Infrastructure.Services
         }
 
         public async Task<ApiResponse<bool>> SendEventManagerNewEventNotificationAsync(
-            Guid eventManagerId,
+            Guid eventManagerAccountId,
             string eventName,
             Guid eventId)
         {
-            // Truy vấn username một lần
-            var eventManagerAccount = await _mongoDbContext.Accounts
-                .Find(a => a.AccountId == eventManagerId)
-                .FirstOrDefaultAsync();
-            var eventManagerName = eventManagerAccount?.Username ?? eventManagerId.ToString();
+            var eventManagerUser = await _followRepository.GetUserByAccountIdAsync(eventManagerAccountId);
+            var eventManagerName = !string.IsNullOrEmpty(eventManagerUser?.FullName) ? eventManagerUser.FullName : eventManagerUser?.AccountId ?? eventManagerAccountId.ToString();
 
             var title = "New Event Created";
             var message = $"Event manager {eventManagerName} has created a new event: {eventName}";
             var redirectUrl = $"/events/{eventId}";
 
             return await SendEventManagerNotificationAsync(
-                eventManagerId,
+                eventManagerAccountId,
                 title,
                 message,
                 NotificationType.EventManagerNewEvent,
@@ -227,7 +237,7 @@ namespace NotificationService.Infrastructure.Services
         }
 
         public async Task<ApiResponse<bool>> SendEventManagerUpdateEventNotificationAsync(
-            Guid eventManagerId,
+            Guid eventManagerAccountId,
             string eventName,
             Guid eventId)
         {
@@ -236,7 +246,7 @@ namespace NotificationService.Infrastructure.Services
             var redirectUrl = $"/events/{eventId}";
 
             return await SendEventManagerNotificationAsync(
-                eventManagerId,
+                eventManagerAccountId,
                 title,
                 message,
                 NotificationType.EventManagerUpdateEvent,
@@ -246,16 +256,13 @@ namespace NotificationService.Infrastructure.Services
         public async Task<ApiResponse<bool>> SendAdminNewEventNotificationAsync(
             string eventName,
             Guid eventId,
-            string createdBy)
+            string createdByAccountId)
         {
             try
             {
-                // Chuyển createdBy sang Guid
-                var createdByGuid = Guid.Parse(createdBy);
-                var eventManagerAccount = await _mongoDbContext.Accounts
-                    .Find(a => a.AccountId == createdByGuid)
-                    .FirstOrDefaultAsync();
-                var eventManagerName = eventManagerAccount?.Username ?? createdBy;
+                // Convert createdByAccountId sang userId
+                var eventManagerUser = await ConvertAccountIdToUserIdAsync(createdByAccountId);
+                var eventManagerName = eventManagerUser ?? createdByAccountId;
 
                 // Get all admin accounts
                 var adminAccounts = await _mongoDbContext.Accounts
@@ -276,10 +283,13 @@ namespace NotificationService.Infrastructure.Services
 
                 foreach (var admin in adminAccounts)
                 {
+                    // Convert admin.AccountId sang userId
+                    var adminUser = await ConvertAccountIdToUserIdAsync(admin.AccountId);
+                    if (adminUser == null) continue;
                     var notification = new Notification
                     {
                         NotificationId = Guid.NewGuid(),
-                        UserId = admin.AccountId.ToString(),
+                        UserId = adminUser,
                         NotificationTitle = title,
                         NotificationMessage = message,
                         NotificationType = NotificationType.AdminNewEvent,
@@ -292,7 +302,7 @@ namespace NotificationService.Infrastructure.Services
 
                     // Add task to send real-time notification
                     notificationTasks.Add(_hubContext.Clients
-                        .Group($"User_{admin.AccountId}")
+                        .Group($"User_{adminUser}")
                         .SendAsync("ReceiveNotification", notification));
                 }
 
@@ -314,7 +324,7 @@ namespace NotificationService.Infrastructure.Services
         }
 
         public async Task<ApiResponse<bool>> SendNotificationToUsersAsync(
-            IEnumerable<string> userIds,
+            IEnumerable<string> accountIds,
             string title,
             string message,
             NotificationType notificationType,
@@ -322,7 +332,7 @@ namespace NotificationService.Infrastructure.Services
         {
             try
             {
-                if (!userIds.Any())
+                if (!accountIds.Any())
                 {
                     return ApiResponse<bool>.Success(true, "No users to send notifications to");
                 }
@@ -330,12 +340,14 @@ namespace NotificationService.Infrastructure.Services
                 var notifications = new List<Notification>();
                 var notificationTasks = new List<Task>();
 
-                foreach (var userId in userIds.Distinct()) // Ensure unique userIds
+                foreach (var accountId in accountIds.Distinct())
                 {
+                    var user = await ConvertAccountIdToUserIdAsync(accountId);
+                    if (user == null) continue;
                     var notification = new Notification
                     {
                         NotificationId = Guid.NewGuid(),
-                        UserId = userId,
+                        UserId = user,
                         NotificationTitle = title,
                         NotificationMessage = message,
                         NotificationType = notificationType,
@@ -343,31 +355,68 @@ namespace NotificationService.Infrastructure.Services
                         RedirectUrl = redirectUrl,
                         CreatedAt = DateTime.UtcNow
                     };
-
                     notifications.Add(notification);
-
-                    // Add task to send real-time notification
                     notificationTasks.Add(_hubContext.Clients
-                        .Group($"User_{userId}")
+                        .Group($"User_{user}")
                         .SendAsync("ReceiveNotification", notification));
                 }
 
-                // Save all notifications to database in batches of 100
-                const int batchSize = 100;
-                for (int i = 0; i < notifications.Count; i += batchSize)
+                // Save all notifications to database
+                if (notifications.Any())
                 {
-                    var batch = notifications.Skip(i).Take(batchSize);
-                    await _mongoDbContext.Notifications.InsertManyAsync(batch);
+                    await _mongoDbContext.Notifications.InsertManyAsync(notifications);
                 }
 
                 // Send all real-time notifications
                 await Task.WhenAll(notificationTasks);
 
-                return ApiResponse<bool>.Success(true, $"Successfully sent notifications to {notifications.Count} users");
+                return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
             {
                 return ApiResponse<bool>.Fail(500, $"Error sending notifications: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> SendNotificationToUserAsync(
+            string accountId,
+            string title,
+            string message,
+            NotificationType notificationType,
+            string? redirectUrl = null)
+        {
+            try
+            {
+                var user = await ConvertAccountIdToUserIdAsync(accountId);
+                if (user == null)
+                {
+                    return ApiResponse<bool>.Fail(404, "User not found for notification");
+                }
+                var notification = new Notification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    UserId = user,
+                    NotificationTitle = title,
+                    NotificationMessage = message,
+                    NotificationType = notificationType,
+                    IsRead = false,
+                    RedirectUrl = redirectUrl,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                // Save notification to database
+                await _mongoDbContext.Notifications.InsertOneAsync(notification);
+
+                // Send real-time notification
+                await _hubContext.Clients
+                    .Group($"User_{user}")
+                    .SendAsync("ReceiveNotification", notification);
+
+                return ApiResponse<bool>.Success(true, "Notification sent successfully");
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error sending notification: {ex.Message}");
             }
         }
 
@@ -967,43 +1016,6 @@ namespace NotificationService.Infrastructure.Services
             }
         }
 
-        // NEW: Send notification to a single user
-        public async Task<ApiResponse<bool>> SendNotificationToUserAsync(
-            string userId,
-            string title,
-            string message,
-            NotificationType notificationType,
-            string? redirectUrl = null)
-        {
-            try
-            {
-                var notification = new Notification
-                {
-                    NotificationId = Guid.NewGuid(),
-                    UserId = userId,
-                    NotificationTitle = title,
-                    NotificationMessage = message,
-                    NotificationType = notificationType,
-                    IsRead = false,
-                    RedirectUrl = redirectUrl,
-                    CreatedAt = DateTime.UtcNow
-                };
-
-                // Save notification to database
-                await _mongoDbContext.Notifications.InsertOneAsync(notification);
-
-                // Send real-time notification
-                await _hubContext.Clients
-                    .Group($"User_{userId}")
-                    .SendAsync("ReceiveNotification", notification);
-
-                return ApiResponse<bool>.Success(true, "Notification sent successfully");
-            }
-            catch (Exception ex)
-            {
-                return ApiResponse<bool>.Fail(500, $"Error sending notification: {ex.Message}");
-            }
-        }
         // NEW: Mark notification as read
         public async Task<ApiResponse<bool>> MarkAsReadAsync(string notificationId, string userId)
         {
