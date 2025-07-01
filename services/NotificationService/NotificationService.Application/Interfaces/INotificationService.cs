@@ -104,7 +104,7 @@ namespace NotificationService.Application.Interfaces
 
         // Send notification to a single user
         Task<ApiResponse<bool>> SendNotificationToUserAsync(
-            string userId,
+            string accountId,
             string title,
             string message,
             NotificationType notificationType,

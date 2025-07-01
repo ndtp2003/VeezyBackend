@@ -16,7 +16,9 @@
         WithdrawalApproved = 11,
         WithdrawalRejected = 12,
         AdminWithdrawalRequest = 13,        
-        Other = 14
+        ReportResolved = 14,
+        ReportRejected = 15,
+        Other = 16
     }
 }
 

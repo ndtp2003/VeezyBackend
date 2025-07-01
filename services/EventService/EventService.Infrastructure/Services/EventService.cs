@@ -1296,6 +1296,32 @@ namespace EventService.Infrastructure.Services
                 };
 
                 var result = await _eventRepository.CreateReportAsync(report);
+
+                // Send notification to admin
+                try
+                {
+                    _logger.LogInformation("[ReportEventAsync] Sending notification to admin about new report");
+                    var payload = new {
+                        reporterId = reporterId,
+                        reportType = "Event",
+                        targetId = eventId,
+                        reason = reportDto.Reason
+                    };
+                    var response = await _httpClient.PostAsJsonAsync("/api/notifications/admin-report", payload);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        _logger.LogWarning($"[ReportEventAsync] Failed to send notification to admin. StatusCode: {response.StatusCode}");
+                    }
+                    else
+                    {
+                        _logger.LogInformation("[ReportEventAsync] Successfully sent notification to admin");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "[ReportEventAsync] Error sending notification to admin");
+                }
+
                 return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(result));
             }
             catch (Exception ex)
@@ -1325,6 +1351,32 @@ namespace EventService.Infrastructure.Services
                 };
 
                 var result = await _eventRepository.CreateReportAsync(report);
+
+                // Send notification to admin
+                try
+                {
+                    _logger.LogInformation("[ReportEventManagerAsync] Sending notification to admin about new report");
+                    var payload = new {
+                        reporterId = reporterId,
+                        reportType = "EventManager",
+                        targetId = eventManagerId,
+                        reason = reportDto.Reason
+                    };
+                    var response = await _httpClient.PostAsJsonAsync("/api/notifications/admin-report", payload);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        _logger.LogWarning($"[ReportEventManagerAsync] Failed to send notification to admin. StatusCode: {response.StatusCode}");
+                    }
+                    else
+                    {
+                        _logger.LogInformation("[ReportEventManagerAsync] Successfully sent notification to admin");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "[ReportEventManagerAsync] Error sending notification to admin");
+                }
+
                 return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(result));
             }
             catch (Exception ex)
@@ -1359,16 +1411,16 @@ namespace EventService.Infrastructure.Services
                 try
                 {
                     _logger.LogInformation("[ReportCommentAsync] Sending notification to admin about new report");
-                    var notificationResult = await _notificationService.SendAdminNewReportNotificationAsync(
-                        reporterId,
-                        "Comment",
-                        commentId,
-                        reportDto.Reason
-                    );
-
-                    if (!notificationResult.Flag)
+                    var payload = new {
+                        reporterId = reporterId,
+                        reportType = "Comment",
+                        targetId = commentId,
+                        reason = reportDto.Reason
+                    };
+                    var response = await _httpClient.PostAsJsonAsync("/api/notifications/admin-report", payload);
+                    if (!response.IsSuccessStatusCode)
                     {
-                        _logger.LogWarning("[ReportCommentAsync] Failed to send notification to admin. Error: {Error}", notificationResult.Message);
+                        _logger.LogWarning($"[ReportCommentAsync] Failed to send notification to admin. StatusCode: {response.StatusCode}");
                     }
                     else
                     {
@@ -1479,7 +1531,11 @@ namespace EventService.Infrastructure.Services
                 };
 
                 var result = await _eventRepository.CreateCommentAsync(comment);
-                return ApiResponse<CommentResponseDto>.Success(MapToCommentResponseDto(result));
+                // Trả về kèm avatarUrl và fullName
+                var response = MapToCommentResponseDto(result);
+                response.AvatarUrl = user.AvatarUrl;
+                response.FullName = user.FullName;
+                return ApiResponse<CommentResponseDto>.Success(response);
             }
             catch (Exception ex)
             {
@@ -1546,7 +1602,16 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var comments = await _eventRepository.GetCommentsByEventIdAsync(eventId);
-                return ApiResponse<List<CommentResponseDto>>.Success(comments.Select(MapToCommentResponseDto).ToList());
+                var commentDtos = new List<CommentResponseDto>();
+                foreach (var comment in comments)
+                {
+                    var dto = MapToCommentResponseDto(comment);
+                    var user = await _mongoContext.Users.Find(u => u.UserId.ToString() == comment.UserId).FirstOrDefaultAsync();
+                    dto.AvatarUrl = user?.AvatarUrl;
+                    dto.FullName = user?.FullName;
+                    commentDtos.Add(dto);
+                }
+                return ApiResponse<List<CommentResponseDto>>.Success(commentDtos);
             }
             catch (Exception ex)
             {
@@ -1561,8 +1626,11 @@ namespace EventService.Infrastructure.Services
                 var comment = await _eventRepository.GetCommentByIdAsync(commentId);
                 if (comment == null)
                     return ApiResponse<CommentResponseDto>.Fail(404, "Comment not found.");
-
-                return ApiResponse<CommentResponseDto>.Success(MapToCommentResponseDto(comment));
+                var dto = MapToCommentResponseDto(comment);
+                var user = await _mongoContext.Users.Find(u => u.UserId.ToString() == comment.UserId).FirstOrDefaultAsync();
+                dto.AvatarUrl = user?.AvatarUrl;
+                dto.FullName = user?.FullName;
+                return ApiResponse<CommentResponseDto>.Success(dto);
             }
             catch (Exception ex)
             {
@@ -1602,7 +1670,16 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var comments = await _eventRepository.GetCommentsByUserIdAsync(userId);
-                return ApiResponse<List<CommentResponseDto>>.Success(comments.Select(MapToCommentResponseDto).ToList());
+                var commentDtos = new List<CommentResponseDto>();
+                var user = await _mongoContext.Users.Find(u => u.UserId.ToString() == userId).FirstOrDefaultAsync();
+                foreach (var comment in comments)
+                {
+                    var dto = MapToCommentResponseDto(comment);
+                    dto.AvatarUrl = user?.AvatarUrl;
+                    dto.FullName = user?.FullName;
+                    commentDtos.Add(dto);
+                }
+                return ApiResponse<List<CommentResponseDto>>.Success(commentDtos);
             }
             catch (Exception ex)
             {
@@ -1615,7 +1692,16 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var comments = await _eventRepository.GetAllCommentsAsync();
-                return ApiResponse<List<CommentResponseDto>>.Success(comments.Select(MapToCommentResponseDto).ToList());
+                var commentDtos = new List<CommentResponseDto>();
+                foreach (var comment in comments)
+                {
+                    var dto = MapToCommentResponseDto(comment);
+                    var user = await _mongoContext.Users.Find(u => u.UserId.ToString() == comment.UserId).FirstOrDefaultAsync();
+                    dto.AvatarUrl = user?.AvatarUrl;
+                    dto.FullName = user?.FullName;
+                    commentDtos.Add(dto);
+                }
+                return ApiResponse<List<CommentResponseDto>>.Success(commentDtos);
             }
             catch (Exception ex)
             {

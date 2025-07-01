@@ -4,19 +4,18 @@ using FeedbackService.Application.DTOs.Responses;
 using FeedbackService.Application.Common;
 using FeedbackService.Application.Interfaces;
 using Microsoft.Extensions.Logging;
+using SharedPref.Enums;
 
 namespace FeedbackService.Infrastructure.Services
 {
     public class ReportService : IReportService
     {
         private readonly IReportRepository _reportRepository;
-        private readonly INotificationService _notificationService;
         private readonly ILogger<ReportService> _logger;
 
-        public ReportService(IReportRepository reportRepository, INotificationService notificationService, ILogger<ReportService> logger)
+        public ReportService(IReportRepository reportRepository, ILogger<ReportService> logger)
         {
             _reportRepository = reportRepository;
-            _notificationService = notificationService;
             _logger = logger;
         }
 
@@ -37,33 +36,6 @@ namespace FeedbackService.Infrastructure.Services
                 };
 
                 var result = await _reportRepository.CreateReportAsync(report);
-
-                // Send notification to admin
-                try
-                {
-                    _logger.LogInformation("[ReportEventAsync] Sending notification to admin about new report");
-                    var notificationResult = await _notificationService.SendAdminNewReportNotificationAsync(
-                        reporterId,
-                        "Event",
-                        eventId,
-                        reportDto.Reason
-                    );
-
-                    if (!notificationResult.Flag)
-                    {
-                        _logger.LogWarning("[ReportEventAsync] Failed to send notification to admin. Error: {Error}", notificationResult.Message);
-                        // Don't return error here as the report was created successfully
-                    }
-                    else
-                    {
-                        _logger.LogInformation("[ReportEventAsync] Successfully sent notification to admin");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "[ReportEventAsync] Error sending notification to admin");
-                    // Don't return error here as the report was created successfully
-                }
 
                 return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(result));
             }
@@ -91,33 +63,6 @@ namespace FeedbackService.Infrastructure.Services
 
                 var result = await _reportRepository.CreateReportAsync(report);
 
-                // Send notification to admin
-                try
-                {
-                    _logger.LogInformation("[ReportEventManagerAsync] Sending notification to admin about new report");
-                    var notificationResult = await _notificationService.SendAdminNewReportNotificationAsync(
-                        reporterId,
-                        "Event Manager",
-                        Guid.Parse(eventManagerId),
-                        reportDto.Reason
-                    );
-
-                    if (!notificationResult.Flag)
-                    {
-                        _logger.LogWarning("[ReportEventManagerAsync] Failed to send notification to admin. Error: {Error}", notificationResult.Message);
-                        // Don't return error here as the report was created successfully
-                    }
-                    else
-                    {
-                        _logger.LogInformation("[ReportEventManagerAsync] Successfully sent notification to admin");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "[ReportEventManagerAsync] Error sending notification to admin");
-                    // Don't return error here as the report was created successfully
-                }
-
                 return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(result));
             }
             catch (Exception ex)
@@ -144,33 +89,6 @@ namespace FeedbackService.Infrastructure.Services
 
                 var result = await _reportRepository.CreateReportAsync(report);
 
-                // Send notification to admin
-                try
-                {
-                    _logger.LogInformation("[ReportCommentAsync] Sending notification to admin about new report");
-                    var notificationResult = await _notificationService.SendAdminNewReportNotificationAsync(
-                        reporterId,
-                        "Comment",
-                        commentId,
-                        reportDto.Reason
-                    );
-
-                    if (!notificationResult.Flag)
-                    {
-                        _logger.LogWarning("[ReportCommentAsync] Failed to send notification to admin. Error: {Error}", notificationResult.Message);
-                        // Don't return error here as the report was created successfully
-                    }
-                    else
-                    {
-                        _logger.LogInformation("[ReportCommentAsync] Successfully sent notification to admin");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "[ReportCommentAsync] Error sending notification to admin");
-                    // Don't return error here as the report was created successfully
-                }
-
                 return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(result));
             }
             catch (Exception ex)
@@ -196,33 +114,6 @@ namespace FeedbackService.Infrastructure.Services
                 };
 
                 var result = await _reportRepository.CreateReportAsync(report);
-
-                // Send notification to admin
-                try
-                {
-                    _logger.LogInformation("[ReportNewsAsync] Sending notification to admin about new report");
-                    var notificationResult = await _notificationService.SendAdminNewReportNotificationAsync(
-                        reporterId,
-                        "News",
-                        newsId,
-                        reportDto.Reason
-                    );
-
-                    if (!notificationResult.Flag)
-                    {
-                        _logger.LogWarning("[ReportNewsAsync] Failed to send notification to admin. Error: {Error}", notificationResult.Message);
-                        // Don't return error here as the report was created successfully
-                    }
-                    else
-                    {
-                        _logger.LogInformation("[ReportNewsAsync] Successfully sent notification to admin");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "[ReportNewsAsync] Error sending notification to admin");
-                    // Don't return error here as the report was created successfully
-                }
 
                 return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(result));
             }
@@ -323,13 +214,6 @@ namespace FeedbackService.Infrastructure.Services
                     return ApiResponse<ReportResponseDto>.Fail(404, "Report not found");
                 }
                 var updatedReport = await _reportRepository.UpdateReportStatusAndNoteAsync(reportId, Data.Mongo.Entities.ReportStatus.Resolved, note);
-                // Gửi notification cho reporter
-                await _notificationService.SendNotificationToUserAsync(
-                    report.ReporterId,
-                    $"Your report has been resolved",
-                    $"Your report (reason: {report.Reason}) has been resolved by admin. Note: {note}",
-                    SharedPref.Enums.NotificationType.ReportResolved
-                );
                 return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(updatedReport));
             }
             catch (Exception ex)
@@ -348,13 +232,6 @@ namespace FeedbackService.Infrastructure.Services
                     return ApiResponse<ReportResponseDto>.Fail(404, "Report not found");
                 }
                 var updatedReport = await _reportRepository.UpdateReportStatusAndNoteAsync(reportId, Data.Mongo.Entities.ReportStatus.Rejected, note);
-                // Gửi notification cho reporter
-                await _notificationService.SendNotificationToUserAsync(
-                    report.ReporterId,
-                    $"Your report has been rejected",
-                    $"Your report (reason: {report.Reason}) has been rejected by admin. Note: {note}",
-                    SharedPref.Enums.NotificationType.ReportRejected
-                );
                 return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(updatedReport));
             }
             catch (Exception ex)
