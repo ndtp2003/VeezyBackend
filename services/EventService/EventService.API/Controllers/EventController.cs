@@ -520,5 +520,51 @@ namespace EventService.API.Controllers
             }
             return Ok(result);
         }
+
+        [HttpPut("{eventId}/hide")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<EventResponseDto>>> HideEvent(Guid eventId)
+        {
+            var accountId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(accountId))
+            {
+                return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "Invalid token: missing account id"));
+            }
+            var user = await _eventService.GetUserByAccountId(accountId);
+            if (user == null)
+            {
+                return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "User not found for this account id"));
+            }
+            var userId = user.UserId.ToString();
+            var result = await _eventService.HideEventAsync(eventId, userId);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpPut("{eventId}/show")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<EventResponseDto>>> ShowEvent(Guid eventId)
+        {
+            var accountId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(accountId))
+            {
+                return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "Invalid token: missing account id"));
+            }
+            var user = await _eventService.GetUserByAccountId(accountId);
+            if (user == null)
+            {
+                return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "User not found for this account id"));
+            }
+            var userId = user.UserId.ToString();
+            var result = await _eventService.ShowEventAsync(eventId, userId);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
     }
 } 

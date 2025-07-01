@@ -178,16 +178,64 @@ namespace FeedbackService.API.Controllers
             }
         }
 
+        [HttpGet("pending")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> GetPendingReports()
+        {
+            try
+            {
+                var result = await _reportService.GetPendingReportsAsync();
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[GetPendingReports] Error occurred while retrieving pending reports");
+                return StatusCode(500, "An error occurred while retrieving reports");
+            }
+        }
+
+        [HttpGet("resolved")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> GetResolvedReports()
+        {
+            try
+            {
+                var result = await _reportService.GetResolvedReportsAsync();
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[GetResolvedReports] Error occurred while retrieving resolved reports");
+                return StatusCode(500, "An error occurred while retrieving reports");
+            }
+        }
+
+        [HttpGet("rejected")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> GetRejectedReports()
+        {
+            try
+            {
+                var result = await _reportService.GetRejectedReportsAsync();
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[GetRejectedReports] Error occurred while retrieving rejected reports");
+                return StatusCode(500, "An error occurred while retrieving reports");
+            }
+        }
+
         public class UpdateReportStatusDto
         {
             public string Note { get; set; } = null!;
         }
 
-        [HttpPut("{reportId}/approve")]
+        [HttpPut("{reportId}/resolve")]
         [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> ApproveReport(Guid reportId, [FromBody] UpdateReportStatusDto dto)
+        public async Task<IActionResult> ResolveReport(Guid reportId, [FromBody] UpdateReportStatusDto dto)
         {
-            var result = await _reportService.ApproveReportAsync(reportId, dto.Note);
+            var result = await _reportService.ResolveReportAsync(reportId, dto.Note);
             if (!result.Flag)
             {
                 return BadRequest(result);

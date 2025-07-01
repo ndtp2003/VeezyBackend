@@ -271,16 +271,70 @@ namespace FeedbackService.Infrastructure.Services
             }
         }
 
-        public async Task<ApiResponse<ReportResponseDto>> ApproveReportAsync(Guid reportId, string note)
+        public async Task<ApiResponse<List<ReportResponseDto>>> GetPendingReportsAsync()
         {
             try
             {
-                var report = await _reportRepository.UpdateReportStatusAndNoteAsync(reportId, Data.Mongo.Entities.ReportStatus.Resolved, note);
-                return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(report));
+                var reports = await _reportRepository.GetReportsByStatusAsync(Data.Mongo.Entities.ReportStatus.Pending);
+                return ApiResponse<List<ReportResponseDto>>.Success(reports.Select(MapToReportResponseDto).ToList());
             }
             catch (Exception ex)
             {
-                return ApiResponse<ReportResponseDto>.Fail(500, "An error occurred while approving report.");
+                _logger.LogError(ex, "Error retrieving pending reports");
+                return ApiResponse<List<ReportResponseDto>>.Fail(500, "An error occurred while retrieving pending reports.");
+            }
+        }
+
+        public async Task<ApiResponse<List<ReportResponseDto>>> GetResolvedReportsAsync()
+        {
+            try
+            {
+                var reports = await _reportRepository.GetReportsByStatusAsync(Data.Mongo.Entities.ReportStatus.Resolved);
+                return ApiResponse<List<ReportResponseDto>>.Success(reports.Select(MapToReportResponseDto).ToList());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error retrieving resolved reports");
+                return ApiResponse<List<ReportResponseDto>>.Fail(500, "An error occurred while retrieving resolved reports.");
+            }
+        }
+
+        public async Task<ApiResponse<List<ReportResponseDto>>> GetRejectedReportsAsync()
+        {
+            try
+            {
+                var reports = await _reportRepository.GetReportsByStatusAsync(Data.Mongo.Entities.ReportStatus.Rejected);
+                return ApiResponse<List<ReportResponseDto>>.Success(reports.Select(MapToReportResponseDto).ToList());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error retrieving rejected reports");
+                return ApiResponse<List<ReportResponseDto>>.Fail(500, "An error occurred while retrieving rejected reports.");
+            }
+        }
+
+        public async Task<ApiResponse<ReportResponseDto>> ResolveReportAsync(Guid reportId, string note)
+        {
+            try
+            {
+                var report = await _reportRepository.GetReportByIdAsync(reportId);
+                if (report == null)
+                {
+                    return ApiResponse<ReportResponseDto>.Fail(404, "Report not found");
+                }
+                var updatedReport = await _reportRepository.UpdateReportStatusAndNoteAsync(reportId, Data.Mongo.Entities.ReportStatus.Resolved, note);
+                // Gửi notification cho reporter
+                await _notificationService.SendNotificationToUserAsync(
+                    report.ReporterId,
+                    $"Your report has been resolved",
+                    $"Your report (reason: {report.Reason}) has been resolved by admin. Note: {note}",
+                    SharedPref.Enums.NotificationType.ReportResolved
+                );
+                return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(updatedReport));
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<ReportResponseDto>.Fail(500, "An error occurred while resolving report.");
             }
         }
 
@@ -288,8 +342,20 @@ namespace FeedbackService.Infrastructure.Services
         {
             try
             {
-                var report = await _reportRepository.UpdateReportStatusAndNoteAsync(reportId, Data.Mongo.Entities.ReportStatus.Rejected, note);
-                return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(report));
+                var report = await _reportRepository.GetReportByIdAsync(reportId);
+                if (report == null)
+                {
+                    return ApiResponse<ReportResponseDto>.Fail(404, "Report not found");
+                }
+                var updatedReport = await _reportRepository.UpdateReportStatusAndNoteAsync(reportId, Data.Mongo.Entities.ReportStatus.Rejected, note);
+                // Gửi notification cho reporter
+                await _notificationService.SendNotificationToUserAsync(
+                    report.ReporterId,
+                    $"Your report has been rejected",
+                    $"Your report (reason: {report.Reason}) has been rejected by admin. Note: {note}",
+                    SharedPref.Enums.NotificationType.ReportRejected
+                );
+                return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(updatedReport));
             }
             catch (Exception ex)
             {

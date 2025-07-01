@@ -75,5 +75,9 @@ namespace EventService.Application.Interfaces
         
         // Helper method to get accountId by userId
         Task<string?> GetAccountIdByUserId(string userId);
+        
+        // Hide/Show event methods
+        Task<ApiResponse<EventResponseDto>> HideEventAsync(Guid eventId, string userId);
+        Task<ApiResponse<EventResponseDto>> ShowEventAsync(Guid eventId, string userId);
     }
 } 

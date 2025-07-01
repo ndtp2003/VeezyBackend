@@ -16,7 +16,10 @@ namespace FeedbackService.Application.Interfaces
         Task<ApiResponse<List<ReportResponseDto>>> GetReportsByTargetIdAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType);
         Task<ApiResponse<List<ReportResponseDto>>> GetReportsByReporterIdAsync(string reporterId);
         Task<ApiResponse<List<ReportResponseDto>>> GetAllReportsAsync();
-        Task<ApiResponse<ReportResponseDto>> ApproveReportAsync(Guid reportId, string note);
+        Task<ApiResponse<List<ReportResponseDto>>> GetPendingReportsAsync();
+        Task<ApiResponse<List<ReportResponseDto>>> GetResolvedReportsAsync();
+        Task<ApiResponse<List<ReportResponseDto>>> GetRejectedReportsAsync();
+        Task<ApiResponse<ReportResponseDto>> ResolveReportAsync(Guid reportId, string note);
         Task<ApiResponse<ReportResponseDto>> RejectReportAsync(Guid reportId, string note);
         Task<ApiResponse<bool>> DeleteReportAsync(Guid reportId, string userId, bool isAdmin);
     }

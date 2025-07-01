@@ -48,6 +48,11 @@ namespace FeedbackService.Infrastructure.Repositories
             return await _reports.Find(_ => true).ToListAsync();
         }
 
+        public async Task<List<Report>> GetReportsByStatusAsync(Data.Mongo.Entities.ReportStatus status)
+        {
+            return await _reports.Find(r => r.Status == status).ToListAsync();
+        }
+
         public async Task<Report> UpdateReportStatusAsync(Guid reportId, Data.Mongo.Entities.ReportStatus status)
         {
             var update = Builders<Report>.Update
