@@ -592,6 +592,35 @@ namespace IdentityService.Infrastructure.Services
             }
         }
 
+        public async Task<ApiResponse<bool>> UpdateFaceAsync(UpdateFaceDto updateDto)
+        {
+            try
+            {
+                var accountId = Guid.Parse(updateDto.AccountId.ToString());
+                var account = await _accountRepository.GetByIdAsync(accountId);
+                if (account == null)
+                    return ApiResponse<bool>.Fail(404, "Account not found");
+
+                // Update account
+                await _accountRepository.UpdateAsync(accountId, acc =>
+                {
+                    acc.FaceEmbedding = updateDto.FaceEmbedding;
+                });
+
+                // Get updated data
+                var updatedAccount = await _accountRepository.GetByIdAsync(accountId);
+
+                if (updatedAccount.FaceEmbedding == null)
+                    return ApiResponse<bool>.Fail(500, "Failed to retrieve updated account information");
+
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, "An error occurred while updating account information.");
+            }
+        }
+
         public async Task<ApiResponse<bool>> ChangePasswordAsync(Guid accountId, ChangePasswordDto changePasswordDto)
         {
             try

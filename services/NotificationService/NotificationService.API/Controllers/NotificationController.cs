@@ -20,6 +20,7 @@ namespace NotificationService.API.Controllers
         }
 
         [HttpGet("user/{userId}")]
+        [Authorize]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NotificationResponseDto>>>> GetUserNotifications(
             string userId,
             [FromQuery] int page = 1,
@@ -43,7 +44,7 @@ namespace NotificationService.API.Controllers
         }
 
         [HttpGet("all")]
-        //[Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NotificationResponseDto>>>> GetAllNotifications(
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 10)
@@ -86,7 +87,7 @@ namespace NotificationService.API.Controllers
                 return Forbid();
             }
 
-            var result = await _notificationService.MarkAllAsReadAsync(userId);
+            var result = await _notificationService.MarkAllAsReadAsync(currentUserId);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);

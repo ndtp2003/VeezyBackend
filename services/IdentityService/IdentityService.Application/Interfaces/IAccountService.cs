@@ -11,6 +11,7 @@ namespace IdentityService.Application.Interfaces
         Task<ApiResponse<AuthResponseDto>> LoginAsync(LoginAccountDto loginDto);
         Task<ApiResponse<AccountResponseDto>> GetAccountByIdAsync(Guid accountId);
         Task<ApiResponse<AccountResponseDto>> UpdateAccountAsync(Guid accountId, UpdateProfileDto updateDto);
+        Task<ApiResponse<bool>> UpdateFaceAsync(UpdateFaceDto updateDto);
         Task<ApiResponse<bool>> ChangePasswordAsync(Guid accountId, ChangePasswordDto changePasswordDto);
         Task<ApiResponse<bool>> DeactivateAccountAsync(Guid accountId);
         Task<ApiResponse<bool>> ActivateAccountAsync(Guid accountId);

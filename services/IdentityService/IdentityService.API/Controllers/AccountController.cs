@@ -191,6 +191,158 @@ namespace IdentityService.API.Controllers
             }
         }
 
+        [HttpPut("updateFace")]
+        public async Task<ActionResult<ApiResponse<bool>>> UpdateFace([FromForm] UpdateFaceDto updateFaceDto)
+        {
+            var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(subClaim))
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
+            }
+            var account = _accountService.GetAccountByIdAsync(Guid.Parse(subClaim));
+            if (account == null)
+            {
+                return BadRequest(ApiResponse<bool>.Fail(404, "Account not found"));
+            }
+            updateFaceDto.AccountId = account.Result.Data.AccountId;
+            try
+            {
+                if (!ModelState.IsValid)
+                {
+                    var errors = ModelState
+                        .Where(x => x.Value.Errors.Count > 0)
+                        .Select(x => new { Field = x.Key, Errors = x.Value.Errors.Select(e => e.ErrorMessage) })
+                        .ToList();
+
+                    return BadRequest(new ApiResponse<bool>
+                    {
+                        Flag = false,
+                        Code = 400,
+                        Message = "Invalid Input",
+                        Data = false
+                    });
+                }
+
+                if (updateFaceDto.FaceImage != null && updateFaceDto.FaceImage.Length > 0)
+                {
+                    var allowedTypes = new[] { "image/jpeg", "image/jpg", "image/png" };
+                    if (!allowedTypes.Contains(updateFaceDto.FaceImage.ContentType?.ToLower()))
+                    {
+                        return BadRequest(new ApiResponse<bool>
+                        {
+                            Flag = false,
+                            Code = 400,
+                            Message = "Only accept JPG, JPEG or PNG",
+                            Data = false
+                        });
+                    }
+
+                    if (updateFaceDto.FaceImage.Length > 5 * 1024 * 1024)
+                    {
+                        return BadRequest(new ApiResponse<bool>
+                        {
+                            Flag = false,
+                            Code = 400,
+                            Message = "Must smaller than 5MB",
+                            Data = false
+                        });
+                    }
+                    try
+                    {
+                        var faceEmbedding = await GetFaceEmbeddingAsync(updateFaceDto.FaceImage);
+                        
+                        if (faceEmbedding != null && faceEmbedding.Length > 0)
+                        {
+                            updateFaceDto.FaceEmbedding = faceEmbedding;
+                        }
+                        else
+                        {
+                            return BadRequest(new ApiResponse<bool>
+                            {
+                                Flag = false,
+                                Code = 400,
+                                Message = "Failed to get face embedding from AI service",
+                                Data = false
+                            });
+                        }
+                    }
+                    catch (HttpRequestException httpEx)
+                    {
+                        updateFaceDto.FaceEmbedding = null;
+                        return BadRequest(new ApiResponse<bool>
+                        {
+                            Flag = false,
+                            Code = 503,
+                            Message = "AI service not response",
+                            Data = false
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        updateFaceDto.FaceEmbedding = null;
+                        return StatusCode(500, new ApiResponse<bool>
+                        {
+                            Flag = false,
+                            Code = 500,
+                            Message = "An error occurred while processing the face image",
+                            Data = false
+                        });
+                    }
+                }
+                else
+                {
+                    updateFaceDto.FaceEmbedding = null;
+                    return BadRequest(new ApiResponse<bool>
+                    {
+                        Flag = false,
+                        Code = 400,
+                        Message = "Face image is required",
+                        Data = false
+                    });
+                }
+
+                var result = await _accountService.UpdateFaceAsync(updateFaceDto);
+
+                if (!result.Flag)
+                {
+                    return StatusCode(result.Code, result);
+                }
+
+                if (updateFaceDto.FaceEmbedding != null)
+                {
+                    return Ok(new ApiResponse<bool>
+                    {
+                        Flag = true,
+                        Code = 200,
+                        Message = "Ok",
+                        Data = true
+                    });
+                }
+                else
+                {
+                    return BadRequest(new ApiResponse<bool>
+                    {
+                        Flag = false,
+                        Code = 400,
+                        Message = "Face embedding is null",
+                        Data = false
+                    });
+                }
+
+                //return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new ApiResponse<bool>
+                {
+                    Flag = false,
+                    Code = 500,
+                    Message = "An error while update",
+                    Data = false
+                });
+            }
+        }
+
         private async Task<float[]?> GetFaceEmbeddingAsync(IFormFile imageFile)
         {
             const string aiServiceUrl = "https://08af-14-160-189-236.ngrok-free.app/ai/enroll";
