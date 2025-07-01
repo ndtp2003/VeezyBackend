@@ -257,7 +257,7 @@ namespace EventService.API.Controllers
         {
             try
             {
-                var success = await _storageService.DeleteImageAsync(imageUrl);
+                var success = await _storageService.DeleteNewsImageAsync(imageUrl);
                 if (success)
                 {
                     return Ok(ApiResponse<bool>.Success(true));

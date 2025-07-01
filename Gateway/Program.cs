@@ -31,7 +31,7 @@ builder.Services.AddCors(options =>
 });
 
 // Add JWT Authentication
-var jwtSection = builder.Configuration.GetSection("JWT");
+var jwtSection = builder.Configuration.GetSection("JwtSettings");
 var secret = Encoding.ASCII.GetBytes(jwtSection["Secret"] ?? throw new InvalidOperationException("JWT Secret not found"));
 
 builder.Services.AddAuthentication(options =>
