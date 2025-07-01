@@ -525,11 +525,26 @@ namespace EventService.Infrastructure.Repositories
             return result.DeletedCount;
         }
 
+
+        public async Task<Event> HideEventAsync(Guid eventId)
+        {
+            var update = Builders<Event>.Update.Set(e => e.IsActive, false);
+            await _events.UpdateOneAsync(e => e.EventId == eventId, update);
+            return await _events.Find(e => e.EventId == eventId).FirstOrDefaultAsync();
+        }
+
+        public async Task<Event> ShowEventAsync(Guid eventId)
+        {
+            var update = Builders<Event>.Update.Set(e => e.IsActive, true);
+            await _events.UpdateOneAsync(e => e.EventId == eventId, update);
+            return await _events.Find(e => e.EventId == eventId).FirstOrDefaultAsync();
+
         public async Task<string?> GetUserNameByIdAsync(string userId)
         {
             return await _user.Find(u => u.UserId.ToString() == userId)
                 .Project(u => u.FullName)
                 .FirstOrDefaultAsync();
+
         }
     }
 } 

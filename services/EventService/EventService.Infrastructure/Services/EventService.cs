@@ -1717,5 +1717,90 @@ namespace EventService.Infrastructure.Services
             var user = await _mongoContext.Users.Find(u => u.UserId.ToString() == userId).FirstOrDefaultAsync();
             return user?.AccountId;
         }
+
+        public async Task<ApiResponse<EventResponseDto>> HideEventAsync(Guid eventId, string userId)
+        {
+            try
+            {
+                // Get the event
+                var @event = await _eventRepository.GetEventByIdAsync(eventId);
+                if (@event == null)
+                {
+                    return ApiResponse<EventResponseDto>.Fail(404, "Event not found.");
+                }
+
+                // Check if user is admin or event manager of this event
+                var isAdmin = await CheckIfUserIsAdmin(userId);
+                var isEventManager = await _eventRepository.CheckEventManagerExistInEvent(eventId.ToString(), userId);
+
+                if (!isAdmin && !isEventManager)
+                {
+                    return ApiResponse<EventResponseDto>.Fail(403, "You are not authorized to hide this event. Only event managers and admins can hide events.");
+                }
+
+                // Hide the event
+                var updatedEvent = await _eventRepository.HideEventAsync(eventId);
+                
+                _logger.LogInformation("Event {EventId} hidden by user {UserId}", eventId, userId);
+                
+                return ApiResponse<EventResponseDto>.Success(EventMappingProfile.MapToResponseDto(updatedEvent));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error hiding event {EventId} by user {UserId}", eventId, userId);
+                return ApiResponse<EventResponseDto>.Fail(500, "An error occurred while hiding the event.");
+            }
+        }
+
+        public async Task<ApiResponse<EventResponseDto>> ShowEventAsync(Guid eventId, string userId)
+        {
+            try
+            {
+                // Get the event
+                var @event = await _eventRepository.GetEventByIdAsync(eventId);
+                if (@event == null)
+                {
+                    return ApiResponse<EventResponseDto>.Fail(404, "Event not found.");
+                }
+
+                // Check if user is admin or event manager of this event
+                var isAdmin = await CheckIfUserIsAdmin(userId);
+                var isEventManager = await _eventRepository.CheckEventManagerExistInEvent(eventId.ToString(), userId);
+
+                if (!isAdmin && !isEventManager)
+                {
+                    return ApiResponse<EventResponseDto>.Fail(403, "You are not authorized to show this event. Only event managers and admins can show events.");
+                }
+
+                // Show the event
+                var updatedEvent = await _eventRepository.ShowEventAsync(eventId);
+                
+                _logger.LogInformation("Event {EventId} shown by user {UserId}", eventId, userId);
+                
+                return ApiResponse<EventResponseDto>.Success(EventMappingProfile.MapToResponseDto(updatedEvent));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error showing event {EventId} by user {UserId}", eventId, userId);
+                return ApiResponse<EventResponseDto>.Fail(500, "An error occurred while showing the event.");
+            }
+        }
+
+        private async Task<bool> CheckIfUserIsAdmin(string userId)
+        {
+            try
+            {
+                var user = await _mongoContext.Users.Find(u => u.UserId.ToString() == userId).FirstOrDefaultAsync();
+                if (user == null) return false;
+
+                var account = await _mongoContext.Accounts.Find(a => a.AccountId.ToString() == user.AccountId).FirstOrDefaultAsync();
+                return account?.Role == SharedPref.Enums.Role.Admin;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error checking if user {UserId} is admin", userId);
+                return false;
+            }
+        }
     }
 } 

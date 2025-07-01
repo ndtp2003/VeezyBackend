@@ -57,9 +57,20 @@ Authorization: Bearer {{token}}
 GET https://localhost:7001/api/report
 Authorization: Bearer {{adminToken}}
 
-### Update Report Status (Admin only)
-PUT https://localhost:7001/api/report/{{reportId}}/status
+### Resolve Report (Admin only)
+PUT https://localhost:7001/api/report/{{reportId}}/resolve
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
-"Resolved"
+{
+  "note": "Report has been resolved"
+}
+
+### Reject Report (Admin only)
+PUT https://localhost:7001/api/report/{{reportId}}/reject
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "note": "Report has been rejected"
+}
