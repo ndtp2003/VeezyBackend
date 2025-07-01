@@ -35,6 +35,12 @@ public class TicketIssuedController : ControllerBase
         return await _ticketIssuedService.GetByIdAsync(issuedId);
     }
 
+/*    [HttpGet("checkinDetail{issuedId}")]
+    public async Task<ApiResponse<TicketIssuedResponse>> GetCheckinDetail(string issuedId)
+    {
+        return await _ticketIssuedService.GetByIdAsync(issuedId);
+    }*/
+
     [HttpGet("order/{orderId}")]
     [Authorize]
     public async Task<ApiResponse<List<TicketIssuedResponse>>> GetByOrderId(string orderId)
@@ -182,7 +188,7 @@ public class TicketIssuedController : ControllerBase
 
             if (!Guid.TryParse(subClaim, out Guid accountId))
             {
-                return ApiResponse<bool>.Fail("Invalid token: user id is not a valid GUID");
+                return ApiResponse<bool>.Fail("Invalid token: account id is not a valid GUID");
             }
 
             if (string.IsNullOrWhiteSpace(request.QrContent))
@@ -194,6 +200,47 @@ public class TicketIssuedController : ControllerBase
         catch (Exception ex)
         {
             return ApiResponse<bool>.Fail("An error occurred during check-in");
+        }
+    }
+
+    // NEW: Get check-in log history with pagination for mobile
+    [HttpGet("checkinloghistory/{eventId}")]
+    [Authorize(Roles = "Admin,EventManager,Collaborator")]
+    public async Task<ApiResponse<PaginatedResponseDto<CheckInHistoryResponseDto>>> GetCheckinLogHistory(
+        string eventId,
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 10)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(eventId))
+                return ApiResponse<PaginatedResponseDto<CheckInHistoryResponseDto>>.Fail("Event ID is required");
+
+            var result = await _ticketIssuedService.GetCheckinLogHistoryByEventAsync(eventId, pageNumber, pageSize);
+            return result;
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<PaginatedResponseDto<CheckInHistoryResponseDto>>.Fail("An error occurred while retrieving check-in history");
+        }
+    }
+
+    // NEW: Get ticket detail by QR code
+    [HttpGet("qrdetail/{qrCode}")]
+    //[Authorize(Roles = "Admin,EventManager,Collaborator")]
+    public async Task<ApiResponse<QrCodeDetailResponseDto>> GetTicketDetailByQrCode(string qrCode)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(qrCode))
+                return ApiResponse<QrCodeDetailResponseDto>.Fail("QR code is required");
+
+            var result = await _ticketIssuedService.GetTicketDetailByQrCodeAsync(qrCode);
+            return result;
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<QrCodeDetailResponseDto>.Fail("An error occurred while retrieving ticket details");
         }
     }
 

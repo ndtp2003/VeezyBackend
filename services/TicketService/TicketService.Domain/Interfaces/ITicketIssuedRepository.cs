@@ -14,4 +14,12 @@ public interface ITicketIssuedRepository
     Task<TicketIssued> UpdateAsync(TicketIssued ticketIssued);
     Task<bool> DeleteAsync(string issuedId);
     Task<List<TicketIssued>> GetByEmailAsync(string email);
+    Task<User?> GetUserByAccountIdAsync(string accountId);
+    
+    // NEW: Methods for check-in history
+    Task<(List<TicketIssued> tickets, int totalCount)> GetCheckedInTicketsByEventAsync(string eventId, int pageNumber, int pageSize);
+    Task<CheckInLog?> GetCheckInLogByTicketIssuedIdAsync(string ticketIssuedId);
+    Task<User?> GetUserByIdAsync(string userId);
+    Task<Ticket?> GetTicketByIdAsync(string ticketId);
+    Task<Event?> GetEventByIdAsync(string eventId);
 } 

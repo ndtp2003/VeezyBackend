@@ -43,6 +43,24 @@ namespace EventService.Application.Mappings
             };
         }
 
+        public static NewsResponseDto MapToResponseMobileDto(News news, string authorName)
+        {
+            return new NewsResponseDto
+            {
+                NewsId = news.NewsId,
+                EventId = news.EventId,
+                NewsDescription = news.NewsDescription,
+                NewsTitle = news.NewsTitle,
+                NewsContent = news.NewsContent,
+                AuthorId = news.AuthorId,
+                AuthorName = authorName,
+                ImageUrl = news.ImageUrl,
+                Status = news.Status,
+                CreatedAt = news.GetCreatedAtInVietnamTime(),
+                UpdatedAt = news.GetUpdatedAtInVietnamTime()
+            };
+        }
+
         public static NewsResponseHomeDto MapToResponseHomeDto(News news)
         {
             return new NewsResponseHomeDto

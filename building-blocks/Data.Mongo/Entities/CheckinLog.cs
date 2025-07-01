@@ -23,7 +23,6 @@ namespace Data.Mongo.Entities
 
         [BsonElement("checkInBy")]
         public string CheckInBy { get; set; } = null!;
-
         public DateTime GetCheckinAtVietnamTime() => TimeUtils.ConvertToVietnamTime(CheckInAt);
     }
 }

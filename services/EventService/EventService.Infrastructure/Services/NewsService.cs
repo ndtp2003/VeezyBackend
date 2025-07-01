@@ -115,8 +115,8 @@ namespace EventService.Infrastructure.Services
                 var news = await _newsRepository.GetNewsByIdAsync(newsId);
                 if (news == null)
                     return ApiResponse<NewsResponseDto>.Fail(404, $"News with ID {newsId} not found.");
-
-                return ApiResponse<NewsResponseDto>.Success(NewsMappingProfile.MapToResponseDto(news));
+                string authorName = await _eventRepository.GetUserNameByIdAsync(news.AuthorId);
+                return ApiResponse<NewsResponseDto>.Success(NewsMappingProfile.MapToResponseMobileDto(news, authorName));
             }
             catch (Exception ex)
             {
@@ -181,7 +181,8 @@ namespace EventService.Infrastructure.Services
         {
             try
             {
-                var news = await _newsRepository.GetAllNewsHomeAsync();
+                //var news = await _newsRepository.GetAllNewsHomeAsync();
+                var news = await _newsRepository.GetNewsByIsApproveAsync(NewsStatus.Approved);
                 var paginatedNews = PaginateNewsHome(news, pagination);
                 return ApiResponse<PaginatedResponseDto<NewsResponseHomeDto>>.Success(paginatedNews);
             }

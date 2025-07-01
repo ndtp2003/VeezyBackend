@@ -43,7 +43,7 @@ namespace IdentityService.Application.Mappings
                 Username = account.Username,
                 FullName = user.FullName,
                 Email = account.Email,
-                Password = password,
+                //Password = password,
             };
         }
 

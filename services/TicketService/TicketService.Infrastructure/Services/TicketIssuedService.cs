@@ -182,9 +182,10 @@ public class TicketIssuedService : ITicketIssuedService
             {
                 return ApiResponse<bool>.Fail("TICKET_ALREADY_USED");
             }
+            var user = await _ticketIssuedRepository.GetUserByAccountIdAsync(accountId.ToString());
             ticket.Used = true;
             ticket.CheckedInAt = DateTime.UtcNow;
-            ticket.CheckedInBy = accountId.ToString();
+            ticket.CheckedInBy = user?.UserId.ToString();
             var updateTicket = await _ticketIssuedRepository.UpdateAsync(ticket);
             if (updateTicket == null)
             {
@@ -195,7 +196,7 @@ public class TicketIssuedService : ITicketIssuedService
                 CheckInLogId = Guid.NewGuid(),
                 TicketIssuedId = ticket.IssuedId.ToString(),
                 CheckInAt = DateTime.UtcNow,
-                CheckInBy = accountId.ToString(),
+                CheckInBy = user.UserId.ToString(),
                 CheckInMethod = CheckInMethod.QrCode,
             };
             var checkInLog = await _ticketIssuedRepository.CreateCheckInLogAsync(checkIn);
@@ -238,6 +239,189 @@ public class TicketIssuedService : ITicketIssuedService
         catch (Exception ex)
         {
             return ApiResponse<List<TicketIssuedResponse>>.Fail($"Failed to get check-in history: {ex.Message}");
+        }
+    }
+
+    // NEW: Get check-in log history with pagination for mobile
+    public async Task<ApiResponse<PaginatedResponseDto<CheckInHistoryResponseDto>>> GetCheckinLogHistoryByEventAsync(string eventId, int pageNumber, int pageSize)
+    {
+        try
+        {
+            // Validate pagination parameters
+            if (pageNumber < 1) pageNumber = 1;
+            if (pageSize < 1) pageSize = 10;
+            if (pageSize > 100) pageSize = 100;
+
+            var (tickets, totalCount) = await _ticketIssuedRepository.GetCheckedInTicketsByEventAsync(eventId, pageNumber, pageSize);
+            
+            var checkinHistoryList = new List<CheckInHistoryResponseDto>();
+
+            foreach (var ticket in tickets)
+            {
+                // Get check-in log
+                var checkInLog = await _ticketIssuedRepository.GetCheckInLogByTicketIssuedIdAsync(ticket.IssuedId.ToString());
+                
+                // Get checker info
+                string checkerName = "Unknown";
+                if (!string.IsNullOrEmpty(ticket.CheckedInBy))
+                {
+                    var checker = await _ticketIssuedRepository.GetUserByIdAsync(ticket.CheckedInBy);
+                    checkerName = checker?.FullName ?? "Unknown";
+                }
+
+                // Get customer info
+                string customerName = "Unknown";
+                if (!string.IsNullOrEmpty(ticket.TicketOrderId))
+                {
+                    var order = await _orderRepository.GetByIdAsync(ticket.TicketOrderId);
+                    if (order != null)
+                    {
+                        var customer = await _orderRepository.GetUserByIdAsync(order.CustomerId);
+                        customerName = customer?.FullName ?? "Unknown";
+                    }
+                }
+
+                // Get ticket name
+                string ticketName = "Unknown";
+                if (!string.IsNullOrEmpty(ticket.TicketId))
+                {
+                    var ticketInfo = await _ticketIssuedRepository.GetTicketByIdAsync(ticket.TicketId);
+                    ticketName = ticketInfo?.TicketName ?? "Unknown";
+                }
+
+                // Get event name
+                string eventName = "Unknown";
+                if (!string.IsNullOrEmpty(ticket.EventId))
+                {
+                    var eventInfo = await _ticketIssuedRepository.GetEventByIdAsync(ticket.EventId);
+                    eventName = eventInfo?.EventName ?? "Unknown";
+                }
+
+                var historyItem = new CheckInHistoryResponseDto
+                {
+                    IssuedId = ticket.IssuedId.ToString(),
+                    CheckInLogId = checkInLog?.CheckInLogId ?? Guid.Empty,
+                    QrCode = ticket.QrCode,
+                    TicketId = ticket.TicketId,
+                    EventId = ticket.EventId,
+                    CheckedInAt = ticket.CheckedInAt,
+                    CheckedInBy = ticket.CheckedInBy,
+                    CheckerName = checkerName,
+                    TicketName = ticketName,
+                    EventName = eventName,
+                    CustomerEmail = ticket.IssuedToEmail,
+                    CustomerName = customerName,
+                    CheckInMethod = checkInLog?.CheckInMethod.ToString() ?? "QrCode",
+                    Used = ticket.Used,
+                    Status = ticket.Used && ticket.CheckedInAt.HasValue ? "Checked In" : "Not Checked In",
+                    CreatedAt = ticket.CreatedAt
+                };
+
+                checkinHistoryList.Add(historyItem);
+            }
+
+            var paginatedResponse = new PaginatedResponseDto<CheckInHistoryResponseDto>(
+                checkinHistoryList,
+                pageNumber,
+                pageSize,
+                totalCount
+            );
+
+            return ApiResponse<PaginatedResponseDto<CheckInHistoryResponseDto>>.Succeed(paginatedResponse);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<PaginatedResponseDto<CheckInHistoryResponseDto>>.Fail($"Failed to get check-in history: {ex.Message}");
+        }
+    }
+
+    // NEW: Get ticket detail by QR code for mobile
+    public async Task<ApiResponse<QrCodeDetailResponseDto>> GetTicketDetailByQrCodeAsync(string qrCode)
+    {
+        try
+        {
+            var ticket = await _ticketIssuedRepository.GetByQrCodeAsync(qrCode);
+            
+            if (ticket == null)
+            {
+                return ApiResponse<QrCodeDetailResponseDto>.Succeed(new QrCodeDetailResponseDto
+                {
+                    Status = "Not Found",
+                    Message = "QR code does not exist in the system",
+                    QrCode = qrCode,
+                    IsCheckedIn = false
+                });
+            }
+
+            // Check if ticket is checked in
+            bool isCheckedIn = ticket.Used && ticket.CheckedInAt.HasValue;
+            string status = isCheckedIn ? "Checked In" : "Not Checked In";
+            string message = isCheckedIn ? "Ticket has been checked in" : "This ticket has not been checked in yet";
+
+            // Get additional information
+            string checkerName = "Unknown";
+            string ticketName = "Unknown";
+            string eventName = "Unknown";
+            string customerName = "Unknown";
+
+            // Get checker info (always try to get, not just when checked in)
+            if (!string.IsNullOrEmpty(ticket.CheckedInBy))
+            {
+                var id = ticket.CheckedInBy;
+                var checker = await _ticketIssuedRepository.GetUserByIdAsync(id);
+                checkerName = checker?.FullName ?? "Unknown";
+            }
+
+            // Get ticket name
+            if (!string.IsNullOrEmpty(ticket.TicketId))
+            {
+                var ticketInfo = await _ticketIssuedRepository.GetTicketByIdAsync(ticket.TicketId);
+                ticketName = ticketInfo?.TicketName ?? "Unknown";
+            }
+
+            // Get event name
+            if (!string.IsNullOrEmpty(ticket.EventId))
+            {
+                var eventInfo = await _ticketIssuedRepository.GetEventByIdAsync(ticket.EventId);
+                eventName = eventInfo?.EventName ?? "Unknown";
+            }
+
+            // Get customer name from order
+            if (!string.IsNullOrEmpty(ticket.TicketOrderId))
+            {
+                var order = await _orderRepository.GetByIdAsync(ticket.TicketOrderId);
+                if (order != null)
+                {
+                    var customer = await _orderRepository.GetUserByIdAsync(order.CustomerId);
+                    customerName = customer?.FullName ?? "Unknown";
+                }
+            }
+
+            var response = new QrCodeDetailResponseDto
+            {
+                IssuedId = ticket.IssuedId.ToString(),
+                QrCode = ticket.QrCode,
+                TicketId = ticket.TicketId,
+                EventId = ticket.EventId,
+                IsCheckedIn = isCheckedIn,
+                CheckedInAt = ticket.CheckedInAt,
+                CheckedInBy = ticket.CheckedInBy,
+                CheckerName = checkerName,
+                TicketName = ticketName,
+                EventName = eventName,
+                CustomerEmail = ticket.IssuedToEmail,
+                CustomerName = customerName,
+                Status = status,
+                Message = message,
+                CreatedAt = ticket.CreatedAt,
+                QrCodeUrl = ticket.QrCodeUrl
+            };
+
+            return ApiResponse<QrCodeDetailResponseDto>.Succeed(response);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<QrCodeDetailResponseDto>.Fail($"Failed to get ticket details: {ex.Message}");
         }
     }
 

@@ -10,6 +10,9 @@ public class TicketIssuedRepository : ITicketIssuedRepository
 {
     private readonly IMongoCollection<TicketIssued> _ticketIssued;
     private readonly IMongoCollection<CheckInLog> _checkInLog;
+    private readonly IMongoCollection<User> _users;
+    private readonly IMongoCollection<Ticket> _tickets;
+    private readonly IMongoCollection<Event> _events;
 
     public TicketIssuedRepository(IOptions<MongoDbSettings> settings)
     {
@@ -17,6 +20,9 @@ public class TicketIssuedRepository : ITicketIssuedRepository
         var database = client.GetDatabase(settings.Value.DatabaseName);
         _ticketIssued = database.GetCollection<TicketIssued>("TicketIssueds");
         _checkInLog = database.GetCollection<CheckInLog>("CheckInLogs");
+        _users = database.GetCollection<User>("Users");
+        _tickets = database.GetCollection<Ticket>("Tickets");
+        _events = database.GetCollection<Event>("Events");
     }
 
     public async Task<TicketIssued> CreateAsync(TicketIssued ticketIssued)
@@ -79,5 +85,51 @@ public class TicketIssuedRepository : ITicketIssuedRepository
     {
         var filter = Builders<TicketIssued>.Filter.Eq(x => x.IssuedToEmail, email);
         return await _ticketIssued.Find(filter).ToListAsync();
+    }
+    
+    public async Task<User?> GetUserByAccountIdAsync(string accountId)
+    {
+        return await _users.Find(u => u.AccountId.ToString() == accountId).FirstOrDefaultAsync();
+    }
+
+    // NEW: Methods for check-in history
+    public async Task<(List<TicketIssued> tickets, int totalCount)> GetCheckedInTicketsByEventAsync(string eventId, int pageNumber, int pageSize)
+    {
+        var filter = Builders<TicketIssued>.Filter.And(
+            Builders<TicketIssued>.Filter.Eq(x => x.EventId, eventId),
+            Builders<TicketIssued>.Filter.Eq(x => x.Used, true)
+        );
+
+        var totalCount = (int)await _ticketIssued.CountDocumentsAsync(filter);
+        
+        var tickets = await _ticketIssued
+            .Find(filter)
+            .Sort(Builders<TicketIssued>.Sort.Descending(x => x.CheckedInAt))
+            .Skip((pageNumber - 1) * pageSize)
+            .Limit(pageSize)
+            .ToListAsync();
+
+        return (tickets, totalCount);
+    }
+
+    public async Task<CheckInLog?> GetCheckInLogByTicketIssuedIdAsync(string ticketIssuedId)
+    {
+        var filter = Builders<CheckInLog>.Filter.Eq(x => x.TicketIssuedId, ticketIssuedId);
+        return await _checkInLog.Find(filter).FirstOrDefaultAsync();
+    }
+
+    public async Task<User?> GetUserByIdAsync(string userId)
+    {
+        return await _users.Find(u => u.UserId.ToString() == userId).FirstOrDefaultAsync();
+    }
+
+    public async Task<Ticket?> GetTicketByIdAsync(string ticketId)
+    {
+        return await _tickets.Find(t => t.TicketId.ToString() == ticketId).FirstOrDefaultAsync();
+    }
+
+    public async Task<Event?> GetEventByIdAsync(string eventId)
+    {
+        return await _events.Find(e => e.EventId.ToString() == eventId).FirstOrDefaultAsync();
     }
 } 

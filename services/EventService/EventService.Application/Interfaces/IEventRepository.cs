@@ -13,6 +13,7 @@ namespace EventService.Application.Interfaces
         Task<bool> DeleteEventAsync(Guid eventId);
         Task<bool> CheckEventManagerExistInEvent(string eventId, string accountId);
         Task<bool> CheckEventCollaboratorExistInEvent(string eventId, string accountId);
+        Task<string?> GetUserNameByIdAsync(string userId);
         Task<Event> CreateEventAsync(Event @event);
         Task<EventManager> CreateEventManagerAsync(EventManager em);
         //Task<EventManager?> GetEventManagerByIdAsync(string emId);

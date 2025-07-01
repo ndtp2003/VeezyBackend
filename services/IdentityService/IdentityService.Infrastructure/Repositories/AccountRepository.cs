@@ -14,12 +14,14 @@ namespace IdentityService.Infrastructure.Repositories
         private readonly IMongoCollection<Account> _accounts;
         private readonly IMongoCollection<User> _users;
         private readonly IMongoCollection<UserConfig> _userConfigs;
+        private readonly IMongoCollection<EventCollaborator> _eventCollaborators;
 
         public AccountRepository(MongoDbContext mongoDbContext)
         {
             _accounts = mongoDbContext.Accounts;
             _users = mongoDbContext.Users;
             _userConfigs = mongoDbContext.UserConfigs;
+            _eventCollaborators = mongoDbContext.EventCollaborators;
         }
 
         // Basic CRUD operations
@@ -156,7 +158,7 @@ namespace IdentityService.Infrastructure.Repositories
             return await GetPaginatedAccountsAsync(filter, page, pageSize);
         }
 
-        public async Task<PaginatedResponseDto<AccountResponseForCollaboratorDto>> GetAllCollaboratorsByEventManagerAsync(int page, int pageSize, Guid accountId)
+        /*public async Task<PaginatedResponseDto<AccountResponseForCollaboratorDto>> GetAllCollaboratorsByEventManagerAsync(int page, int pageSize, Guid accountId)
         {
             // This will need to be implemented based on your business logic
             // For now, return empty result
@@ -169,6 +171,97 @@ namespace IdentityService.Infrastructure.Repositories
                 HasNextPage = false,
                 HasPreviousPage = false
             };
+        }*/
+        public async Task<PaginatedResponseDto<AccountResponseForCollaboratorDto>> GetAllCollaboratorsByEventManagerAsync(int page, int pageSize, Guid accountId)
+        {
+            try
+            {
+                // Validate input parameters
+                if (page < 1) page = 1;
+                if (pageSize < 1) pageSize = 10;
+                if (pageSize > 100) pageSize = 100;
+
+                string eventManagerId = accountId.ToString();
+
+                // Step 1: Get unique collaborator account IDs from EventCollaborator collection
+                // Note: You'll need to add IMongoCollection<EventCollaborator> _eventCollaborators to constructor
+                var collaboratorFilter = Builders<EventCollaborator>.Filter.Eq(ec => ec.AddedBy, eventManagerId);
+
+                var collaborators = await _eventCollaborators
+                    .Find(collaboratorFilter)
+                    .ToListAsync();
+
+                // Get unique account IDs (as strings first, then convert to Guid)
+                var uniqueAccountIdStrings = collaborators
+                    .Select(ec => ec.AccountId)
+                    .Where(id => !string.IsNullOrEmpty(id))
+                    .Distinct()
+                    .ToList();
+
+                // Convert to Guid list for querying accounts
+                var uniqueAccountIds = uniqueAccountIdStrings
+                    .Where(id => Guid.TryParse(id, out _))
+                    .Select(id => Guid.Parse(id))
+                    .ToList();
+
+                var totalItems = uniqueAccountIds.Count;
+                var totalPages = (int)Math.Ceiling((double)totalItems / pageSize);
+                var skip = (page - 1) * pageSize;
+
+                // Apply pagination to account IDs
+                var paginatedAccountIds = uniqueAccountIds
+                    .Skip(skip)
+                    .Take(pageSize)
+                    .ToList();
+
+                // Step 2: Get account details for the paginated IDs
+                var accountFilter = Builders<Account>.Filter.In(a => a.AccountId, paginatedAccountIds);
+                var accounts = await _accounts
+                    .Find(accountFilter)
+                    .ToListAsync();
+
+                // Step 3: Get corresponding User data for each account to build complete response
+                var collaboratorDtos = new List<AccountResponseForCollaboratorDto>();
+
+                foreach (var account in accounts)
+                {
+                    var user = await _users.Find(u => u.AccountId == account.AccountId.ToString()).FirstOrDefaultAsync();
+                    if (user != null)
+                    {
+                        collaboratorDtos.Add(new AccountResponseForCollaboratorDto
+                        {
+                            AccountId = account.AccountId,
+                            UserId = user.UserId,
+                            Username = account.Username,
+                            FullName = user.FullName, // Assuming FullName is in User entity
+                            Email = account.Email
+                        });
+                    }
+                }
+
+                return new PaginatedResponseDto<AccountResponseForCollaboratorDto>
+                {
+                    Items = collaboratorDtos,
+                    TotalItems = totalItems,
+                    TotalPages = totalPages,
+                    CurrentPage = page,
+                    HasNextPage = page < totalPages,
+                    HasPreviousPage = page > 1
+                };
+            }
+            catch (Exception ex)
+            {
+                // Return empty result in case of error
+                return new PaginatedResponseDto<AccountResponseForCollaboratorDto>
+                {
+                    Items = new List<AccountResponseForCollaboratorDto>(),
+                    TotalItems = 0,
+                    TotalPages = 0,
+                    CurrentPage = page,
+                    HasNextPage = false,
+                    HasPreviousPage = false
+                };
+            }
         }
     }
 } 
