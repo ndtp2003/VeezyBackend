@@ -566,5 +566,13 @@ namespace EventService.API.Controllers
             }
             return Ok(result);
         }
+
+        [HttpGet("home")]
+        [AllowAnonymous]
+        public async Task<ActionResult<ApiResponse<List<EventResponseDto>>>> GetHomeEvents()
+        {
+            var result = await _eventService.GetHomeEventsAsync();
+            return Ok(result);
+        }
     }
 } 
