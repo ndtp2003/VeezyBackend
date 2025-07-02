@@ -529,6 +529,13 @@ namespace EventService.Infrastructure.Services
 
                 await _eventRepository.CreateAttendanceAsync(eventManagerAttendance);
 
+                var notificationResult = await _notificationService.SendAssignedNotificationAsync(
+                    em.AccountId,
+                    "Event Assignment Notification",
+                    "You have been assigned as a Manager for  " + @event.EventName + ". Please check in My Events.",
+                    NotificationType.Assigned
+                );
+
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
@@ -555,7 +562,7 @@ namespace EventService.Infrastructure.Services
                     return ApiResponse<bool>.Fail(403, "Event has already ended. Cannot add new Collaborator.");
                 }
 
-                // ✅ PERMISSION: Event creator, Event managers của event này, hoặc Admin
+                
                 if (@event.CreatedBy != eventOwner)
                 {
                     var account = await _eventRepository.GetAccountByAccountId(eventOwner);
@@ -640,6 +647,13 @@ namespace EventService.Infrastructure.Services
                 };
 
                 await _eventRepository.CreateAttendanceAsync(attendance);
+
+                var notificationResult = await _notificationService.SendAssignedNotificationAsync(
+                    newECId,
+                    "Event Assignment Notification",
+                    "You have been assigned as a Collaborator for  " + @event.EventName + ". Please check in My Events.",
+                    NotificationType.Assigned
+                );
 
                 return ApiResponse<bool>.Success(true);
             }
@@ -972,6 +986,13 @@ namespace EventService.Infrastructure.Services
                     return ApiResponse<bool>.Fail(500, "Failed to remove collaborator from event.");
                 }
 
+                var notificationResult = await _notificationService.SendAssignedNotificationAsync(
+                    collaboratorAccountId,
+                    "Event Assignment Notification",
+                    "You have been removed from  " + @event.EventName + ".",
+                    NotificationType.RemovedAssigned
+                );
+
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
@@ -1023,6 +1044,13 @@ namespace EventService.Infrastructure.Services
 
                 // Remove corresponding Attendance record
                 await _eventRepository.DeleteAttendanceAsync(eventId.ToString(), managerAccountId);
+
+                var notificationResult = await _notificationService.SendAssignedNotificationAsync(
+                    managerAccountId,
+                    "Event Assignment Notification",
+                    "You have been removed from  " + @event.EventName + ".",
+                    NotificationType.RemovedAssigned
+                );
 
                 return ApiResponse<bool>.Success(true);
             }

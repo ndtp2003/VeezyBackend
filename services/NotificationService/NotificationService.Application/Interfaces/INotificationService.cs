@@ -56,6 +56,13 @@ namespace NotificationService.Application.Interfaces
             NotificationType notificationType,
             string? redirectUrl = null);
 
+        Task<ApiResponse<bool>> SendAssignedNotificationAsync(
+            string userIds,
+            string title,
+            string message,
+            NotificationType notificationType,
+            string? redirectUrl = null);
+
         // New methods for batch notification processing
         Task<ApiResponse<string>> QueueNotificationBatchAsync(
             IEnumerable<string> userIds,

@@ -420,6 +420,48 @@ namespace NotificationService.Infrastructure.Services
             }
         }
 
+        public async Task<ApiResponse<bool>> SendAssignedNotificationAsync(
+            string accountId,
+            string title,
+            string message,
+            NotificationType notificationType,
+            string? redirectUrl = null)
+        {
+            try
+            {
+                var user = await ConvertAccountIdToUserIdAsync(accountId);
+                if (user == null)
+                {
+                    return ApiResponse<bool>.Fail(404, "User not found for notification");
+                }
+                var notification = new Notification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    UserId = user,
+                    NotificationTitle = title,
+                    NotificationMessage = message,
+                    NotificationType = notificationType,
+                    IsRead = false,
+                    RedirectUrl = redirectUrl,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                // Save notification to database
+                await _mongoDbContext.Notifications.InsertOneAsync(notification);
+
+                // Send real-time notification
+                await _hubContext.Clients
+                    .Group($"User_{user}")
+                    .SendAsync("ReceiveNotification", notification);
+
+                return ApiResponse<bool>.Success(true, "Notification sent successfully");
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error sending notification: {ex.Message}");
+            }
+        }
+
         // Helper method to send notifications to multiple users with custom message for each user
         public async Task<ApiResponse<bool>> SendCustomNotificationsToUsersAsync(
             IEnumerable<(string userId, string title, string message)> userNotifications,

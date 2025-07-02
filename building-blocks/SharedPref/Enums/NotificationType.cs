@@ -18,7 +18,9 @@
         AdminWithdrawalRequest = 13,        
         ReportResolved = 14,
         ReportRejected = 15,
-        Other = 16
+        Assigned = 16,
+        RemovedAssigned = 17,
+        Other = 18
     }
 }
 

@@ -59,15 +59,10 @@ namespace NotificationService.API.Controllers
 
         // NEW: Mark notification as read
         [HttpPut("{notificationId}/read")]
-        public async Task<ActionResult<ApiResponse<bool>>> MarkNotificationAsRead(string notificationId)
+        [Authorize]
+        public async Task<ActionResult<ApiResponse<bool>>> MarkNotificationAsRead(string notificationId, string userId)
         {
-            var currentUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (string.IsNullOrEmpty(currentUserId))
-            {
-                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
-            }
-
-            var result = await _notificationService.MarkAsReadAsync(notificationId, currentUserId);
+            var result = await _notificationService.MarkAsReadAsync(notificationId, userId);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -77,17 +72,10 @@ namespace NotificationService.API.Controllers
 
         // NEW: Mark all notifications as read
         [HttpPut("user/{userId}/read-all")]
+        [Authorize]
         public async Task<ActionResult<ApiResponse<bool>>> MarkAllNotificationsAsRead(string userId)
         {
-            var currentUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            var isAdmin = User.IsInRole("Admin");
-
-            if (currentUserId != userId && !isAdmin)
-            {
-                return Forbid();
-            }
-
-            var result = await _notificationService.MarkAllAsReadAsync(currentUserId);
+            var result = await _notificationService.MarkAllAsReadAsync(userId);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
