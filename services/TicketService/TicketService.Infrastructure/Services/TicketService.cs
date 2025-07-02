@@ -159,6 +159,7 @@ namespace TicketService.Infrastructure.Services
                 existingTicket.StartSellAt = request.SaleStartTime ?? existingTicket.StartSellAt;
                 existingTicket.EndSellAt = request.SaleEndTime ?? existingTicket.EndSellAt;
                 existingTicket.UpdatedAt = DateTime.UtcNow;
+                existingTicket.MaxTicketsPerOrder = request.MaxTicketsPerOrder ?? existingTicket.MaxTicketsPerOrder;
 
                 var updatedTicket = await _ticketRepository.UpdateAsync(existingTicket);
                 var response = _mapper.Map<TicketResponse>(updatedTicket);

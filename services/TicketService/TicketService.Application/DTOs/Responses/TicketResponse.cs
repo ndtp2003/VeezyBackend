@@ -11,6 +11,7 @@ namespace TicketService.Application.DTOs.Responses
         public decimal TicketPrice { get; set; }
         public int QuantityAvailable { get; set; }
         public int QuantitySold { get; set; }
+        public int? MaxTicketsPerOrder { get; set; }
         public DateTime StartSellAt { get; set; }
         public DateTime EndSellAt { get; set; }
         public DateTime CreatedAt { get; set; }
