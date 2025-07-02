@@ -1916,5 +1916,12 @@ namespace EventService.Infrastructure.Services
                 return false;
             }
         }
+
+        public async Task<ApiResponse<List<EventResponseDto>>> GetHomeEventsAsync()
+        {
+            var events = await _eventRepository.GetHomeEventsAsync();
+            var eventDtos = events.Select(EventMappingProfile.MapToResponseDto).ToList();
+            return ApiResponse<List<EventResponseDto>>.Success(eventDtos);
+        }
     }
 } 

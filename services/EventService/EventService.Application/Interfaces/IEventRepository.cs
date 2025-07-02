@@ -84,5 +84,7 @@ namespace EventService.Application.Interfaces
         // Hide/Show event methods
         Task<Event> HideEventAsync(Guid eventId);
         Task<Event> ShowEventAsync(Guid eventId);
+
+        Task<List<Event>> GetHomeEventsAsync();
     }
 } 

@@ -174,7 +174,7 @@ namespace EventService.Infrastructure.Repositories
 
         public async Task<List<Event>> GetApprovedEventsAsync()
         {
-            return await _events.Find(e => e.IsApproved == EventTime.Approved && !e.IsCancelled && e.IsActive).ToListAsync();
+            return await _events.Find(e => e.IsApproved == EventTime.Approved && !e.IsCancelled).ToListAsync();
         }
 
         public async Task<List<Event>> GetRejectedEventsAsync()
@@ -546,6 +546,11 @@ namespace EventService.Infrastructure.Repositories
                 .Project(u => u.FullName)
                 .FirstOrDefaultAsync();
 
+        }
+
+        public async Task<List<Event>> GetHomeEventsAsync()
+        {
+            return await _events.Find(e => e.IsApproved == EventTime.Approved && !e.IsCancelled && e.IsActive).ToListAsync();
         }
     }
 } 
