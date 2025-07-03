@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Net.Http.Headers;
 using Data.Mongo;
 using MongoDB.Driver;
+using Data.Mongo.Entities;
 
 namespace IdentityService.API.Controllers
 {
@@ -99,17 +100,17 @@ namespace IdentityService.API.Controllers
                     {
                         var faceEmbedding = await GetFaceEmbeddingAsync(registerDto.FaceImage);
 
-                        if (faceEmbedding != null && faceEmbedding.Length > 0)
+                        if (faceEmbedding.Data != null && faceEmbedding.Data.Length > 0)
                         {
-                            registerDto.FaceEmbedding = faceEmbedding;
+                            registerDto.FaceEmbedding = faceEmbedding.Data;
                         }
                         else
                         {
                             return BadRequest(new ApiResponse<AuthResponseDto>
                             {
-                                Flag = false,
-                                Code = 400,
-                                Message = "Failed to get face embedding from AI service",
+                                Flag = faceEmbedding.Flag,
+                                Code = faceEmbedding.Code,
+                                Message = faceEmbedding.Message,
                                 Data = null
                             });
                         }
@@ -192,21 +193,37 @@ namespace IdentityService.API.Controllers
         }
 
         [HttpPut("updateFace")]
+        [Authorize]
         public async Task<ActionResult<ApiResponse<bool>>> UpdateFace([FromForm] UpdateFaceDto updateFaceDto)
         {
+            Console.WriteLine($"[UPDATE_FACE] UpdateFace endpoint hit");
+            
             var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(subClaim))
             {
+                Console.WriteLine($"[UPDATE_FACE] Missing user id in token");
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
-            var account = _accountService.GetAccountByIdAsync(Guid.Parse(subClaim));
-            if (account == null)
+            
+            if (!Guid.TryParse(subClaim, out Guid accountId))
             {
+                Console.WriteLine($"[UPDATE_FACE] Invalid GUID in token: {subClaim}");
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: user id is not a valid GUID"));
+            }
+
+            Console.WriteLine($"[UPDATE_FACE] Getting account for ID: {accountId}");
+            var accountResult = await _accountService.GetAccountByIdAsync(accountId);
+            if (!accountResult.Flag || accountResult.Data == null)
+            {
+                Console.WriteLine($"[UPDATE_FACE] Account not found or error: Flag={accountResult.Flag}, Message={accountResult.Message}");
                 return BadRequest(ApiResponse<bool>.Fail(404, "Account not found"));
             }
-            updateFaceDto.AccountId = account.Result.Data.AccountId;
+            
+            Console.WriteLine($"[UPDATE_FACE] Account found: {accountResult.Data.Username}");
+            updateFaceDto.AccountId = accountResult.Data.AccountId;
             try
             {
+                Console.WriteLine($"[UPDATE_FACE] Validating model state");
                 if (!ModelState.IsValid)
                 {
                     var errors = ModelState
@@ -214,6 +231,7 @@ namespace IdentityService.API.Controllers
                         .Select(x => new { Field = x.Key, Errors = x.Value.Errors.Select(e => e.ErrorMessage) })
                         .ToList();
 
+                    Console.WriteLine($"[UPDATE_FACE] ModelState invalid: {string.Join(", ", errors.Select(e => $"{e.Field}: {string.Join(", ", e.Errors)}"))}");
                     return BadRequest(new ApiResponse<bool>
                     {
                         Flag = false,
@@ -223,6 +241,7 @@ namespace IdentityService.API.Controllers
                     });
                 }
 
+                Console.WriteLine($"[UPDATE_FACE] Checking face image - HasFile: {updateFaceDto.FaceImage != null}, Length: {updateFaceDto.FaceImage?.Length ?? 0}");
                 if (updateFaceDto.FaceImage != null && updateFaceDto.FaceImage.Length > 0)
                 {
                     var allowedTypes = new[] { "image/jpeg", "image/jpg", "image/png" };
@@ -249,25 +268,29 @@ namespace IdentityService.API.Controllers
                     }
                     try
                     {
+                        Console.WriteLine($"[UPDATE_FACE] Calling AI service to get face embedding");
                         var faceEmbedding = await GetFaceEmbeddingAsync(updateFaceDto.FaceImage);
                         
-                        if (faceEmbedding != null && faceEmbedding.Length > 0)
+                        Console.WriteLine($"[UPDATE_FACE] AI service response - Flag: {faceEmbedding.Flag}, Code: {faceEmbedding.Code}, HasEmbedding: {faceEmbedding.Data != null && faceEmbedding.Data.Length > 0}");
+                        if (faceEmbedding.Data != null && faceEmbedding.Data.Length > 0)
                         {
-                            updateFaceDto.FaceEmbedding = faceEmbedding;
+                            updateFaceDto.FaceEmbedding = faceEmbedding.Data;
                         }
                         else
                         {
+                            Console.WriteLine($"[UPDATE_FACE] AI service failed: {faceEmbedding.Message}");
                             return BadRequest(new ApiResponse<bool>
                             {
-                                Flag = false,
-                                Code = 400,
-                                Message = "Failed to get face embedding from AI service",
+                                Flag = faceEmbedding.Flag,
+                                Code = faceEmbedding.Code,
+                                Message = faceEmbedding.Message,
                                 Data = false
                             });
                         }
                     }
                     catch (HttpRequestException httpEx)
                     {
+                        Console.WriteLine($"[UPDATE_FACE] HTTP Exception calling AI service: {httpEx.Message}");
                         updateFaceDto.FaceEmbedding = null;
                         return BadRequest(new ApiResponse<bool>
                         {
@@ -279,6 +302,7 @@ namespace IdentityService.API.Controllers
                     }
                     catch (Exception ex)
                     {
+                        Console.WriteLine($"[UPDATE_FACE] Exception processing face image: {ex.Message}");
                         updateFaceDto.FaceEmbedding = null;
                         return StatusCode(500, new ApiResponse<bool>
                         {
@@ -291,6 +315,7 @@ namespace IdentityService.API.Controllers
                 }
                 else
                 {
+                    Console.WriteLine($"[UPDATE_FACE] No face image provided or empty file");
                     updateFaceDto.FaceEmbedding = null;
                     return BadRequest(new ApiResponse<bool>
                     {
@@ -301,8 +326,10 @@ namespace IdentityService.API.Controllers
                     });
                 }
 
+                Console.WriteLine($"[UPDATE_FACE] Calling AccountService.UpdateFaceAsync");
                 var result = await _accountService.UpdateFaceAsync(updateFaceDto);
 
+                Console.WriteLine($"[UPDATE_FACE] UpdateFaceAsync result - Flag: {result.Flag}, Code: {result.Code}, Message: {result.Message}");
                 if (!result.Flag)
                 {
                     return StatusCode(result.Code, result);
@@ -310,6 +337,7 @@ namespace IdentityService.API.Controllers
 
                 if (updateFaceDto.FaceEmbedding != null)
                 {
+                    Console.WriteLine($"[UPDATE_FACE] Success - Face updated successfully");
                     return Ok(new ApiResponse<bool>
                     {
                         Flag = true,
@@ -320,6 +348,7 @@ namespace IdentityService.API.Controllers
                 }
                 else
                 {
+                    Console.WriteLine($"[UPDATE_FACE] Error - Face embedding is null after processing");
                     return BadRequest(new ApiResponse<bool>
                     {
                         Flag = false,
@@ -333,6 +362,7 @@ namespace IdentityService.API.Controllers
             }
             catch (Exception ex)
             {
+                Console.WriteLine($"[UPDATE_FACE] Main Exception: {ex.Message}\nStackTrace: {ex.StackTrace}");
                 return StatusCode(500, new ApiResponse<bool>
                 {
                     Flag = false,
@@ -343,9 +373,17 @@ namespace IdentityService.API.Controllers
             }
         }
 
-        private async Task<float[]?> GetFaceEmbeddingAsync(IFormFile imageFile)
+        private async Task<FaceDto> GetFaceEmbeddingAsync(IFormFile imageFile)
         {
-            const string aiServiceUrl = "https://08af-14-160-189-236.ngrok-free.app/ai/enroll";
+            const string aiServiceUrl = "https://lovely-integral-buck.ngrok-free.app/ai/enroll";
+
+            var jsonContent = new FaceDto
+            {
+                Flag = false,
+                Code = 500,
+                Message = "An error occurred while processing the face image",
+                Data = null
+            };
 
             try
             {
@@ -376,18 +414,231 @@ namespace IdentityService.API.Controllers
 
                     var embeddingResponse = JsonSerializer.Deserialize<EmbeddingResponse>(jsonResponse,
                         new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-
-                    return embeddingResponse?.Embedding;
+                    var faceDto = new FaceDto
+                    {
+                        Flag = true,
+                        Code = 200,
+                        Message = "Face embedding retrieved successfully",
+                        Data = embeddingResponse?.Embedding
+                    };
+                    return faceDto;
                 }
                 else
                 {
                     var errorContent = await response.Content.ReadAsStringAsync();
-                    return null;
+                    var faceDto = new FaceDto
+                    {
+                        Flag = false,
+                        Code = (int)response.StatusCode,
+                        Message = $"{errorContent}",
+                        Data = null
+                    };
+                    return faceDto;
                 }
             }
             catch (Exception ex)
             {
-                throw;
+                throw ex;
+            }
+        }
+
+        [HttpPost("loginByFace")]
+        public async Task<ActionResult<ApiResponse<AuthResponseDto>>> LoginByFace([FromForm] UpdateFaceDto faceDto)
+        {
+            try
+            {
+                if (!ModelState.IsValid)
+                {
+                    var errors = ModelState
+                        .Where(x => x.Value.Errors.Count > 0)
+                        .Select(x => new { Field = x.Key, Errors = x.Value.Errors.Select(e => e.ErrorMessage) })
+                        .ToList();
+
+                    return StatusCode(400, new ApiResponse<AuthResponseDto>
+                    {
+                        Flag = false,
+                        Code = 400,
+                        Message = "Invalid Input",
+                        Data = null
+                    });
+                }
+
+                if (faceDto.FaceImage != null && faceDto.FaceImage.Length > 0)
+                {
+                    var allowedTypes = new[] { "image/jpeg", "image/jpg", "image/png" };
+                    if (!allowedTypes.Contains(faceDto.FaceImage.ContentType?.ToLower()))
+                    {
+                        return StatusCode(400, new ApiResponse<AuthResponseDto>
+                        {
+                            Flag = false,
+                            Code = 400,
+                            Message = "Only accept JPG, JPEG or PNG",
+                            Data = null
+                        });
+                    }
+
+                    if (faceDto.FaceImage.Length > 5 * 1024 * 1024)
+                    {
+                        return StatusCode(400, new ApiResponse<AuthResponseDto>
+                        {
+                            Flag = false,
+                            Code = 400,
+                            Message = "Must smaller than 5MB",
+                            Data = null
+                        });
+                    }
+                    try
+                    {
+                        var faceIdentifyResult = await LoginFaceImage(faceDto.FaceImage);
+
+                        if (faceIdentifyResult.Data != null && faceIdentifyResult.Flag is true)
+                        {
+                            var identifiedPerson = faceIdentifyResult.Data;
+                            var userId = identifiedPerson._id;
+
+                            // Get device info from request headers
+                            var deviceInfo = HttpContext.Request.Headers["User-Agent"].FirstOrDefault() ?? "Unknown";
+                            var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
+                            var location = "Unknown"; // You can implement location detection if needed
+
+                            // Perform face login using the identified user ID
+                            var loginResult = await _accountService.LoginByFaceIdAsync(userId, deviceInfo, ipAddress, location);
+
+                            if (!loginResult.Flag)
+                            {
+                                return StatusCode(loginResult.Code, loginResult);
+                            }
+
+                            return Ok(new ApiResponse<AuthResponseDto>
+                            {
+                                Flag = true,
+                                Code = 200,
+                                Message = "Face login successful",
+                                Data = loginResult.Data
+                            });
+                        }
+                        else
+                        {
+                            return StatusCode(401, new ApiResponse<AuthResponseDto>
+                            {
+                                Flag = false,
+                                Code = 401,
+                                Message = faceIdentifyResult.Message ?? "Face not recognized",
+                                Data = null
+                            });
+                        }
+                    }
+                    catch (HttpRequestException httpEx)
+                    {
+                        return StatusCode(503, new ApiResponse<AuthResponseDto>
+                        {
+                            Flag = false,
+                            Code = 503,
+                            Message = "AI service not response",
+                            Data = null
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        return StatusCode(500, new ApiResponse<AuthResponseDto>
+                        {
+                            Flag = false,
+                            Code = 500,
+                            Message = "An error occurred while processing the face image",
+                            Data = null
+                        });
+                    }
+                }
+                else
+                {
+                    return StatusCode(400, new ApiResponse<AuthResponseDto>
+                    {
+                        Flag = false,
+                        Code = 400,
+                        Message = "Face image is required",
+                        Data = null
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new ApiResponse<AuthResponseDto>
+                {
+                    Flag = false,
+                    Code = 500,
+                    Message = "An error occurred during face login",
+                    Data = null
+                });
+            }
+        }
+
+        private async Task<FaceLoginDto> LoginFaceImage(IFormFile imageFile)
+        {
+            const string aiServiceUrl = "https://lovely-integral-buck.ngrok-free.app/ai/identify";
+
+            var jsonContent = new FaceLoginDto
+            {
+                Flag = false,
+                Code = 500,
+                Message = "An error occurred while processing the face image",
+                Data = null
+            };
+
+            try
+            {
+                using var multipartFormContent = new MultipartFormDataContent();
+                using var memoryStream = new MemoryStream();
+
+                await imageFile.CopyToAsync(memoryStream);
+                memoryStream.Position = 0;
+
+                var streamContent = new StreamContent(memoryStream);
+                streamContent.Headers.ContentDisposition = new ContentDispositionHeaderValue("form-data")
+                {
+                    Name = "file",
+                    FileName = imageFile.FileName
+                };
+                streamContent.Headers.ContentType = new MediaTypeHeaderValue(imageFile.ContentType ?? "application/octet-stream");
+
+                multipartFormContent.Add(streamContent, "file", imageFile.FileName);
+
+                using var httpClient = new HttpClient();
+                httpClient.Timeout = TimeSpan.FromSeconds(30); // Set timeout
+
+                var response = await httpClient.PostAsync(aiServiceUrl, multipartFormContent);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var jsonResponse = await response.Content.ReadAsStringAsync();
+
+                    var dataResponse = JsonSerializer.Deserialize<LoginFaceFromAIResponse>(jsonResponse,
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    
+                    var loginDto = new FaceLoginDto
+                    {
+                        Flag = dataResponse?.LoginSuccessful ?? false,
+                        Code = dataResponse?.LoginSuccessful == true ? 200 : 401,
+                        Message = dataResponse?.Message ?? "Success",
+                        Data = dataResponse?.IdentifiedPerson
+                    };
+                    return loginDto;
+                }
+                else
+                {
+                    var errorContent = await response.Content.ReadAsStringAsync();
+                    var loginDto = new FaceLoginDto
+                    {
+                        Flag = false,
+                        Code = (int)response.StatusCode,
+                        Message = $"{errorContent}",
+                        Data = null
+                    };
+                    return loginDto;
+                }
+            }
+            catch (Exception ex)
+            {
+                throw ex;
             }
         }
 

@@ -513,6 +513,93 @@ namespace IdentityService.Infrastructure.Services
             }
         }
 
+        public async Task<ApiResponse<AuthResponseDto>> LoginByFaceIdAsync(string userId, string? deviceInfo = null, string? ipAddress = null, string? location = null)
+        {
+            try
+            {
+                // Find user by userId (_id from AI service)
+                var user = await _mongoDbContext.Users.Find(u => u.UserId == Guid.Parse(userId)).FirstOrDefaultAsync();
+                if (user == null)
+                {
+                    return ApiResponse<AuthResponseDto>.Fail(404, "User not found");
+                }
+
+                // Find account by user's accountId
+                var account = await _accountRepository.GetByIdAsync(Guid.Parse(user.AccountId));
+                if (account == null)
+                {
+                    return ApiResponse<AuthResponseDto>.Fail(404, "Account not found");
+                }
+
+                if (!account.IsActive)
+                {
+                    return ApiResponse<AuthResponseDto>.Fail(403, "Account is not active");
+                }
+
+                if (!account.IsEmailVerified)
+                {
+                    return ApiResponse<AuthResponseDto>.Fail(403, "Email is not verified. Please verify your email first.");
+                }
+
+                // Delete all existing sessions for this account
+                await _mongoDbContext.AuthSessions.DeleteManyAsync(s => s.AccountId == account.AccountId);
+
+                // Generate tokens
+                var accessToken = _jwtService.GenerateAccessToken(account);
+                var refreshToken = _jwtService.GenerateRefreshToken();
+
+                // Create new auth session
+                var authSession = new AuthSession
+                {
+                    SessionId = Guid.NewGuid(),
+                    AccountId = account.AccountId,
+                    RefreshToken = refreshToken,
+                    DeviceInfo = deviceInfo ?? "Face Recognition",
+                    IpAddress = ipAddress ?? "Unknown",
+                    Location = location ?? "Unknown",
+                    IsActive = true,
+                    ExpiresAt = DateTime.UtcNow.AddDays(7),
+                    CreatedAt = DateTime.UtcNow,
+                    LastUsedAt = DateTime.UtcNow
+                };
+
+                await _mongoDbContext.AuthSessions.InsertOneAsync(authSession);
+
+                // Update account with last login info
+                await _accountRepository.UpdateAsync(account.AccountId, a => 
+                {
+                    a.LastLogin = DateTime.UtcNow;
+                    a.LastLoginDevice = deviceInfo ?? "Face Recognition";
+                    a.LastLoginIP = ipAddress;
+                    a.LastLoginLocation = location;
+                    a.IsOnline = true;
+                    a.LastActiveAt = DateTime.UtcNow;
+                });
+
+                var userConfig = await _mongoDbContext.UserConfigs.Find(c => c.UserId == user.UserId.ToString()).FirstOrDefaultAsync();
+                if (userConfig == null)
+                {
+                    userConfig = new UserConfig
+                    {
+                        UserConfigId = Guid.NewGuid(),
+                        UserId = user.UserId.ToString(),
+                        Language = Language.Vie,
+                        Theme = Theme.Light,
+                        ReceiveEmail = true,
+                        ReceiveNotify = true,
+                        UpdatedAt = DateTime.UtcNow
+                    };
+                    await _mongoDbContext.UserConfigs.InsertOneAsync(userConfig);
+                }
+                var authResponse = IdentityMappingProfile.MapToAuthResponseDto(accessToken, refreshToken, account, user, userConfig);
+                return ApiResponse<AuthResponseDto>.Success(authResponse);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<AuthResponseDto>.Fail(500, "An error occurred during face login. Please try again.");
+            }
+        }
+
         public async Task<ApiResponse<AccountResponseDto>> GetAccountByIdAsync(Guid accountId)
         {
             try

@@ -181,8 +181,8 @@ namespace EventService.Infrastructure.Services
         {
             try
             {
-                //var news = await _newsRepository.GetAllNewsHomeAsync();
-                var news = await _newsRepository.GetNewsByIsApproveAsync(NewsStatus.Approved);
+                var news = await _newsRepository.GetAllNewsHomeAsync();
+                //var news = await _newsRepository.GetNewsByIsApproveAsync(NewsStatus.Approved);
                 var paginatedNews = PaginateNewsHome(news, pagination);
                 return ApiResponse<PaginatedResponseDto<NewsResponseHomeDto>>.Success(paginatedNews);
             }
