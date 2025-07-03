@@ -489,12 +489,23 @@ namespace IdentityService.API.Controllers
                     }
                     try
                     {
+                        Console.WriteLine($"[FACE_LOGIN] Calling AI service to identify face");
                         var faceIdentifyResult = await LoginFaceImage(faceDto.FaceImage);
+                        
+                        Console.WriteLine($"[FACE_LOGIN] AI service response - Flag: {faceIdentifyResult.Flag}, Code: {faceIdentifyResult.Code}, Message: {faceIdentifyResult.Message}");
+                        Console.WriteLine($"[FACE_LOGIN] Has identified person: {faceIdentifyResult.Data != null}");
+                        
+                        if (faceIdentifyResult.Data != null)
+                        {
+                            Console.WriteLine($"[FACE_LOGIN] Identified person ID: {faceIdentifyResult.Data._id}, Username: {faceIdentifyResult.Data.Username}, Distance: {faceIdentifyResult.Data.Distance}");
+                        }
 
                         if (faceIdentifyResult.Data != null && faceIdentifyResult.Flag is true)
                         {
                             var identifiedPerson = faceIdentifyResult.Data;
                             var userId = identifiedPerson._id;
+
+                            Console.WriteLine($"[FACE_LOGIN] Proceeding with login for userId: {userId}");
 
                             // Get device info from request headers
                             var deviceInfo = HttpContext.Request.Headers["User-Agent"].FirstOrDefault() ?? "Unknown";
@@ -504,11 +515,14 @@ namespace IdentityService.API.Controllers
                             // Perform face login using the identified user ID
                             var loginResult = await _accountService.LoginByFaceIdAsync(userId, deviceInfo, ipAddress, location);
 
+                            Console.WriteLine($"[FACE_LOGIN] LoginByFaceIdAsync result - Flag: {loginResult.Flag}, Code: {loginResult.Code}");
+
                             if (!loginResult.Flag)
                             {
                                 return StatusCode(loginResult.Code, loginResult);
                             }
 
+                            Console.WriteLine($"[FACE_LOGIN] Face login successful for user: {userId}");
                             return Ok(new ApiResponse<AuthResponseDto>
                             {
                                 Flag = true,
@@ -519,6 +533,7 @@ namespace IdentityService.API.Controllers
                         }
                         else
                         {
+                            Console.WriteLine($"[FACE_LOGIN] Face recognition failed - Flag: {faceIdentifyResult.Flag}, Message: {faceIdentifyResult.Message}");
                             return StatusCode(401, new ApiResponse<AuthResponseDto>
                             {
                                 Flag = false,
@@ -610,9 +625,13 @@ namespace IdentityService.API.Controllers
                 if (response.IsSuccessStatusCode)
                 {
                     var jsonResponse = await response.Content.ReadAsStringAsync();
+                    Console.WriteLine($"[FACE_LOGIN] Raw AI service response: {jsonResponse}");
 
                     var dataResponse = JsonSerializer.Deserialize<LoginFaceFromAIResponse>(jsonResponse,
                         new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    
+                    Console.WriteLine($"[FACE_LOGIN] Deserialized response - LoginSuccessful: {dataResponse?.LoginSuccessful}, Message: {dataResponse?.Message}");
+                    Console.WriteLine($"[FACE_LOGIN] IdentifiedPerson: {(dataResponse?.IdentifiedPerson != null ? $"ID={dataResponse.IdentifiedPerson._id}, Username={dataResponse.IdentifiedPerson.Username}" : "null")}");
                     
                     var loginDto = new FaceLoginDto
                     {
@@ -621,6 +640,8 @@ namespace IdentityService.API.Controllers
                         Message = dataResponse?.Message ?? "Success",
                         Data = dataResponse?.IdentifiedPerson
                     };
+                    
+                    Console.WriteLine($"[FACE_LOGIN] Final FaceLoginDto - Flag: {loginDto.Flag}, Code: {loginDto.Code}, HasData: {loginDto.Data != null}");
                     return loginDto;
                 }
                 else

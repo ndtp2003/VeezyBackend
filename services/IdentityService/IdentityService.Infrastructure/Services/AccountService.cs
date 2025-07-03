@@ -517,15 +517,15 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
-                // Find user by userId (_id from AI service)
-                var user = await _mongoDbContext.Users.Find(u => u.UserId == Guid.Parse(userId)).FirstOrDefaultAsync();
+                // Find user by accountId (_id from AI service is actually AccountId)
+                var user = await _mongoDbContext.Users.Find(u => u.AccountId == userId).FirstOrDefaultAsync();
                 if (user == null)
                 {
                     return ApiResponse<AuthResponseDto>.Fail(404, "User not found");
                 }
 
-                // Find account by user's accountId
-                var account = await _accountRepository.GetByIdAsync(Guid.Parse(user.AccountId));
+                // Find account by accountId
+                var account = await _accountRepository.GetByIdAsync(Guid.Parse(userId));
                 if (account == null)
                 {
                     return ApiResponse<AuthResponseDto>.Fail(404, "Account not found");
