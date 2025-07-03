@@ -46,8 +46,8 @@ builder.Services.AddAuthentication(options =>
     o.TokenValidationParameters = new TokenValidationParameters
     {
         ValidateIssuer = true,
-        ValidIssuer = jwtSection["ValidIssuer"],
-        ValidAudience = jwtSection["ValidAudience"],
+        ValidIssuer = jwtSection["Issuer"],
+        ValidAudience = jwtSection["Audience"],
         ValidateIssuerSigningKey = true,
         ValidateAudience = true,
         ValidateLifetime = true,

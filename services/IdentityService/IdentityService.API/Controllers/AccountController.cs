@@ -196,19 +196,34 @@ namespace IdentityService.API.Controllers
         [Authorize]
         public async Task<ActionResult<ApiResponse<bool>>> UpdateFace([FromForm] UpdateFaceDto updateFaceDto)
         {
+            Console.WriteLine($"[UPDATE_FACE] UpdateFace endpoint hit");
+            
             var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(subClaim))
             {
+                Console.WriteLine($"[UPDATE_FACE] Missing user id in token");
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
-            var account = _accountService.GetAccountByIdAsync(Guid.Parse(subClaim));
-            if (account == null)
+            
+            if (!Guid.TryParse(subClaim, out Guid accountId))
             {
+                Console.WriteLine($"[UPDATE_FACE] Invalid GUID in token: {subClaim}");
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: user id is not a valid GUID"));
+            }
+
+            Console.WriteLine($"[UPDATE_FACE] Getting account for ID: {accountId}");
+            var accountResult = await _accountService.GetAccountByIdAsync(accountId);
+            if (!accountResult.Flag || accountResult.Data == null)
+            {
+                Console.WriteLine($"[UPDATE_FACE] Account not found or error: Flag={accountResult.Flag}, Message={accountResult.Message}");
                 return BadRequest(ApiResponse<bool>.Fail(404, "Account not found"));
             }
-            updateFaceDto.AccountId = account.Result.Data.AccountId;
+            
+            Console.WriteLine($"[UPDATE_FACE] Account found: {accountResult.Data.Username}");
+            updateFaceDto.AccountId = accountResult.Data.AccountId;
             try
             {
+                Console.WriteLine($"[UPDATE_FACE] Validating model state");
                 if (!ModelState.IsValid)
                 {
                     var errors = ModelState
@@ -216,6 +231,7 @@ namespace IdentityService.API.Controllers
                         .Select(x => new { Field = x.Key, Errors = x.Value.Errors.Select(e => e.ErrorMessage) })
                         .ToList();
 
+                    Console.WriteLine($"[UPDATE_FACE] ModelState invalid: {string.Join(", ", errors.Select(e => $"{e.Field}: {string.Join(", ", e.Errors)}"))}");
                     return BadRequest(new ApiResponse<bool>
                     {
                         Flag = false,
@@ -225,6 +241,7 @@ namespace IdentityService.API.Controllers
                     });
                 }
 
+                Console.WriteLine($"[UPDATE_FACE] Checking face image - HasFile: {updateFaceDto.FaceImage != null}, Length: {updateFaceDto.FaceImage?.Length ?? 0}");
                 if (updateFaceDto.FaceImage != null && updateFaceDto.FaceImage.Length > 0)
                 {
                     var allowedTypes = new[] { "image/jpeg", "image/jpg", "image/png" };
@@ -251,14 +268,17 @@ namespace IdentityService.API.Controllers
                     }
                     try
                     {
+                        Console.WriteLine($"[UPDATE_FACE] Calling AI service to get face embedding");
                         var faceEmbedding = await GetFaceEmbeddingAsync(updateFaceDto.FaceImage);
                         
+                        Console.WriteLine($"[UPDATE_FACE] AI service response - Flag: {faceEmbedding.Flag}, Code: {faceEmbedding.Code}, HasEmbedding: {faceEmbedding.Data != null && faceEmbedding.Data.Length > 0}");
                         if (faceEmbedding.Data != null && faceEmbedding.Data.Length > 0)
                         {
                             updateFaceDto.FaceEmbedding = faceEmbedding.Data;
                         }
                         else
                         {
+                            Console.WriteLine($"[UPDATE_FACE] AI service failed: {faceEmbedding.Message}");
                             return BadRequest(new ApiResponse<bool>
                             {
                                 Flag = faceEmbedding.Flag,
@@ -270,6 +290,7 @@ namespace IdentityService.API.Controllers
                     }
                     catch (HttpRequestException httpEx)
                     {
+                        Console.WriteLine($"[UPDATE_FACE] HTTP Exception calling AI service: {httpEx.Message}");
                         updateFaceDto.FaceEmbedding = null;
                         return BadRequest(new ApiResponse<bool>
                         {
@@ -281,6 +302,7 @@ namespace IdentityService.API.Controllers
                     }
                     catch (Exception ex)
                     {
+                        Console.WriteLine($"[UPDATE_FACE] Exception processing face image: {ex.Message}");
                         updateFaceDto.FaceEmbedding = null;
                         return StatusCode(500, new ApiResponse<bool>
                         {
@@ -293,6 +315,7 @@ namespace IdentityService.API.Controllers
                 }
                 else
                 {
+                    Console.WriteLine($"[UPDATE_FACE] No face image provided or empty file");
                     updateFaceDto.FaceEmbedding = null;
                     return BadRequest(new ApiResponse<bool>
                     {
@@ -303,8 +326,10 @@ namespace IdentityService.API.Controllers
                     });
                 }
 
+                Console.WriteLine($"[UPDATE_FACE] Calling AccountService.UpdateFaceAsync");
                 var result = await _accountService.UpdateFaceAsync(updateFaceDto);
 
+                Console.WriteLine($"[UPDATE_FACE] UpdateFaceAsync result - Flag: {result.Flag}, Code: {result.Code}, Message: {result.Message}");
                 if (!result.Flag)
                 {
                     return StatusCode(result.Code, result);
@@ -312,6 +337,7 @@ namespace IdentityService.API.Controllers
 
                 if (updateFaceDto.FaceEmbedding != null)
                 {
+                    Console.WriteLine($"[UPDATE_FACE] Success - Face updated successfully");
                     return Ok(new ApiResponse<bool>
                     {
                         Flag = true,
@@ -322,6 +348,7 @@ namespace IdentityService.API.Controllers
                 }
                 else
                 {
+                    Console.WriteLine($"[UPDATE_FACE] Error - Face embedding is null after processing");
                     return BadRequest(new ApiResponse<bool>
                     {
                         Flag = false,
@@ -335,6 +362,7 @@ namespace IdentityService.API.Controllers
             }
             catch (Exception ex)
             {
+                Console.WriteLine($"[UPDATE_FACE] Main Exception: {ex.Message}\nStackTrace: {ex.StackTrace}");
                 return StatusCode(500, new ApiResponse<bool>
                 {
                     Flag = false,
