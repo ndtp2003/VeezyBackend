@@ -1810,9 +1810,9 @@ namespace EventService.Infrastructure.Services
             await _eventRepository.DeleteCommentsByEventIdAsync(eventId.ToString());
 
             // 5. Xóa event
-            var (deleted, errorMessage) = await _eventRepository.DeleteEventAsync(eventId);
-            if (!deleted)
-                return ApiResponse<bool>.Fail(422, errorMessage ?? "Cannot delete event due to business constraints");
+            var deleteResult = await _eventRepository.DeleteEventAsync(eventId);
+            if (!deleteResult.Success)
+                return ApiResponse<bool>.Fail(422, deleteResult.ErrorMessage ?? "Cannot delete event due to business constraints");
 
             return ApiResponse<bool>.Success(true);
         }
