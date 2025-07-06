@@ -286,6 +286,68 @@ public class PaymentService : IPaymentService
         }
     }
 
+    // ✅ NEW: Update sold tickets count for event
+    public async Task<bool> UpdateEventSoldTicketsCountAsync(string eventId, int incrementAmount)
+    {
+        try
+        {
+            var client = _httpClientFactory.CreateClient();
+            var eventServiceUrl = _configuration["EventService:BaseUrl"] ?? "http://localhost:5001";
+            
+            var response = await client.PostAsync(
+                $"{eventServiceUrl}/api/event/{eventId}/increment-sold-tickets?incrementAmount={incrementAmount}",
+                null
+            );
+
+            if (response.IsSuccessStatusCode)
+            {
+                Console.WriteLine($"Successfully updated sold tickets count for event {eventId} by {incrementAmount}");
+                return true;
+            }
+            else
+            {
+                var errorContent = await response.Content.ReadAsStringAsync();
+                Console.WriteLine($"Failed to update sold tickets count for event {eventId}: {errorContent}");
+                return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error updating sold tickets count for event {eventId}: {ex.Message}");
+            return false;
+        }
+    }
+
+    // ✅ NEW: Update sold tickets count after successful payment
+    public async Task<bool> UpdateSoldTicketsCountAfterPaymentAsync(string orderId)
+    {
+        try
+        {
+            // Get order details to calculate total tickets
+            var order = await _orderRepository.GetByIdAsync(orderId);
+            if (order == null)
+            {
+                Console.WriteLine($"Order {orderId} not found for updating sold tickets count");
+                return false;
+            }
+
+            // Calculate total tickets from order items
+            int totalTickets = order.Items?.Sum(item => item.Quantity) ?? 0;
+            
+            if (totalTickets > 0 && !string.IsNullOrEmpty(order.EventId))
+            {
+                return await UpdateEventSoldTicketsCountAsync(order.EventId, totalTickets);
+            }
+
+            return true; // No tickets to update
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error updating sold tickets count after payment for order {orderId}: {ex.Message}");
+            return false;
+        }
+    }
+
     /*public async Task<ApiResponse<PaginatedResponseDto<OrderResponse>>> GetByCustomerIdAsync(string customerId, PaginationRequestDto request)
     {
         try

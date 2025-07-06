@@ -264,62 +264,50 @@ namespace NotificationService.Infrastructure.Services
                 var eventManagerUser = await ConvertAccountIdToUserIdAsync(createdByAccountId);
                 var eventManagerName = eventManagerUser ?? createdByAccountId;
 
-                // Get all admin accounts
+                var title = "New Event Pending Approval";
+                var message = $"Event manager {eventManagerName} has created a new event: {eventName}";
+
+                // Create admin notification instead of regular notification
+                var adminNotification = new AdminNotification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    Title = title,
+                    Message = message,
+                    Type = AdminNotificationType.NewEvent,
+                    TargetId = eventId.ToString(),
+                    TargetType = "Event",
+                    SenderId = createdByAccountId,
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+
+                await _mongoDbContext.AdminNotifications.InsertOneAsync(adminNotification);
+
+                // Send real-time notification to all admin users
                 var adminAccounts = await _mongoDbContext.Accounts
                     .Find(a => a.Role == SharedPref.Enums.Role.Admin)
                     .ToListAsync();
 
-                if (!adminAccounts.Any())
-                {
-                    return ApiResponse<bool>.Success(true, "No admin accounts found");
-                }
-
-                var title = "New Event Pending Approval";
-                var message = $"Event manager {eventManagerName} has created a new event: {eventName}";
-                var redirectUrl = $"/events/{eventId}";
-
-                var notifications = new List<Notification>();
                 var notificationTasks = new List<Task>();
-
                 foreach (var admin in adminAccounts)
                 {
-                    // Convert admin.AccountId sang userId
                     var adminUser = await ConvertAccountIdToUserIdAsync(admin.AccountId);
-                    if (adminUser == null) continue;
-                    var notification = new Notification
+                    if (adminUser != null)
                     {
-                        NotificationId = Guid.NewGuid(),
-                        UserId = adminUser,
-                        NotificationTitle = title,
-                        NotificationMessage = message,
-                        NotificationType = NotificationType.AdminNewEvent,
-                        IsRead = false,
-                        RedirectUrl = redirectUrl,
-                        CreatedAt = DateTime.UtcNow
-                    };
-
-                    notifications.Add(notification);
-
-                    // Add task to send real-time notification
-                    notificationTasks.Add(_hubContext.Clients
-                        .Group($"User_{adminUser}")
-                        .SendAsync("ReceiveNotification", notification));
+                        notificationTasks.Add(_hubContext.Clients
+                            .Group($"User_{adminUser}")
+                            .SendAsync("ReceiveAdminNotification", adminNotification));
+                    }
                 }
 
-                // Save all notifications to database
-                if (notifications.Any())
-                {
-                    await _mongoDbContext.Notifications.InsertManyAsync(notifications);
-                }
-
-                // Send all real-time notifications
                 await Task.WhenAll(notificationTasks);
 
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
             {
-                return ApiResponse<bool>.Fail(500, $"Error sending notifications to admin: {ex.Message}");
+                return ApiResponse<bool>.Fail(500, $"Error sending admin notification: {ex.Message}");
             }
         }
 
@@ -1002,59 +990,50 @@ namespace NotificationService.Infrastructure.Services
         {
             try
             {
-                // Get all admin accounts
+                var title = $"New {reportType} Report";
+                var message = $"A new {reportType.ToLower()} report has been submitted. Reason: {reason}";
+
+                // Create admin notification instead of regular notification
+                var adminNotification = new AdminNotification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    Title = title,
+                    Message = message,
+                    Type = AdminNotificationType.NewReport,
+                    TargetId = targetId.ToString(),
+                    TargetType = reportType,
+                    SenderId = reporterId,
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+
+                await _mongoDbContext.AdminNotifications.InsertOneAsync(adminNotification);
+
+                // Send real-time notification to all admin users
                 var adminAccounts = await _mongoDbContext.Accounts
                     .Find(a => a.Role == SharedPref.Enums.Role.Admin && a.IsActive)
                     .ToListAsync();
 
-                if (!adminAccounts.Any())
-                {
-                    return ApiResponse<bool>.Success(true, "No admin accounts found");
-                }
-
-                var title = $"New {reportType} Report";
-                var message = $"A new {reportType.ToLower()} report has been submitted. Reason: {reason}";
-                var redirectUrl = $"/admin/reports/{targetId}";
-
-                var notifications = new List<Notification>();
                 var notificationTasks = new List<Task>();
-
                 foreach (var admin in adminAccounts)
                 {
-                    var notification = new Notification
+                    var adminUser = await ConvertAccountIdToUserIdAsync(admin.AccountId);
+                    if (adminUser != null)
                     {
-                        NotificationId = Guid.NewGuid(),
-                        UserId = admin.AccountId.ToString(),
-                        NotificationTitle = title,
-                        NotificationMessage = message,
-                        NotificationType = NotificationType.AdminNewReport,
-                        IsRead = false,
-                        RedirectUrl = redirectUrl,
-                        CreatedAt = DateTime.UtcNow
-                    };
-
-                    notifications.Add(notification);
-
-                    // Add task to send real-time notification
-                    notificationTasks.Add(_hubContext.Clients
-                        .Group($"User_{admin.AccountId}")
-                        .SendAsync("ReceiveNotification", notification));
+                        notificationTasks.Add(_hubContext.Clients
+                            .Group($"User_{adminUser}")
+                            .SendAsync("ReceiveAdminNotification", adminNotification));
+                    }
                 }
 
-                // Save all notifications to database
-                if (notifications.Any())
-                {
-                    await _mongoDbContext.Notifications.InsertManyAsync(notifications);
-                }
-
-                // Send all real-time notifications
                 await Task.WhenAll(notificationTasks);
 
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
             {
-                return ApiResponse<bool>.Fail(500, $"Error sending notifications to admin: {ex.Message}");
+                return ApiResponse<bool>.Fail(500, $"Error sending admin notification: {ex.Message}");
             }
         }
 

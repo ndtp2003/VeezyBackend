@@ -60,12 +60,20 @@ namespace EventService.API.Controllers
         [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetEventsByCreator([FromQuery] PaginationRequestDto pagination)
         {
-            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (string.IsNullOrEmpty(userId))
+            var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(accountId))
             {
                 return BadRequest(ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(400, "Invalid token: missing user id"));
             }
 
+            // Convert accountId to userId similar to CreateEvent endpoint
+            var user = await _eventService.GetUserByAccountId(accountId);
+            if (user == null)
+            {
+                return BadRequest(ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(400, "User not found"));
+            }
+
+            var userId = user.UserId.ToString();
             var result = await _eventService.GetEventsByCreatorAsync(userId, pagination);
             return Ok(result);
         }
@@ -74,12 +82,20 @@ namespace EventService.API.Controllers
         [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetManagedEvents([FromQuery] PaginationRequestDto pagination)
         {
-            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (string.IsNullOrEmpty(userId))
+            var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(accountId))
             {
                 return BadRequest(ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(400, "Invalid token: missing user id"));
             }
 
+            // Convert accountId to userId similar to CreateEvent endpoint
+            var user = await _eventService.GetUserByAccountId(accountId);
+            if (user == null)
+            {
+                return BadRequest(ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(400, "User not found"));
+            }
+
+            var userId = user.UserId.ToString();
             var result = await _eventService.GetManagedEventsAsync(userId, pagination);
             return Ok(result);
         }
@@ -114,12 +130,20 @@ namespace EventService.API.Controllers
         [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<bool>>> CancelEvent(Guid eventId)
         {
-            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (string.IsNullOrEmpty(userId))
+            var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(accountId))
             {
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
 
+            // Convert accountId to userId similar to CreateEvent endpoint
+            var user = await _eventService.GetUserByAccountId(accountId);
+            if (user == null)
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "User not found"));
+            }
+
+            var userId = user.UserId.ToString();
             var result = await _eventService.CancelEventAsync(eventId, userId);
             if (!result.Flag)
             {
@@ -265,12 +289,20 @@ namespace EventService.API.Controllers
         [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<EventResponseDto>>> UpdateEvent(Guid eventId, [FromBody] UpdateEventDto updateEventDto)
         {
-            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (string.IsNullOrEmpty(userId))
+            var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(accountId))
             {
                 return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "Invalid token: missing user id"));
             }
 
+            // Convert accountId to userId similar to CreateEvent endpoint
+            var user = await _eventService.GetUserByAccountId(accountId);
+            if (user == null)
+            {
+                return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "User not found"));
+            }
+
+            var userId = user.UserId.ToString();
             var result = await _eventService.UpdateEventAsync(eventId, updateEventDto, userId);
             if (!result.Flag)
             {
@@ -507,12 +539,21 @@ namespace EventService.API.Controllers
         [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<bool>>> DeleteEvent(Guid eventId)
         {
-            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             var isAdmin = User.IsInRole("Admin");
-            if (string.IsNullOrEmpty(userId))
+            if (string.IsNullOrEmpty(accountId))
             {
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
+
+            // Convert accountId to userId similar to CreateEvent endpoint
+            var user = await _eventService.GetUserByAccountId(accountId);
+            if (user == null)
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "User not found"));
+            }
+
+            var userId = user.UserId.ToString();
             var result = await _eventService.DeleteEventWithDependenciesAsync(eventId, userId, isAdmin);
             if (!result.Flag)
             {
@@ -572,6 +613,38 @@ namespace EventService.API.Controllers
         public async Task<ActionResult<ApiResponse<List<EventResponseDto>>>> GetHomeEvents()
         {
             var result = await _eventService.GetHomeEventsAsync();
+            return Ok(result);
+        }
+
+        [HttpPost("{eventId}/increment-sold-tickets")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<bool>>> IncrementSoldTicketsCount(Guid eventId, [FromQuery] int incrementAmount = 1)
+        {
+            var result = await _eventService.IncrementSoldTicketsCountAsync(eventId, incrementAmount);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpPost("{eventId}/decrement-sold-tickets")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<bool>>> DecrementSoldTicketsCount(Guid eventId, [FromQuery] int decrementAmount = 1)
+        {
+            var result = await _eventService.DecrementSoldTicketsCountAsync(eventId, decrementAmount);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
+        [HttpGet("{eventId}/can-delete")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<(bool CanDelete, string? ErrorMessage)>>> CanDeleteEvent(Guid eventId)
+        {
+            var result = await _eventService.CanDeleteEventAsync(eventId);
             return Ok(result);
         }
     }

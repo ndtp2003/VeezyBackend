@@ -68,6 +68,9 @@ builder.Services.AddScoped<IFollowRepository, FollowRepository>();
 // Add Notification Service
 builder.Services.AddScoped<INotificationService, NotificationServiceImpl>();
 
+// Add Admin Notification Service
+builder.Services.AddScoped<IAdminNotificationService, AdminNotificationService>();
+
 // Add JWT Authentication
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>

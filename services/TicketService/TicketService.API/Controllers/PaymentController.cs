@@ -209,6 +209,20 @@ public class PaymentController : ControllerBase
                 Console.WriteLine($"Warning: Failed to add customer attendance: {ex.Message}");
             }
 
+            // ✅ NEW: Update sold tickets count for event
+            try
+            {
+                var updateSoldTicketsResult = await _paymentService.UpdateSoldTicketsCountAfterPaymentAsync(orderId);
+                if (!updateSoldTicketsResult)
+                {
+                    Console.WriteLine("Warning: Failed to update sold tickets count for event");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Warning: Failed to update sold tickets count: {ex.Message}");
+            }
+
             // Generate tickets directly
             var generateTickets = await _ticketIssuedService.GenerateTicketsAsync(orderId);
             if (!generateTickets.Success)
@@ -333,6 +347,20 @@ public class PaymentController : ControllerBase
         catch (Exception ex)
         {
             Console.WriteLine($"Warning: Failed to add customer attendance: {ex.Message}");
+        }
+
+        // ✅ NEW: Update sold tickets count for event
+        try
+        {
+            var updateSoldTicketsResult = await _paymentService.UpdateSoldTicketsCountAfterPaymentAsync(orderCode);
+            if (!updateSoldTicketsResult)
+            {
+                Console.WriteLine("Warning: Failed to update sold tickets count for event");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Warning: Failed to update sold tickets count: {ex.Message}");
         }
 
         // Generate tickets for the order
@@ -484,6 +512,20 @@ public class PaymentController : ControllerBase
         catch (Exception ex)
         {
             Console.WriteLine($"Warning: Failed to add customer attendance: {ex.Message}");
+        }
+
+        // ✅ NEW: Update sold tickets count for event
+        try
+        {
+            var updateSoldTicketsResult = await _paymentService.UpdateSoldTicketsCountAfterPaymentAsync(orderCode);
+            if (!updateSoldTicketsResult)
+            {
+                Console.WriteLine("Warning: Failed to update sold tickets count for event");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Warning: Failed to update sold tickets count: {ex.Message}");
         }
 
         // Generate tickets for the order

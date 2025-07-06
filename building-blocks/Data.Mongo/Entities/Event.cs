@@ -73,6 +73,9 @@ namespace Data.Mongo.Entities
         [BsonIgnoreIfNull] // Nếu null thì sẽ không lưu vào MongoDB
         public string? BankAccount { get; set; }
 
+        [BsonElement("soldTicketsCount")]
+        public int SoldTicketsCount { get; set; } = 0;
+
         // Phương thức lấy giờ bắt đầu theo múi giờ Việt Nam (UTC+7)
         public DateTime GetStartAtInVietnamTime()
         {

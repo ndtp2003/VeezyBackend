@@ -42,6 +42,7 @@ public class MongoDbContext
         FaceAuthLogs = _database.GetCollection<FaceAuthLog>("FaceAuthLogs");
         Notifications = _database.GetCollection<Notification>("Notifications");
         NotificationBatches = _database.GetCollection<NotificationBatch>("NotificationBatches");
+        AdminNotifications = _database.GetCollection<AdminNotification>("AdminNotifications");
         Follows = _database.GetCollection<Follow>("Follows");
         DiscountCodes = _database.GetCollection<DiscountCode>("DiscountCodes");
         Migrations = _database.GetCollection<Migration>("Migrations");
@@ -78,6 +79,7 @@ public class MongoDbContext
     public IMongoCollection<FaceAuthLog> FaceAuthLogs { get; }
     public IMongoCollection<Notification> Notifications { get; }
     public IMongoCollection<NotificationBatch> NotificationBatches { get; }
+    public IMongoCollection<AdminNotification> AdminNotifications { get; }
     public IMongoCollection<Follow> Follows { get; }
     public IMongoCollection<DiscountCode> DiscountCodes { get; }
     public IMongoCollection<Migration> Migrations { get; }
