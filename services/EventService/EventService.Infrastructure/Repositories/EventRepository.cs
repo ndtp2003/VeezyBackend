@@ -513,10 +513,17 @@ namespace EventService.Infrastructure.Repositories
             throw new NotImplementedException();
         }
 
-        public async Task<bool> DeleteEventAsync(Guid eventId)
+        public async Task<(bool Success, string? ErrorMessage)> DeleteEventAsync(Guid eventId)
         {
+            // Kiểm tra điều kiện xóa event
+            var (canDelete, errorMessage) = await CanDeleteEventAsync(eventId);
+            if (!canDelete)
+            {
+                return (false, errorMessage);
+            }
+
             var result = await _events.DeleteOneAsync(e => e.EventId == eventId);
-            return result.DeletedCount > 0;
+            return (result.DeletedCount > 0, null);
         }
 
         public async Task<long> DeleteCommentsByEventIdAsync(string eventId)
@@ -551,6 +558,43 @@ namespace EventService.Infrastructure.Repositories
         public async Task<List<Event>> GetHomeEventsAsync()
         {
             return await _events.Find(e => e.IsApproved == EventTime.Approved && !e.IsCancelled && e.IsActive).ToListAsync();
+        }
+
+        public async Task<bool> IncrementSoldTicketsCountAsync(Guid eventId, int incrementAmount = 1)
+        {
+            var update = Builders<Event>.Update.Inc(e => e.SoldTicketsCount, incrementAmount);
+            var result = await _events.UpdateOneAsync(e => e.EventId == eventId, update);
+            return result.ModifiedCount > 0;
+        }
+
+        public async Task<bool> DecrementSoldTicketsCountAsync(Guid eventId, int decrementAmount = 1)
+        {
+            var update = Builders<Event>.Update.Inc(e => e.SoldTicketsCount, -decrementAmount);
+            var result = await _events.UpdateOneAsync(e => e.EventId == eventId, update);
+            return result.ModifiedCount > 0;
+        }
+
+        public async Task<(bool CanDelete, string? ErrorMessage)> CanDeleteEventAsync(Guid eventId)
+        {
+            var @event = await GetEventByIdAsync(eventId);
+            if (@event == null)
+            {
+                return (false, "Event không tồn tại");
+            }
+
+            // Kiểm tra xem event đã bán được vé nào chưa
+            if (@event.SoldTicketsCount > 0)
+            {
+                return (false, $"Không thể xóa event vì đã bán được {@event.SoldTicketsCount} vé");
+            }
+
+            // Kiểm tra xem event đã tới ngày bắt đầu chưa
+            if (@event.StartAt <= DateTime.UtcNow)
+            {
+                return (false, "Không thể xóa event vì đã tới ngày bắt đầu");
+            }
+
+            return (true, null);
         }
     }
 } 

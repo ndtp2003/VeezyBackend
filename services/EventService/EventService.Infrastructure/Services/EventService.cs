@@ -1771,12 +1771,8 @@ namespace EventService.Infrastructure.Services
             if (!isAdmin && eventEntity.CreatedBy != userId)
                 return ApiResponse<bool>.Fail(403, "You are not allowed to delete this event");
 
-            // 3. Kiểm tra đã bán vé chưa (giả lập, cần thay bằng gọi thực tế sang TicketService)
-            int soldTickets = 0;
-            // TODO: Gọi TicketService để lấy số lượng vé đã bán của event này
-            // soldTickets = await _ticketService.GetTotalSoldTicketsByEventIdAsync(eventId);
-            if (soldTickets > 0)
-                return ApiResponse<bool>.Fail(400, "Event already has tickets sold, cannot delete");
+            // 3. Kiểm tra điều kiện xóa event (đã được xử lý trong repository)
+            // Logic kiểm tra vé đã bán và thời gian bắt đầu đã được chuyển vào repository
 
             // 4. Xóa các dữ liệu liên quan
             // Lấy danh sách news và comment trước khi xóa để xóa report và notification
@@ -1814,9 +1810,9 @@ namespace EventService.Infrastructure.Services
             await _eventRepository.DeleteCommentsByEventIdAsync(eventId.ToString());
 
             // 5. Xóa event
-            var deleted = await _eventRepository.DeleteEventAsync(eventId);
+            var (deleted, errorMessage) = await _eventRepository.DeleteEventAsync(eventId);
             if (!deleted)
-                return ApiResponse<bool>.Fail(500, "Failed to delete event from database");
+                return ApiResponse<bool>.Fail(422, errorMessage ?? "Cannot delete event due to business constraints");
 
             return ApiResponse<bool>.Success(true);
         }
@@ -1922,6 +1918,58 @@ namespace EventService.Infrastructure.Services
             var events = await _eventRepository.GetHomeEventsAsync();
             var eventDtos = events.Select(EventMappingProfile.MapToResponseDto).ToList();
             return ApiResponse<List<EventResponseDto>>.Success(eventDtos);
+        }
+
+        public async Task<ApiResponse<bool>> IncrementSoldTicketsCountAsync(Guid eventId, int incrementAmount = 1)
+        {
+            try
+            {
+                var result = await _eventRepository.IncrementSoldTicketsCountAsync(eventId, incrementAmount);
+                if (result)
+                {
+                    _logger.LogInformation("Incremented sold tickets count for event {EventId} by {IncrementAmount}", eventId, incrementAmount);
+                    return ApiResponse<bool>.Success(true);
+                }
+                return ApiResponse<bool>.Fail(404, "Event not found");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error incrementing sold tickets count for event {EventId}", eventId);
+                return ApiResponse<bool>.Fail(500, "An error occurred while incrementing sold tickets count");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> DecrementSoldTicketsCountAsync(Guid eventId, int decrementAmount = 1)
+        {
+            try
+            {
+                var result = await _eventRepository.DecrementSoldTicketsCountAsync(eventId, decrementAmount);
+                if (result)
+                {
+                    _logger.LogInformation("Decremented sold tickets count for event {EventId} by {DecrementAmount}", eventId, decrementAmount);
+                    return ApiResponse<bool>.Success(true);
+                }
+                return ApiResponse<bool>.Fail(404, "Event not found");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error decrementing sold tickets count for event {EventId}", eventId);
+                return ApiResponse<bool>.Fail(500, "An error occurred while decrementing sold tickets count");
+            }
+        }
+
+        public async Task<ApiResponse<(bool CanDelete, string? ErrorMessage)>> CanDeleteEventAsync(Guid eventId)
+        {
+            try
+            {
+                var result = await _eventRepository.CanDeleteEventAsync(eventId);
+                return ApiResponse<(bool CanDelete, string? ErrorMessage)>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error checking if event {EventId} can be deleted", eventId);
+                return ApiResponse<(bool CanDelete, string? ErrorMessage)>.Fail(500, "An error occurred while checking delete conditions");
+            }
         }
     }
 } 

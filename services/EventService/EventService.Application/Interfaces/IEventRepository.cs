@@ -10,7 +10,7 @@ namespace EventService.Application.Interfaces
         Task<bool> CheckUserExist(string userId);
         Task<bool> DeleteEventManagerAsync(string id);
         Task<bool> DeleteEventCollaboratorAsync(string id);
-        Task<bool> DeleteEventAsync(Guid eventId);
+        Task<(bool Success, string? ErrorMessage)> DeleteEventAsync(Guid eventId);
         Task<bool> CheckEventManagerExistInEvent(string eventId, string accountId);
         Task<bool> CheckEventCollaboratorExistInEvent(string eventId, string accountId);
         Task<string?> GetUserNameByIdAsync(string userId);
@@ -86,5 +86,10 @@ namespace EventService.Application.Interfaces
         Task<Event> ShowEventAsync(Guid eventId);
 
         Task<List<Event>> GetHomeEventsAsync();
+
+        // Methods for managing sold tickets count
+        Task<bool> IncrementSoldTicketsCountAsync(Guid eventId, int incrementAmount = 1);
+        Task<bool> DecrementSoldTicketsCountAsync(Guid eventId, int decrementAmount = 1);
+        Task<(bool CanDelete, string? ErrorMessage)> CanDeleteEventAsync(Guid eventId);
     }
 } 

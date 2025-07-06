@@ -81,5 +81,10 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<EventResponseDto>> ShowEventAsync(Guid eventId, string userId);
 
         Task<ApiResponse<List<EventResponseDto>>> GetHomeEventsAsync();
+
+        // Methods for managing sold tickets count
+        Task<ApiResponse<bool>> IncrementSoldTicketsCountAsync(Guid eventId, int incrementAmount = 1);
+        Task<ApiResponse<bool>> DecrementSoldTicketsCountAsync(Guid eventId, int decrementAmount = 1);
+        Task<ApiResponse<(bool CanDelete, string? ErrorMessage)>> CanDeleteEventAsync(Guid eventId);
     }
 } 
