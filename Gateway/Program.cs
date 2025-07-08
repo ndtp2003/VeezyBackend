@@ -121,11 +121,7 @@ app.UseCors("Cors");
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Map SignalR Hub
-app.MapHub<NotificationHub>("/notificationHub");
-app.MapHub<EventHub>("/eventHub");
-
 // Use Ocelot
 await app.UseOcelot();
-
-app.Run(); 
+// KHÔNG gọi app.Run() nữa, Ocelot sẽ tự chạy server. 
+app.Run();

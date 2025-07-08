@@ -67,11 +67,12 @@ builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("Emai
 // Add CORS
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowAll", builder =>
+    options.AddPolicy("AllowFrontend", builder =>
     {
-        builder.AllowAnyOrigin()
+        builder.WithOrigins("http://localhost:5173")
+               .AllowAnyHeader()
                .AllowAnyMethod()
-               .AllowAnyHeader();
+               .AllowCredentials();
     });
 });
 
@@ -119,7 +120,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseRouting();
-app.UseCors("AllowAll");
+app.UseCors("AllowFrontend");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

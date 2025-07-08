@@ -101,18 +101,6 @@
             }
         },
         {
-            "DownstreamPathTemplate": "/notificationHub/{everything}",
-            "DownstreamScheme": "ws",
-            "DownstreamHostAndPorts": [
-                {
-                    "Host": "localhost",
-                    "Port": 5000
-                }
-            ],
-            "UpstreamPathTemplate": "/notificationHub/{everything}",
-            "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ]
-        },
-        {
             "DownstreamPathTemplate": "/api/Event/{everything}",
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
@@ -271,30 +259,6 @@
                 "AuthenticationProviderKey": "",
                 "AllowedScopes": []
             }
-        },
-        {
-            "DownstreamPathTemplate": "/eventHub/{everything}",
-            "DownstreamScheme": "ws",
-            "DownstreamHostAndPorts": [
-                {
-                    "Host": "localhost",
-                    "Port": 5000
-                }
-            ],
-            "UpstreamPathTemplate": "/eventHub/{everything}",
-            "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ]
-        },
-        {
-            "DownstreamPathTemplate": "/eventHub/",
-            "DownstreamScheme": "ws",
-            "DownstreamHostAndPorts": [
-                {
-                    "Host": "localhost",
-                    "Port": 5000
-                }
-            ],
-            "UpstreamPathTemplate": "/eventHub/",
-            "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ]
         },
         {
             "DownstreamPathTemplate": "/api/Identity/{everything}",
@@ -549,22 +513,6 @@
                 }
             ],
             "UpstreamPathTemplate": "/api/TicketIssued/",
-            "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
-            "AuthenticationOptions": {
-                "AuthenticationProviderKey": "",
-                "AllowedScopes": []
-            }
-        },
-        {
-            "DownstreamPathTemplate": "/api/Notification/",
-            "DownstreamScheme": "http",
-            "DownstreamHostAndPorts": [
-                {
-                    "Host": "localhost",
-                    "Port": 5003
-                }
-            ],
-            "UpstreamPathTemplate": "/api/Notification/",
             "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
             "AuthenticationOptions": {
                 "AuthenticationProviderKey": "",

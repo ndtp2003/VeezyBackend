@@ -101,13 +101,12 @@ builder.Services.AddControllers();
 
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowLocalhost5173", builder =>
+    options.AddPolicy("AllowFrontend", builder =>
     {
         builder.WithOrigins("http://localhost:5173")
                .AllowAnyHeader()
                .AllowAnyMethod()
-               .AllowCredentials()
-               .WithExposedHeaders("Content-Disposition", "Content-Length");
+               .AllowCredentials();
     });
 });
 
@@ -126,10 +125,12 @@ else
     app.UseHttpsRedirection();
 }
 
-app.UseCors("AllowLocalhost5173");
+app.UseCors("AllowFrontend");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<NotificationHub>("/notificationHub");
+app.MapHub<NewsHub>("/newsHub");
+app.MapHub<CommentHub>("/commentHub");
 
 await app.RunAsync();
