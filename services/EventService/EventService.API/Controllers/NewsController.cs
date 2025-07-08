@@ -12,6 +12,8 @@ using System.Text.Json;
 using NotificationService.Application.Interfaces;
 using System.Net.Http;
 using SharedPref.Enums;
+using Microsoft.AspNetCore.SignalR;
+using SharedPref.Hubs;
 
 namespace EventService.API.Controllers
 {
@@ -22,12 +24,14 @@ namespace EventService.API.Controllers
         private readonly INewsService _newsService;
         private readonly IStorageService _storageService;
         private readonly HttpClient _httpClient;
+        private readonly IHubContext<NewsHub> _newsHubContext;
 
-        public NewsController(INewsService newsService, IStorageService storageService, HttpClient httpClient)
+        public NewsController(INewsService newsService, IStorageService storageService, HttpClient httpClient, IHubContext<NewsHub> newsHubContext)
         {
             _newsService = newsService;
             _storageService = storageService;
             _httpClient = httpClient;
+            _newsHubContext = newsHubContext;
         }
 
         [HttpPost]
@@ -51,6 +55,14 @@ namespace EventService.API.Controllers
                 createNewsDto.IsApprove = Data.Mongo.Entities.NewsStatus.Approved;
             }
             var result = await _newsService.CreateNewsAsync(createNewsDto);
+            if (result.Flag)
+            {
+                await _newsHubContext.Clients.All.SendAsync("OnNewsCreated", result.Data);
+            }
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
             return Ok(result);
         }
 
@@ -185,6 +197,10 @@ namespace EventService.API.Controllers
             }
             newsDto.AuthorId = user.UserId.ToString();
             var result = await _newsService.UpdateNewsAsync(newsId, newsDto);
+            if (result.Flag)
+            {
+                await _newsHubContext.Clients.All.SendAsync("OnNewsUpdated", result.Data);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -206,6 +222,7 @@ namespace EventService.API.Controllers
                 Console.WriteLine($"[DeleteNews] Calling DeleteReportsByTargetIdAndTypeAsync for newsId: {newsId}");
                 await _newsService.DeleteReportsByTargetIdAndTypeAsync(newsId.ToString(), Data.Mongo.Entities.ReportTargetType.News);
                 Console.WriteLine($"[DeleteNews] DeleteReportsByTargetIdAndTypeAsync completed");
+                await _newsHubContext.Clients.All.SendAsync("OnNewsDeleted", newsId);
             }
             
             if (!result.Flag)
@@ -293,6 +310,10 @@ namespace EventService.API.Controllers
         public async Task<ActionResult<ApiResponse<NewsResponseDto>>> ApproveNews(Guid newsId)
         {
             var result = await _newsService.ApproveNewsAsync(newsId);
+            if (result.Flag)
+            {
+                await _newsHubContext.Clients.All.SendAsync("OnNewsApproved", result.Data);
+            }
             return Ok(result);
         }
 
@@ -306,6 +327,10 @@ namespace EventService.API.Controllers
         public async Task<ActionResult<ApiResponse<NewsResponseDto>>> RejectNews(Guid newsId, [FromBody] RejectNewsDto dto)
         {
             var result = await _newsService.RejectNewsAsync(newsId, dto.Reason);
+            if (result.Flag)
+            {
+                await _newsHubContext.Clients.All.SendAsync("OnNewsRejected", result.Data);
+            }
             return Ok(result);
         }
 

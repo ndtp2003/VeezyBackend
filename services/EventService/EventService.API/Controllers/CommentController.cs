@@ -5,6 +5,8 @@ using EventService.Application.Interfaces;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Net.Http;
+using Microsoft.AspNetCore.SignalR;
+using SharedPref.Hubs;
 
 namespace EventService.API.Controllers
 {
@@ -15,12 +17,14 @@ namespace EventService.API.Controllers
         private readonly IEventService _eventService;
         private readonly ILogger<CommentController> _logger;
         private readonly HttpClient _httpClient;
+        private readonly IHubContext<CommentHub> _commentHubContext;
 
-        public CommentController(IEventService eventService, ILogger<CommentController> logger, HttpClient httpClient)
+        public CommentController(IEventService eventService, ILogger<CommentController> logger, HttpClient httpClient, IHubContext<CommentHub> commentHubContext)
         {
             _eventService = eventService;
             _logger = logger;
             _httpClient = httpClient;
+            _commentHubContext = commentHubContext;
         }
 
         [HttpPost]
@@ -51,6 +55,10 @@ namespace EventService.API.Controllers
                 var result = await _eventService.CreateCommentAsync(createCommentDto, accountId);
                 _logger.LogInformation("[CreateComment] Service result: {Result}", JsonSerializer.Serialize(result));
 
+                if (result.Flag)
+                {
+                    await _commentHubContext.Clients.All.SendAsync("OnCommentCreated", result.Data);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
@@ -83,6 +91,10 @@ namespace EventService.API.Controllers
                 var result = await _eventService.UpdateCommentAsync(commentId, updateCommentDto, accountId, isAdmin);
                 _logger.LogInformation("[UpdateComment] Service result: {Result}", JsonSerializer.Serialize(result));
 
+                if (result.Flag)
+                {
+                    await _commentHubContext.Clients.All.SendAsync("OnCommentUpdated", result.Data);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
@@ -119,7 +131,7 @@ namespace EventService.API.Controllers
                 // Xóa report liên quan đến comment này
                 if (result.Flag)
                 {
-                    await _eventService.DeleteReportsByTargetIdAndTypeAsync(commentId.ToString(), Data.Mongo.Entities.ReportTargetType.Comment);
+                    await _commentHubContext.Clients.All.SendAsync("OnCommentDeleted", commentId);
                 }
 
                 return Ok(result);

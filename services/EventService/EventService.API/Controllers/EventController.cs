@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using Data.Mongo.Entities;
+using Microsoft.AspNetCore.SignalR;
 
 namespace EventService.API.Controllers
 {
@@ -25,23 +26,26 @@ namespace EventService.API.Controllers
 
         [HttpPost]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<EventResponseDto>>> CreateEvent(CreateEventDto createEventDto)
+        public async Task<ActionResult<ApiResponse<EventResponseDto>>> CreateEvent(
+            CreateEventDto createEventDto,
+            [FromServices] IHubContext<SharedPref.Hubs.NotificationHub> hubContext)
         {
             var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(accountId))
             {
                 return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "Invalid token: missing user id"));
             }
-
-            // Convert accountId to userId similar to NewsController
             var user = await _eventService.GetUserByAccountId(accountId);
             if (user == null)
             {
                 return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "User not found"));
             }
-
             var userId = user.UserId.ToString();
             var result = await _eventService.CreateEventAsync(createEventDto, userId);
+            if (result.Flag)
+            {
+                await hubContext.Clients.All.SendAsync("OnEventCreated", result.Data);
+            }
             return Ok(result);
         }
 
@@ -110,15 +114,21 @@ namespace EventService.API.Controllers
 
         [HttpPost("{eventId}/approve")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<EventResponseDto>>> ApproveEvent(Guid eventId, ApproveEventDto approveEventDto)
+        public async Task<ActionResult<ApiResponse<EventResponseDto>>> ApproveEvent(
+            Guid eventId,
+            ApproveEventDto approveEventDto,
+            [FromServices] IHubContext<SharedPref.Hubs.NotificationHub> hubContext)
         {
             var adminId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(adminId))
             {
                 return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "Invalid token: missing admin id"));
             }
-
             var result = await _eventService.ApproveEventAsync(eventId, approveEventDto, adminId);
+            if (result.Flag)
+            {
+                await hubContext.Clients.All.SendAsync("OnEventApproved", result.Data);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -128,23 +138,26 @@ namespace EventService.API.Controllers
 
         [HttpPost("{eventId}/cancel")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<bool>>> CancelEvent(Guid eventId)
+        public async Task<ActionResult<ApiResponse<bool>>> CancelEvent(
+            Guid eventId,
+            [FromServices] IHubContext<SharedPref.Hubs.NotificationHub> hubContext)
         {
             var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(accountId))
             {
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
-
-            // Convert accountId to userId similar to CreateEvent endpoint
             var user = await _eventService.GetUserByAccountId(accountId);
             if (user == null)
             {
                 return BadRequest(ApiResponse<bool>.Fail(400, "User not found"));
             }
-
             var userId = user.UserId.ToString();
             var result = await _eventService.CancelEventAsync(eventId, userId);
+            if (result.Flag)
+            {
+                await hubContext.Clients.All.SendAsync("OnEventCancelled", new { EventId = eventId });
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -287,23 +300,27 @@ namespace EventService.API.Controllers
 
         [HttpPut("{eventId}")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<EventResponseDto>>> UpdateEvent(Guid eventId, [FromBody] UpdateEventDto updateEventDto)
+        public async Task<ActionResult<ApiResponse<EventResponseDto>>> UpdateEvent(
+            Guid eventId,
+            [FromBody] UpdateEventDto updateEventDto,
+            [FromServices] IHubContext<SharedPref.Hubs.NotificationHub> hubContext)
         {
             var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(accountId))
             {
                 return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "Invalid token: missing user id"));
             }
-
-            // Convert accountId to userId similar to CreateEvent endpoint
             var user = await _eventService.GetUserByAccountId(accountId);
             if (user == null)
             {
                 return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "User not found"));
             }
-
             var userId = user.UserId.ToString();
             var result = await _eventService.UpdateEventAsync(eventId, updateEventDto, userId);
+            if (result.Flag)
+            {
+                await hubContext.Clients.All.SendAsync("OnEventUpdated", result.Data);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -315,15 +332,21 @@ namespace EventService.API.Controllers
         //new
         [HttpPost("{eventId}/add-manager")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<bool>>> AddEventManagerToEvent(Guid eventId, [FromBody] string newEMId)
+        public async Task<ActionResult<ApiResponse<bool>>> AddEventManagerToEvent(
+            Guid eventId,
+            [FromBody] string newEMId,
+            [FromServices] IHubContext<SharedPref.Hubs.NotificationHub> hubContext)
         {
             var eventOwner = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(eventOwner))
             {
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
-
             var result = await _eventService.AddEventManagerToEventAsync(eventId, newEMId, eventOwner);
+            if (result.Flag)
+            {
+                await hubContext.Clients.All.SendAsync("OnManagerAdded", new { EventId = eventId, ManagerId = newEMId });
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -333,15 +356,21 @@ namespace EventService.API.Controllers
 
         [HttpPost("{eventId}/add-collaborator")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<bool>>> AddEventCollaboratorToEvent(Guid eventId, [FromBody] string newECId)
+        public async Task<ActionResult<ApiResponse<bool>>> AddEventCollaboratorToEvent(
+            Guid eventId,
+            [FromBody] string newECId,
+            [FromServices] IHubContext<SharedPref.Hubs.NotificationHub> hubContext)
         {
             var eventOwner = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(eventOwner))
             {
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
-
             var result = await _eventService.AddEventCollaboratorToEventAsync(eventId, newECId, eventOwner);
+            if (result.Flag)
+            {
+                await hubContext.Clients.All.SendAsync("OnCollaboratorAdded", new { EventId = eventId, CollaboratorId = newECId });
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -425,15 +454,21 @@ namespace EventService.API.Controllers
 
         [HttpDelete("{eventId}/collaborator/{collaboratorAccountId}")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<bool>>> RemoveCollaboratorFromEvent(Guid eventId, string collaboratorAccountId)
+        public async Task<ActionResult<ApiResponse<bool>>> RemoveCollaboratorFromEvent(
+            Guid eventId,
+            string collaboratorAccountId,
+            [FromServices] IHubContext<SharedPref.Hubs.NotificationHub> hubContext)
         {
             var requesterId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(requesterId))
             {
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
-
             var result = await _eventService.RemoveCollaboratorFromEventAsync(eventId, collaboratorAccountId, requesterId);
+            if (result.Flag)
+            {
+                await hubContext.Clients.All.SendAsync("OnCollaboratorRemoved", new { EventId = eventId, CollaboratorId = collaboratorAccountId });
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -443,15 +478,21 @@ namespace EventService.API.Controllers
 
         [HttpDelete("{eventId}/manager/{managerAccountId}")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<bool>>> RemoveEventManagerFromEvent(Guid eventId, string managerAccountId)
+        public async Task<ActionResult<ApiResponse<bool>>> RemoveEventManagerFromEvent(
+            Guid eventId,
+            string managerAccountId,
+            [FromServices] IHubContext<SharedPref.Hubs.NotificationHub> hubContext)
         {
             var requesterId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(requesterId))
             {
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
-
             var result = await _eventService.RemoveEventManagerFromEventAsync(eventId, managerAccountId, requesterId);
+            if (result.Flag)
+            {
+                await hubContext.Clients.All.SendAsync("OnManagerRemoved", new { EventId = eventId, ManagerId = managerAccountId });
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -476,15 +517,21 @@ namespace EventService.API.Controllers
         // ✅ NEW: Send notification to event participants
         [HttpPost("{eventId}/send-notification")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<SendNotificationResponseDto>>> SendEventNotification(Guid eventId, [FromBody] SendNotificationDto notificationDto)
+        public async Task<ActionResult<ApiResponse<SendNotificationResponseDto>>> SendEventNotification(
+            Guid eventId,
+            [FromBody] SendNotificationDto notificationDto,
+            [FromServices] IHubContext<SharedPref.Hubs.NotificationHub> hubContext)
         {
             var senderId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(senderId))
             {
                 return BadRequest(ApiResponse<SendNotificationResponseDto>.Fail(400, "Invalid token: missing user id"));
             }
-
             var result = await _eventService.SendEventNotificationAsync(eventId, notificationDto, senderId);
+            if (result.Flag)
+            {
+                await hubContext.Clients.All.SendAsync("OnEventNotificationSent", new { EventId = eventId, Notification = notificationDto });
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -537,7 +584,9 @@ namespace EventService.API.Controllers
 
         [HttpDelete("{eventId}")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<bool>>> DeleteEvent(Guid eventId)
+        public async Task<ActionResult<ApiResponse<bool>>> DeleteEvent(
+            Guid eventId,
+            [FromServices] IHubContext<SharedPref.Hubs.NotificationHub> hubContext)
         {
             var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             var isAdmin = User.IsInRole("Admin");
@@ -545,16 +594,17 @@ namespace EventService.API.Controllers
             {
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
-
-            // Convert accountId to userId similar to CreateEvent endpoint
             var user = await _eventService.GetUserByAccountId(accountId);
             if (user == null)
             {
                 return BadRequest(ApiResponse<bool>.Fail(400, "User not found"));
             }
-
             var userId = user.UserId.ToString();
             var result = await _eventService.DeleteEventWithDependenciesAsync(eventId, userId, isAdmin);
+            if (result.Flag)
+            {
+                await hubContext.Clients.All.SendAsync("OnEventDeleted", new { EventId = eventId });
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -564,7 +614,9 @@ namespace EventService.API.Controllers
 
         [HttpPut("{eventId}/hide")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<EventResponseDto>>> HideEvent(Guid eventId)
+        public async Task<ActionResult<ApiResponse<EventResponseDto>>> HideEvent(
+            Guid eventId,
+            [FromServices] IHubContext<SharedPref.Hubs.NotificationHub> hubContext)
         {
             var accountId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(accountId))
@@ -578,6 +630,10 @@ namespace EventService.API.Controllers
             }
             var userId = user.UserId.ToString();
             var result = await _eventService.HideEventAsync(eventId, userId);
+            if (result.Flag)
+            {
+                await hubContext.Clients.All.SendAsync("OnEventHidden", new { EventId = eventId });
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -587,7 +643,9 @@ namespace EventService.API.Controllers
 
         [HttpPut("{eventId}/show")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<EventResponseDto>>> ShowEvent(Guid eventId)
+        public async Task<ActionResult<ApiResponse<EventResponseDto>>> ShowEvent(
+            Guid eventId,
+            [FromServices] IHubContext<SharedPref.Hubs.NotificationHub> hubContext)
         {
             var accountId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(accountId))
@@ -601,6 +659,10 @@ namespace EventService.API.Controllers
             }
             var userId = user.UserId.ToString();
             var result = await _eventService.ShowEventAsync(eventId, userId);
+            if (result.Flag)
+            {
+                await hubContext.Clients.All.SendAsync("OnEventShown", new { EventId = eventId });
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -618,9 +680,16 @@ namespace EventService.API.Controllers
 
         [HttpPost("{eventId}/increment-sold-tickets")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<bool>>> IncrementSoldTicketsCount(Guid eventId, [FromQuery] int incrementAmount = 1)
+        public async Task<ActionResult<ApiResponse<bool>>> IncrementSoldTicketsCount(
+            Guid eventId,
+            [FromServices] IHubContext<SharedPref.Hubs.NotificationHub> hubContext,
+            [FromQuery] int incrementAmount = 1)
         {
             var result = await _eventService.IncrementSoldTicketsCountAsync(eventId, incrementAmount);
+            if (result.Flag)
+            {
+                await hubContext.Clients.All.SendAsync("OnTicketSoldIncremented", new { EventId = eventId, Amount = incrementAmount });
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -630,9 +699,16 @@ namespace EventService.API.Controllers
 
         [HttpPost("{eventId}/decrement-sold-tickets")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<bool>>> DecrementSoldTicketsCount(Guid eventId, [FromQuery] int decrementAmount = 1)
+        public async Task<ActionResult<ApiResponse<bool>>> DecrementSoldTicketsCount(
+            Guid eventId,
+            [FromServices] IHubContext<SharedPref.Hubs.NotificationHub> hubContext,
+            [FromQuery] int decrementAmount = 1)
         {
             var result = await _eventService.DecrementSoldTicketsCountAsync(eventId, decrementAmount);
+            if (result.Flag)
+            {
+                await hubContext.Clients.All.SendAsync("OnTicketSoldDecremented", new { EventId = eventId, Amount = decrementAmount });
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -646,6 +722,14 @@ namespace EventService.API.Controllers
         {
             var result = await _eventService.CanDeleteEventAsync(eventId);
             return Ok(result);
+        }
+
+        [HttpPost("test-realtime")]
+        [AllowAnonymous]
+        public async Task<IActionResult> TestRealtime([FromServices] IHubContext<SharedPref.Hubs.NotificationHub> hubContext)
+        {
+            await hubContext.Clients.All.SendAsync("EventChanged", new { message = "Test realtime from EventService!", time = DateTime.UtcNow });
+            return Ok(new { success = true });
         }
     }
 } 
