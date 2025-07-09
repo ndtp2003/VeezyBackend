@@ -20,6 +20,8 @@
         ReportRejected = 15,
         Assigned = 16,
         RemovedAssigned = 17,
+        NewsApproved = 19,
+        NewsRejected = 20,
         Other = 18
     }
 }

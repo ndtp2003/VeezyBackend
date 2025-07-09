@@ -1,6 +1,7 @@
 using NotificationService.Application.DTOs.Responses;
 using NotificationService.Application.Common;
 using Data.Mongo.Entities;
+using SharedPref.Enums;
 
 namespace NotificationService.Application.Interfaces
 {

@@ -5,6 +5,7 @@ using NotificationService.Application.Common;
 using NotificationService.Application.DTOs.Responses;
 using NotificationService.Application.Interfaces;
 using Microsoft.Extensions.Logging;
+using SharedPref.Enums;
 
 namespace NotificationService.Infrastructure.Services
 {
@@ -36,7 +37,7 @@ namespace NotificationService.Infrastructure.Services
                     Message = message,
                     Type = type,
                     TargetId = targetId,
-                    TargetType = targetType,
+                    TargetType = AdminNotificationTargetType.Event, // Changed from targetType (string)
                     SenderId = senderId,
                     IsRead = false,
                     CreatedAt = DateTime.UtcNow,
@@ -188,7 +189,7 @@ namespace NotificationService.Infrastructure.Services
                 Message = notification.Message,
                 Type = notification.Type,
                 TargetId = notification.TargetId,
-                TargetType = notification.TargetType,
+                TargetType = notification.TargetType, // Đã là enum
                 SenderId = notification.SenderId,
                 IsRead = notification.IsRead,
                 ReadAt = notification.ReadAt,
