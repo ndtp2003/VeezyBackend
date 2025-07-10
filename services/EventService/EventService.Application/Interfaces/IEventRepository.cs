@@ -8,6 +8,7 @@ namespace EventService.Application.Interfaces
     public interface IEventRepository
     {
         Task<bool> CheckUserExist(string userId);
+        Task<User> GetUserByAccountIdAsync(string userId);
         Task<bool> DeleteEventManagerAsync(string id);
         Task<bool> DeleteEventCollaboratorAsync(string id);
         Task<(bool Success, string? ErrorMessage)> DeleteEventAsync(Guid eventId);

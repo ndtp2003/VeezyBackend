@@ -83,6 +83,18 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
+                // Validate input data
+                var validationErrors = ValidationUtils.ValidateRegistration(
+                    registerDto.Username, 
+                    registerDto.Email, 
+                    registerDto.Password, 
+                    registerDto.FullName, 
+                    registerDto.Phone, 
+                    registerDto.DateOfBirth);
+
+                if (validationErrors.Any())
+                    return ApiResponse<AuthResponseDto>.Fail(400, string.Join("; ", validationErrors));
+
                 // Check if username already exists
                 var existingUsername = await _accountRepository.GetByUsernameAsync(registerDto.Username);
                 if (existingUsername != null)
@@ -188,6 +200,18 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
+                // Validate input data
+                var validationErrors = ValidationUtils.ValidateRegistration(
+                    registerDto.Username, 
+                    registerDto.Email, 
+                    registerDto.Password, 
+                    registerDto.FullName, 
+                    registerDto.Phone, 
+                    registerDto.DateOfBirth);
+
+                if (validationErrors.Any())
+                    return ApiResponse<AuthResponseDto>.Fail(400, string.Join("; ", validationErrors));
+
                 // Check if username already exists
                 var existingUsername = await _accountRepository.GetByUsernameAsync(registerDto.Username);
                 if (existingUsername != null)
@@ -319,6 +343,19 @@ namespace IdentityService.Infrastructure.Services
                     await _emailService.SendWelcomeEmailAsync(account.Email, user.FullName);
                 }
 
+
+                var noti = new Notification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    UserId = user.UserId.ToString(),
+                    NotificationTitle = "Welcome to Vezzy",
+                    NotificationMessage = "Your account has been successfully created.",
+                    NotificationType = NotificationType.Welcome,
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow
+                };
+                await _mongoDbContext.Notifications.InsertOneAsync(noti);
+
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
@@ -383,6 +420,11 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
+                // Validate new password
+                var passwordValidation = ValidationUtils.ValidatePassword(resetPasswordDto.NewPassword);
+                if (!passwordValidation.IsValid)
+                    return ApiResponse<bool>.Fail(400, passwordValidation.ErrorMessage!);
+
                 var verificationCode = await _verificationCodeRepository.GetValidVerificationCodeAsync(
                     resetPasswordDto.Email, 
                     resetPasswordDto.VerificationCode, 
@@ -628,6 +670,16 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
+                // Validate input data
+                var validationErrors = ValidationUtils.ValidateProfileUpdate(
+                    updateDto.Email, 
+                    updateDto.FullName, 
+                    updateDto.Phone, 
+                    updateDto.Dob);
+
+                if (validationErrors.Any())
+                    return ApiResponse<AccountResponseDto>.Fail(400, string.Join("; ", validationErrors));
+
                 var account = await _accountRepository.GetByIdAsync(accountId);
                 if (account == null)
                     return ApiResponse<AccountResponseDto>.Fail(404, "Account not found");
@@ -712,6 +764,11 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
+                // Validate new password
+                var passwordValidation = ValidationUtils.ValidatePassword(changePasswordDto.NewPassword);
+                if (!passwordValidation.IsValid)
+                    return ApiResponse<bool>.Fail(400, passwordValidation.ErrorMessage!);
+
                 var account = await _accountRepository.GetByIdAsync(accountId);
                 if (account == null)
                     return ApiResponse<bool>.Fail(404, "Account not found");
@@ -879,6 +936,18 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
+                // Validate input data
+                var validationErrors = ValidationUtils.ValidateRegistration(
+                    registerDto.Username, 
+                    registerDto.Email, 
+                    registerDto.Password, 
+                    registerDto.FullName, 
+                    registerDto.Phone, 
+                    registerDto.DateOfBirth);
+
+                if (validationErrors.Any())
+                    return ApiResponse<AuthResponseDto>.Fail(400, string.Join("; ", validationErrors));
+
                 // Check if username already exists
                 var existingUsername = await _accountRepository.GetByUsernameAsync(registerDto.Username);
                 if (existingUsername != null)
@@ -945,6 +1014,18 @@ namespace IdentityService.Infrastructure.Services
 
                 await _mongoDbContext.UserConfigs.InsertOneAsync(userConfig);
 
+                /*var noti = new Notification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    UserId = user.UserId.ToString(),
+                    NotificationTitle = "Welcome to Vezzy",
+                    NotificationMessage = "Your admin account has been successfully created.",
+                    NotificationType = NotificationType.Welcome,
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow
+
+                };
+                await _mongoDbContext.Notifications.InsertOneAsync(noti);*/
                 // Generate tokens
                 var accessToken = _jwtService.GenerateAccessToken(account);
                 var refreshToken = _jwtService.GenerateRefreshToken();
@@ -982,6 +1063,35 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
+                // Validate basic input data (username, email, password)
+                var usernameValidation = ValidationUtils.ValidateUsername(registerDto.Username);
+                if (!usernameValidation.IsValid)
+                    return ApiResponse<AccountResponseForCollaboratorDto>.Fail(400, usernameValidation.ErrorMessage!);
+
+                var emailValidation = ValidationUtils.ValidateEmail(registerDto.Email);
+                if (!emailValidation.IsValid)
+                    return ApiResponse<AccountResponseForCollaboratorDto>.Fail(400, emailValidation.ErrorMessage!);
+
+                var passwordValidation = ValidationUtils.ValidatePassword(registerDto.Password);
+                if (!passwordValidation.IsValid)
+                    return ApiResponse<AccountResponseForCollaboratorDto>.Fail(400, passwordValidation.ErrorMessage!);
+
+                // Validate optional fields
+                if (!string.IsNullOrEmpty(registerDto.FullName))
+                {
+                    var fullNameValidation = ValidationUtils.ValidateFullName(registerDto.FullName);
+                    if (!fullNameValidation.IsValid)
+                        return ApiResponse<AccountResponseForCollaboratorDto>.Fail(400, fullNameValidation.ErrorMessage!);
+                }
+
+                var phoneValidation = ValidationUtils.ValidatePhone(registerDto.Phone);
+                if (!phoneValidation.IsValid)
+                    return ApiResponse<AccountResponseForCollaboratorDto>.Fail(400, phoneValidation.ErrorMessage!);
+
+                var dobValidation = ValidationUtils.ValidateDateOfBirth(registerDto.DateOfBirth);
+                if (!dobValidation.IsValid)
+                    return ApiResponse<AccountResponseForCollaboratorDto>.Fail(400, dobValidation.ErrorMessage!);
+
                 // Check if username already exists
                 var existingUsername = await _accountRepository.GetByUsernameAsync(registerDto.Username);
                 if (existingUsername != null)
@@ -1055,6 +1165,19 @@ namespace IdentityService.Infrastructure.Services
                 };
 
                 await _mongoDbContext.EventCollaborators.InsertOneAsync(eventCollab);
+
+                var noti = new Notification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    UserId = user.UserId.ToString(),
+                    NotificationTitle = "Welcome to Vezzy",
+                    NotificationMessage = "Your account has been successfully created.",
+                    NotificationType = NotificationType.Welcome,
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow
+
+                };
+                await _mongoDbContext.Notifications.InsertOneAsync(noti);
 
                 // Generate tokens
                 var accessToken = _jwtService.GenerateAccessToken(account);

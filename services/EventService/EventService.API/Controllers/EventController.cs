@@ -124,7 +124,12 @@ namespace EventService.API.Controllers
             {
                 return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "Invalid token: missing admin id"));
             }
-            var result = await _eventService.ApproveEventAsync(eventId, approveEventDto, adminId);
+            var user = await _eventService.GetUserByAccountId(adminId);
+            if (user == null)
+            {
+                return BadRequest(ApiResponse<EventResponseDto>.Fail(400, "User not found"));
+            }
+            var result = await _eventService.ApproveEventAsync(eventId, approveEventDto, user.UserId.ToString());
             if (result.Flag)
             {
                 await hubContext.Clients.All.SendAsync("OnEventApproved", result.Data);
@@ -147,13 +152,13 @@ namespace EventService.API.Controllers
             {
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
-            var user = await _eventService.GetUserByAccountId(accountId);
-            if (user == null)
-            {
-                return BadRequest(ApiResponse<bool>.Fail(400, "User not found"));
-            }
-            var userId = user.UserId.ToString();
-            var result = await _eventService.CancelEventAsync(eventId, userId);
+            //var user = await _eventService.GetUserByAccountId(accountId);
+            //if (user == null)
+            //{
+            //    return BadRequest(ApiResponse<bool>.Fail(400, "User not found"));
+            //}
+            //var userId = user.UserId.ToString();
+            var result = await _eventService.CancelEventAsync(eventId, accountId);
             if (result.Flag)
             {
                 await hubContext.Clients.All.SendAsync("OnEventCancelled", new { EventId = eventId });
@@ -285,6 +290,7 @@ namespace EventService.API.Controllers
         }
 
         [HttpGet("canceled")]
+        [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetCanceledEvents([FromQuery] PaginationRequestDto pagination)
         {
             var result = await _eventService.GetCanceledEventsAsync(pagination);

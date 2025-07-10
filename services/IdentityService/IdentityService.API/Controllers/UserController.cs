@@ -8,6 +8,7 @@ using SharedPref.Enums;
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 
+
 namespace IdentityService.API.Controllers
 {
     [ApiController]
@@ -108,6 +109,13 @@ namespace IdentityService.API.Controllers
         [HttpPut("{userId}")]
         public async Task<ActionResult<ApiResponse<bool>>> UpdateUser(Guid userId, [FromBody] UpdateUserDto updateDto)
         {
+            // Check model state first
+            if (!ModelState.IsValid)
+            {
+                var response = ApiResponseHelper.CreateErrorResponse<bool>(ModelState);
+                return BadRequest(response);
+            }
+
             // Get current user ID from token
             var currentUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(currentUserId))
@@ -146,6 +154,13 @@ namespace IdentityService.API.Controllers
         [HttpPut("{userId}/config")]
         public async Task<ActionResult<ApiResponse<bool>>> UpdateUserConfig(Guid userId, UserConfigDto configDto)
         {
+            // Check model state first
+            if (!ModelState.IsValid)
+            {
+                var response = ApiResponseHelper.CreateErrorResponse<bool>(ModelState);
+                return BadRequest(response);
+            }
+
             var result = await _userService.UpdateUserConfigAsync(userId, configDto);
             if (!result.Flag)
             {

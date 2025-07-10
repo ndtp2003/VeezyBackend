@@ -50,8 +50,25 @@ public class OrderService : IOrderService
             var orders = await _orderRepository.GetAllAsync(request.PageNumber, request.PageSize);
             var totalItems = await _orderRepository.GetTotalCountAsync();
 
+            // Map orders to responses and populate customer and event names
+            var orderResponses = new List<OrderResponse>();
+            foreach (var order in orders)
+            {
+                var orderResponse = _mapper.Map<OrderResponse>(order);
+                
+                // Get customer name
+                var customer = await _orderRepository.GetUserByIdAsync(order.CustomerId);
+                orderResponse.CustomerName = customer?.FullName ?? "Unknown Customer";
+                
+                // Get event name
+                var eventDetail = await _orderRepository.GetEventByIdAsync(order.EventId);
+                orderResponse.EventName = eventDetail?.EventName ?? "Unknown Event";
+                
+                orderResponses.Add(orderResponse);
+            }
+
             var response = new PaginatedResponseDto<OrderResponse>(
-                _mapper.Map<List<OrderResponse>>(orders),
+                orderResponses,
                 request.PageNumber,
                 request.PageSize,
                 int.Parse(totalItems.ToString())

@@ -7,6 +7,8 @@ namespace IdentityService.Application.Interfaces
 {
     public interface IUserRepository
     {
+        // add notification
+        Task CreateNotificationAsync(Notification notification);
         // Basic CRUD operations
         Task<User?> GetByIdAsync(Guid userId);
         Task<User?> GetByEmailAsync(string email);

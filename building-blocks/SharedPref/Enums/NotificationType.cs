@@ -20,6 +20,7 @@
         ReportRejected = 15,
         Assigned = 16,
         RemovedAssigned = 17,
+        Welcome = 19,
         Other = 18
     }
 }

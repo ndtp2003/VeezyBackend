@@ -6,7 +6,9 @@ public class OrderResponse
 {
     public string OrderId { get; set; } = null!;
     public string CustomerId { get; set; } = null!;
+    public string CustomerName { get; set; } = null!;
     public string EventId { get; set; } = null!;
+    public string EventName { get; set; } = null!;
     public List<OrderItemResponse> Items { get; set; } = new();
     public string? DiscountCode { get; set; }
     public DateTime HoldUntil { get; set; }
