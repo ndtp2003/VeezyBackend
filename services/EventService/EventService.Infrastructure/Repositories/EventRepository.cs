@@ -555,6 +555,12 @@ namespace EventService.Infrastructure.Repositories
 
         }
 
+        public async Task<User> GetUserByAccountIdAsync(string accountId)
+        {
+            return await _user.Find(u => u.AccountId.ToString() == accountId)
+                .FirstOrDefaultAsync();
+        }
+
         public async Task<List<Event>> GetHomeEventsAsync()
         {
             return await _events.Find(e => e.IsApproved == EventTime.Approved && !e.IsCancelled && e.IsActive).ToListAsync();

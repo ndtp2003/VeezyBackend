@@ -11,6 +11,7 @@ using Data.Mongo;
 using MongoDB.Driver;
 using Data.Mongo.Entities;
 
+
 namespace IdentityService.API.Controllers
 {
     [ApiController]
@@ -31,6 +32,11 @@ namespace IdentityService.API.Controllers
         [HttpPost("register")]
         public async Task<ActionResult<ApiResponse<AuthResponseDto>>> Register(RegisterAccountDto registerDto)
         {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ApiResponseHelper.CreateErrorResponse<AuthResponseDto>(ModelState));
+            }
+
             var result = await _accountService.RegisterAsync(registerDto);
             if (!result.Flag)
             {
@@ -57,18 +63,7 @@ namespace IdentityService.API.Controllers
             {
                 if (!ModelState.IsValid)
                 {
-                    var errors = ModelState
-                        .Where(x => x.Value.Errors.Count > 0)
-                        .Select(x => new { Field = x.Key, Errors = x.Value.Errors.Select(e => e.ErrorMessage) })
-                        .ToList();
-
-                    return BadRequest(new ApiResponse<AuthResponseDto>
-                    {
-                        Flag = false,
-                        Code = 400,
-                        Message = "Invalid Input",
-                        Data = null
-                    });
+                    return BadRequest(ApiResponseHelper.CreateErrorResponse<AuthResponseDto>(ModelState));
                 }
 
                 if (registerDto.FaceImage != null && registerDto.FaceImage.Length > 0)
@@ -195,53 +190,32 @@ namespace IdentityService.API.Controllers
         [HttpPut("updateFace")]
         [Authorize]
         public async Task<ActionResult<ApiResponse<bool>>> UpdateFace([FromForm] UpdateFaceDto updateFaceDto)
-        {
-            Console.WriteLine($"[UPDATE_FACE] UpdateFace endpoint hit");
-            
+        {        
             var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(subClaim))
             {
-                Console.WriteLine($"[UPDATE_FACE] Missing user id in token");
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
             
             if (!Guid.TryParse(subClaim, out Guid accountId))
             {
-                Console.WriteLine($"[UPDATE_FACE] Invalid GUID in token: {subClaim}");
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: user id is not a valid GUID"));
             }
 
-            Console.WriteLine($"[UPDATE_FACE] Getting account for ID: {accountId}");
             var accountResult = await _accountService.GetAccountByIdAsync(accountId);
             if (!accountResult.Flag || accountResult.Data == null)
             {
-                Console.WriteLine($"[UPDATE_FACE] Account not found or error: Flag={accountResult.Flag}, Message={accountResult.Message}");
                 return BadRequest(ApiResponse<bool>.Fail(404, "Account not found"));
             }
             
-            Console.WriteLine($"[UPDATE_FACE] Account found: {accountResult.Data.Username}");
             updateFaceDto.AccountId = accountResult.Data.AccountId;
             try
             {
-                Console.WriteLine($"[UPDATE_FACE] Validating model state");
                 if (!ModelState.IsValid)
                 {
-                    var errors = ModelState
-                        .Where(x => x.Value.Errors.Count > 0)
-                        .Select(x => new { Field = x.Key, Errors = x.Value.Errors.Select(e => e.ErrorMessage) })
-                        .ToList();
-
-                    Console.WriteLine($"[UPDATE_FACE] ModelState invalid: {string.Join(", ", errors.Select(e => $"{e.Field}: {string.Join(", ", e.Errors)}"))}");
-                    return BadRequest(new ApiResponse<bool>
-                    {
-                        Flag = false,
-                        Code = 400,
-                        Message = "Invalid Input",
-                        Data = false
-                    });
+                    return BadRequest(ApiResponseHelper.CreateErrorResponse<bool>(ModelState));
                 }
 
-                Console.WriteLine($"[UPDATE_FACE] Checking face image - HasFile: {updateFaceDto.FaceImage != null}, Length: {updateFaceDto.FaceImage?.Length ?? 0}");
                 if (updateFaceDto.FaceImage != null && updateFaceDto.FaceImage.Length > 0)
                 {
                     var allowedTypes = new[] { "image/jpeg", "image/jpg", "image/png" };
@@ -268,17 +242,14 @@ namespace IdentityService.API.Controllers
                     }
                     try
                     {
-                        Console.WriteLine($"[UPDATE_FACE] Calling AI service to get face embedding");
                         var faceEmbedding = await GetFaceEmbeddingAsync(updateFaceDto.FaceImage);
                         
-                        Console.WriteLine($"[UPDATE_FACE] AI service response - Flag: {faceEmbedding.Flag}, Code: {faceEmbedding.Code}, HasEmbedding: {faceEmbedding.Data != null && faceEmbedding.Data.Length > 0}");
                         if (faceEmbedding.Data != null && faceEmbedding.Data.Length > 0)
                         {
                             updateFaceDto.FaceEmbedding = faceEmbedding.Data;
                         }
                         else
                         {
-                            Console.WriteLine($"[UPDATE_FACE] AI service failed: {faceEmbedding.Message}");
                             return BadRequest(new ApiResponse<bool>
                             {
                                 Flag = faceEmbedding.Flag,
@@ -290,7 +261,6 @@ namespace IdentityService.API.Controllers
                     }
                     catch (HttpRequestException httpEx)
                     {
-                        Console.WriteLine($"[UPDATE_FACE] HTTP Exception calling AI service: {httpEx.Message}");
                         updateFaceDto.FaceEmbedding = null;
                         return BadRequest(new ApiResponse<bool>
                         {
@@ -302,7 +272,6 @@ namespace IdentityService.API.Controllers
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine($"[UPDATE_FACE] Exception processing face image: {ex.Message}");
                         updateFaceDto.FaceEmbedding = null;
                         return StatusCode(500, new ApiResponse<bool>
                         {
@@ -315,7 +284,6 @@ namespace IdentityService.API.Controllers
                 }
                 else
                 {
-                    Console.WriteLine($"[UPDATE_FACE] No face image provided or empty file");
                     updateFaceDto.FaceEmbedding = null;
                     return BadRequest(new ApiResponse<bool>
                     {
@@ -326,10 +294,8 @@ namespace IdentityService.API.Controllers
                     });
                 }
 
-                Console.WriteLine($"[UPDATE_FACE] Calling AccountService.UpdateFaceAsync");
                 var result = await _accountService.UpdateFaceAsync(updateFaceDto);
 
-                Console.WriteLine($"[UPDATE_FACE] UpdateFaceAsync result - Flag: {result.Flag}, Code: {result.Code}, Message: {result.Message}");
                 if (!result.Flag)
                 {
                     return StatusCode(result.Code, result);
@@ -337,7 +303,6 @@ namespace IdentityService.API.Controllers
 
                 if (updateFaceDto.FaceEmbedding != null)
                 {
-                    Console.WriteLine($"[UPDATE_FACE] Success - Face updated successfully");
                     return Ok(new ApiResponse<bool>
                     {
                         Flag = true,
@@ -348,7 +313,6 @@ namespace IdentityService.API.Controllers
                 }
                 else
                 {
-                    Console.WriteLine($"[UPDATE_FACE] Error - Face embedding is null after processing");
                     return BadRequest(new ApiResponse<bool>
                     {
                         Flag = false,
@@ -362,7 +326,6 @@ namespace IdentityService.API.Controllers
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[UPDATE_FACE] Main Exception: {ex.Message}\nStackTrace: {ex.StackTrace}");
                 return StatusCode(500, new ApiResponse<bool>
                 {
                     Flag = false,
@@ -449,18 +412,7 @@ namespace IdentityService.API.Controllers
             {
                 if (!ModelState.IsValid)
                 {
-                    var errors = ModelState
-                        .Where(x => x.Value.Errors.Count > 0)
-                        .Select(x => new { Field = x.Key, Errors = x.Value.Errors.Select(e => e.ErrorMessage) })
-                        .ToList();
-
-                    return StatusCode(400, new ApiResponse<AuthResponseDto>
-                    {
-                        Flag = false,
-                        Code = 400,
-                        Message = "Invalid Input",
-                        Data = null
-                    });
+                    return BadRequest(ApiResponseHelper.CreateErrorResponse<AuthResponseDto>(ModelState));
                 }
 
                 if (faceDto.FaceImage != null && faceDto.FaceImage.Length > 0)
@@ -489,23 +441,12 @@ namespace IdentityService.API.Controllers
                     }
                     try
                     {
-                        Console.WriteLine($"[FACE_LOGIN] Calling AI service to identify face");
                         var faceIdentifyResult = await LoginFaceImage(faceDto.FaceImage);
-                        
-                        Console.WriteLine($"[FACE_LOGIN] AI service response - Flag: {faceIdentifyResult.Flag}, Code: {faceIdentifyResult.Code}, Message: {faceIdentifyResult.Message}");
-                        Console.WriteLine($"[FACE_LOGIN] Has identified person: {faceIdentifyResult.Data != null}");
-                        
-                        if (faceIdentifyResult.Data != null)
-                        {
-                            Console.WriteLine($"[FACE_LOGIN] Identified person ID: {faceIdentifyResult.Data._id}, Username: {faceIdentifyResult.Data.Username}, Distance: {faceIdentifyResult.Data.Distance}");
-                        }
 
                         if (faceIdentifyResult.Data != null && faceIdentifyResult.Flag is true)
                         {
                             var identifiedPerson = faceIdentifyResult.Data;
                             var userId = identifiedPerson._id;
-
-                            Console.WriteLine($"[FACE_LOGIN] Proceeding with login for userId: {userId}");
 
                             // Get device info from request headers
                             var deviceInfo = HttpContext.Request.Headers["User-Agent"].FirstOrDefault() ?? "Unknown";
@@ -515,14 +456,11 @@ namespace IdentityService.API.Controllers
                             // Perform face login using the identified user ID
                             var loginResult = await _accountService.LoginByFaceIdAsync(userId, deviceInfo, ipAddress, location);
 
-                            Console.WriteLine($"[FACE_LOGIN] LoginByFaceIdAsync result - Flag: {loginResult.Flag}, Code: {loginResult.Code}");
-
                             if (!loginResult.Flag)
                             {
                                 return StatusCode(loginResult.Code, loginResult);
                             }
 
-                            Console.WriteLine($"[FACE_LOGIN] Face login successful for user: {userId}");
                             return Ok(new ApiResponse<AuthResponseDto>
                             {
                                 Flag = true,
@@ -533,7 +471,6 @@ namespace IdentityService.API.Controllers
                         }
                         else
                         {
-                            Console.WriteLine($"[FACE_LOGIN] Face recognition failed - Flag: {faceIdentifyResult.Flag}, Message: {faceIdentifyResult.Message}");
                             return StatusCode(401, new ApiResponse<AuthResponseDto>
                             {
                                 Flag = false,
@@ -625,14 +562,10 @@ namespace IdentityService.API.Controllers
                 if (response.IsSuccessStatusCode)
                 {
                     var jsonResponse = await response.Content.ReadAsStringAsync();
-                    Console.WriteLine($"[FACE_LOGIN] Raw AI service response: {jsonResponse}");
 
                     var dataResponse = JsonSerializer.Deserialize<LoginFaceFromAIResponse>(jsonResponse,
                         new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                    
-                    Console.WriteLine($"[FACE_LOGIN] Deserialized response - LoginSuccessful: {dataResponse?.LoginSuccessful}, Message: {dataResponse?.Message}");
-                    Console.WriteLine($"[FACE_LOGIN] IdentifiedPerson: {(dataResponse?.IdentifiedPerson != null ? $"ID={dataResponse.IdentifiedPerson._id}, Username={dataResponse.IdentifiedPerson.Username}" : "null")}");
-                    
+                                        
                     var loginDto = new FaceLoginDto
                     {
                         Flag = dataResponse?.LoginSuccessful ?? false,
@@ -640,8 +573,6 @@ namespace IdentityService.API.Controllers
                         Message = dataResponse?.Message ?? "Success",
                         Data = dataResponse?.IdentifiedPerson
                     };
-                    
-                    Console.WriteLine($"[FACE_LOGIN] Final FaceLoginDto - Flag: {loginDto.Flag}, Code: {loginDto.Code}, HasData: {loginDto.Data != null}");
                     return loginDto;
                 }
                 else
@@ -667,6 +598,11 @@ namespace IdentityService.API.Controllers
         //[Authorize(Roles = "Admin")]
         public async Task<ActionResult<ApiResponse<AuthResponseDto>>> CreateAdmin(RegisterAccountDto registerDto)
         {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ApiResponseHelper.CreateErrorResponse<AuthResponseDto>(ModelState));
+            }
+
             var result = await _accountService.CreateAdminAsync(registerDto);
             if (!result.Flag)
             {
@@ -679,6 +615,11 @@ namespace IdentityService.API.Controllers
         [Authorize(Roles = "EventManager")]
         public async Task<ActionResult<ApiResponse<AccountResponseForCollaboratorDto>>> CreateCollaborator(RegisterAccountForCollaboratorDto registerDto)
         {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ApiResponseHelper.CreateErrorResponse<AccountResponseForCollaboratorDto>(ModelState));
+            }
+
             var result = await _accountService.CreateCollaboratorAsync(registerDto);
             if (!result.Flag)
             {
@@ -779,11 +720,9 @@ namespace IdentityService.API.Controllers
         [HttpPost("login")]
         public async Task<ActionResult<ApiResponse<AuthResponseDto>>> Login(LoginAccountDto loginDto)
         {
-            Console.WriteLine($"[LOGIN] Endpoint hit with username: {loginDto?.Username}");
             try
             {
                 var result = await _accountService.LoginAsync(loginDto);
-                Console.WriteLine($"[LOGIN] Service result: Flag={result.Flag}, Code={result.Code}, Message={result.Message}");
                 if (!result.Flag)
                 {
                     return StatusCode(result.Code, result);
@@ -792,7 +731,6 @@ namespace IdentityService.API.Controllers
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[LOGIN] Exception: {ex}");
                 return StatusCode(500, new { flag = false, code = 500, data = (object)null, message = ex.Message, detail = ex.ToString() });
             }
         }
@@ -824,6 +762,11 @@ namespace IdentityService.API.Controllers
         [HttpPut("profile")]
         public async Task<ActionResult<ApiResponse<AccountResponseDto>>> UpdateProfile(UpdateProfileDto updateDto)
         {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ApiResponseHelper.CreateErrorResponse<AccountResponseDto>(ModelState));
+            }
+
             var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(subClaim))
             {
@@ -847,6 +790,11 @@ namespace IdentityService.API.Controllers
         [HttpPost("change-password")]
         public async Task<ActionResult<ApiResponse<bool>>> ChangePassword(ChangePasswordDto changePasswordDto)
         {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ApiResponseHelper.CreateErrorResponse<bool>(ModelState));
+            }
+
             var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(subClaim))
             {
@@ -987,6 +935,11 @@ namespace IdentityService.API.Controllers
         [HttpPost("resend-verification")]
         public async Task<ActionResult<ApiResponse<bool>>> ResendVerification(ResendVerificationDto resendDto)
         {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ApiResponseHelper.CreateErrorResponse<bool>(ModelState));
+            }
+
             var result = await _accountService.ResendVerificationCodeAsync(resendDto);
             if (!result.Flag)
             {
@@ -998,6 +951,11 @@ namespace IdentityService.API.Controllers
         [HttpPost("verify-email")]
         public async Task<ActionResult<ApiResponse<bool>>> VerifyEmail(VerifyEmailDto verifyEmailDto)
         {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ApiResponseHelper.CreateErrorResponse<bool>(ModelState));
+            }
+
             var result = await _accountService.VerifyEmailAsync(verifyEmailDto);
             if (!result.Flag)
             {
@@ -1009,6 +967,11 @@ namespace IdentityService.API.Controllers
         [HttpPost("forgot-password")]
         public async Task<ActionResult<ApiResponse<bool>>> ForgotPassword(ForgotPasswordDto forgotPasswordDto)
         {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ApiResponseHelper.CreateErrorResponse<bool>(ModelState));
+            }
+
             var result = await _accountService.ForgotPasswordAsync(forgotPasswordDto);
             if (!result.Flag)
             {
@@ -1020,6 +983,11 @@ namespace IdentityService.API.Controllers
         [HttpPost("reset-password")]
         public async Task<ActionResult<ApiResponse<bool>>> ResetPassword(ResetPasswordDto resetPasswordDto)
         {
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ApiResponseHelper.CreateErrorResponse<bool>(ModelState));
+            }
+
             var result = await _accountService.ResetPasswordAsync(resetPasswordDto);
             if (!result.Flag)
             {

@@ -12,14 +12,20 @@ namespace IdentityService.Infrastructure.Repositories
         private readonly IMongoCollection<User> _users;
         private readonly IMongoCollection<Account> _accounts;
         private readonly IMongoCollection<UserConfig> _userConfigs;
+        private readonly IMongoCollection<Notification> _notifications;
 
         public UserRepository(MongoDbContext mongoDbContext)
         {
             _users = mongoDbContext.Users;
             _accounts = mongoDbContext.Accounts;
             _userConfigs = mongoDbContext.UserConfigs;
+            _notifications = mongoDbContext.Notifications;
         }
-
+        // add notification
+        public async Task CreateNotificationAsync(Notification notification)
+        {
+            await _notifications.InsertOneAsync(notification);
+        }
         // Basic CRUD operations
         public async Task<User?> GetByIdAsync(Guid userId)
         {

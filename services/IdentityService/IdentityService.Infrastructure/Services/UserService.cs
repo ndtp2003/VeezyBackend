@@ -150,6 +150,16 @@ namespace IdentityService.Infrastructure.Services
                 if (user == null)
                     return ApiResponse<bool>.Fail(404, "User not found");
 
+                // Validate input data
+                var validationErrors = ValidationUtils.ValidateProfileUpdate(
+                    updateDto.FullName,
+                    updateDto.Email,
+                    updateDto.Phone,
+                    updateDto.Dob);
+
+                if (validationErrors.Any())
+                    return ApiResponse<bool>.Fail(400, string.Join("; ", validationErrors));
+
                 var update = Builders<User>.Update
                     .Set(u => u.FullName, updateDto.FullName)
                     .Set(u => u.Phone, updateDto.Phone)

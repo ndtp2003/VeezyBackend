@@ -23,7 +23,6 @@ namespace IdentityService.Infrastructure.Repositories
             _userConfigs = mongoDbContext.UserConfigs;
             _eventCollaborators = mongoDbContext.EventCollaborators;
         }
-
         // Basic CRUD operations
         public async Task<Account?> GetByIdAsync(Guid accountId)
         {
