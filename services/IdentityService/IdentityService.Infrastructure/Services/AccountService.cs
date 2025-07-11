@@ -8,6 +8,7 @@ using IdentityService.Application.Mappings;
 using SharedPref.Enums;
 using BCrypt.Net;
 using MongoDB.Driver;
+using NotificationService.Application.Interfaces;
 
 namespace IdentityService.Infrastructure.Services
 {
@@ -18,19 +19,22 @@ namespace IdentityService.Infrastructure.Services
         private readonly IJwtService _jwtService;
         private readonly IEmailService _emailService;
         private readonly MongoDbContext _mongoDbContext;
+        private readonly IAdminNotificationService _adminNotificationService;
 
         public AccountService(
             IAccountRepository accountRepository,
             IVerificationCodeRepository verificationCodeRepository,
             IJwtService jwtService, 
             IEmailService emailService,
-            MongoDbContext mongoDbContext)
+            MongoDbContext mongoDbContext,
+            IAdminNotificationService adminNotificationService)
         {
             _accountRepository = accountRepository;
             _verificationCodeRepository = verificationCodeRepository;
             _jwtService = jwtService;
             _emailService = emailService;
             _mongoDbContext = mongoDbContext;
+            _adminNotificationService = adminNotificationService;
         }
 
         private string GetDefaultAvatar(Gender gender)
@@ -131,6 +135,15 @@ namespace IdentityService.Infrastructure.Services
                 };
 
                 await _accountRepository.CreateAsync(account);
+                // After creating account, send admin notification
+                await _adminNotificationService.CreateAdminNotificationAsync(
+                    "New user registered",
+                    $"User {registerDto.FullName} ({registerDto.Email}) has registered an account.",
+                    AdminNotificationType.NewUser,
+                    account.AccountId.ToString(),
+                    AdminNotificationTargetType.User.ToString(),
+                    account.AccountId.ToString()
+                );
 
                 // Create user
                 var user = new User

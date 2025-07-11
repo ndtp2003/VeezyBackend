@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\..\building-blocks\Data.Postgre\Data.Postgre.csproj" />
     <ProjectReference Include="..\IdentityService.Domain\IdentityService.Domain.csproj" />
     <ProjectReference Include="..\IdentityService.Application\IdentityService.Application.csproj" />
+    <ProjectReference Include="..\..\NotificationService\NotificationService.Application\NotificationService.Application.csproj" />
   </ItemGroup>
 
 </Project>

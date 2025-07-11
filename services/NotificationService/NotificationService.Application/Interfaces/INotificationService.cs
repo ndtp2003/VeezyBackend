@@ -129,5 +129,6 @@ namespace NotificationService.Application.Interfaces
 
         // NEW: Delete notifications by redirect URL pattern
         Task<ApiResponse<bool>> DeleteNotificationsByRedirectUrlAsync(string redirectUrlPattern);
+        Task<ApiResponse<bool>> SendAdminNewPostNotificationAsync(string postTitle, Guid postId, string createdByAccountId);
     }
 } 

@@ -275,7 +275,7 @@ namespace NotificationService.Infrastructure.Services
                     Message = message,
                     Type = AdminNotificationType.NewEvent,
                     TargetId = eventId.ToString(),
-                    TargetType = "Event",
+                    TargetType = AdminNotificationTargetType.Event,
                     SenderId = createdByAccountId,
                     IsRead = false,
                     CreatedAt = DateTime.UtcNow,
@@ -902,31 +902,38 @@ namespace NotificationService.Infrastructure.Services
                     .Group($"User_{eventManagerId}")
                     .SendAsync("ReceiveNotification", notification);
 
-                // Also notify all admins about the new withdrawal request
-                var admins = await _mongoDbContext.Accounts
+                // Also notify all admins about the new withdrawal request (AdminNotification)
+                var adminAccounts = await _mongoDbContext.Accounts
                     .Find(a => a.Role == SharedPref.Enums.Role.Admin && a.IsActive)
                     .ToListAsync();
 
-                foreach (var admin in admins)
+                var adminNotification = new AdminNotification
                 {
-                    var adminNotification = new Notification
+                    NotificationId = Guid.NewGuid(),
+                    Title = "New Withdrawal Request",
+                    Message = $"Event manager requested withdrawal of {amount:C} VND from event '{eventName}'. Please review and approve/reject.",
+                    Type = AdminNotificationType.PaymentIssue,
+                    TargetId = eventId.ToString(),
+                    TargetType = AdminNotificationTargetType.Event,
+                    SenderId = eventManagerId,
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                await _mongoDbContext.AdminNotifications.InsertOneAsync(adminNotification);
+
+                var notificationTasks = new List<Task>();
+                foreach (var admin in adminAccounts)
+                {
+                    var adminUser = await ConvertAccountIdToUserIdAsync(admin.AccountId);
+                    if (adminUser != null)
                     {
-                        NotificationId = Guid.NewGuid(),
-                        UserId = admin.AccountId.ToString(),
-                        NotificationTitle = "New Withdrawal Request",
-                        NotificationMessage = $"Event manager requested withdrawal of {amount:C} VND from event '{eventName}'. Please review and approve/reject.",
-                        NotificationType = NotificationType.AdminWithdrawalRequest,
-                        IsRead = false,
-                        RedirectUrl = "/admin/withdrawals",
-                        CreatedAt = DateTime.UtcNow
-                    };
-
-                    await _mongoDbContext.Notifications.InsertOneAsync(adminNotification);
-
-                    await _hubContext.Clients
-                        .Group($"User_{admin.AccountId}")
-                        .SendAsync("ReceiveNotification", adminNotification);
+                        notificationTasks.Add(_hubContext.Clients
+                            .Group($"User_{adminUser}")
+                            .SendAsync("ReceiveAdminNotification", adminNotification));
+                    }
                 }
+                await Task.WhenAll(notificationTasks);
 
                 return ApiResponse<bool>.Success(true);
             }
@@ -1001,7 +1008,7 @@ namespace NotificationService.Infrastructure.Services
                     Message = message,
                     Type = AdminNotificationType.NewReport,
                     TargetId = targetId.ToString(),
-                    TargetType = reportType,
+                    TargetType = AdminNotificationTargetType.Report,
                     SenderId = reporterId,
                     IsRead = false,
                     CreatedAt = DateTime.UtcNow,
@@ -1013,6 +1020,70 @@ namespace NotificationService.Infrastructure.Services
                 // Send real-time notification to all admin users
                 var adminAccounts = await _mongoDbContext.Accounts
                     .Find(a => a.Role == SharedPref.Enums.Role.Admin && a.IsActive)
+                    .ToListAsync();
+
+                var notificationTasks = new List<Task>();
+                foreach (var admin in adminAccounts)
+                {
+                    var adminUser = await ConvertAccountIdToUserIdAsync(admin.AccountId);
+                    if (adminUser != null)
+                    {
+                        notificationTasks.Add(_hubContext.Clients
+                            .Group($"User_{adminUser}")
+                            .SendAsync("ReceiveAdminNotification", adminNotification));
+                    }
+                }
+
+                await Task.WhenAll(notificationTasks);
+
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error sending admin notification: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> SendAdminNewPostNotificationAsync(string postTitle, Guid postId, string createdByAccountId)
+        {
+            try
+            {
+                // Kiểm tra role của người tạo
+                Guid accountIdGuid;
+                if (!Guid.TryParse(createdByAccountId.ToString(), out accountIdGuid))
+                    return ApiResponse<bool>.Fail(400, "Invalid account id");
+                var account = await _mongoDbContext.Accounts.Find(a => a.AccountId == accountIdGuid).FirstOrDefaultAsync();
+                if (account == null || account.Role == SharedPref.Enums.Role.Admin)
+                {
+                    // Nếu là admin thì không gửi
+                    return ApiResponse<bool>.Success(true, "No notification sent for admin post");
+                }
+
+                var eventManagerUser = await ConvertAccountIdToUserIdAsync(createdByAccountId);
+                var eventManagerName = eventManagerUser ?? createdByAccountId;
+
+                var title = "New Post Pending Approval";
+                var message = $"Event manager {eventManagerName} has created a new post: {postTitle}";
+
+                var adminNotification = new AdminNotification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    Title = title,
+                    Message = message,
+                    Type = AdminNotificationType.NewPost,
+                    TargetId = postId.ToString(),
+                    TargetType = AdminNotificationTargetType.News,
+                    SenderId = createdByAccountId,
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+
+                await _mongoDbContext.AdminNotifications.InsertOneAsync(adminNotification);
+
+                // Gửi realtime cho tất cả admin
+                var adminAccounts = await _mongoDbContext.Accounts
+                    .Find(a => a.Role == SharedPref.Enums.Role.Admin)
                     .ToListAsync();
 
                 var notificationTasks = new List<Task>();
@@ -1069,23 +1140,25 @@ namespace NotificationService.Infrastructure.Services
         {
             try
             {
-                var title = "News Approved";
-                var message = $"Your news '{newsTitle}' has been approved by admin.";
-                var redirectUrl = $"/news/{newsId}";
+                var user = await ConvertAccountIdToUserIdAsync(authorId);
+                if (user == null)
+                {
+                    return ApiResponse<bool>.Fail(404, "User not found for notification");
+                }
                 var notification = new Notification
                 {
                     NotificationId = Guid.NewGuid(),
-                    UserId = authorId,
-                    NotificationTitle = title,
-                    NotificationMessage = message,
-                    NotificationType = NotificationType.Other,
+                    UserId = user,
+                    NotificationTitle = "Bài viết đã được duyệt",
+                    NotificationMessage = $"Bài viết '{newsTitle}' của bạn đã được admin duyệt.",
+                    NotificationType = NotificationType.NewsApproved,
                     IsRead = false,
-                    RedirectUrl = redirectUrl,
+                    RedirectUrl = $"/news/{newsId}",
                     CreatedAt = DateTime.UtcNow
                 };
                 await _mongoDbContext.Notifications.InsertOneAsync(notification);
-                await _hubContext.Clients.Group($"User_{authorId}").SendAsync("ReceiveNotification", notification);
-                return ApiResponse<bool>.Success(true);
+                await _hubContext.Clients.Group($"User_{user}").SendAsync("ReceiveNotification", notification);
+                return ApiResponse<bool>.Success(true, "Notification sent successfully");
             }
             catch (Exception ex)
             {
@@ -1121,23 +1194,25 @@ namespace NotificationService.Infrastructure.Services
         {
             try
             {
-                var title = "News Rejected";
-                var message = $"Your news '{newsTitle}' has been rejected by admin. Reason: {reason}";
-                var redirectUrl = $"/news/{newsId}";
+                var user = await ConvertAccountIdToUserIdAsync(authorId);
+                if (user == null)
+                {
+                    return ApiResponse<bool>.Fail(404, "User not found for notification");
+                }
                 var notification = new Notification
                 {
                     NotificationId = Guid.NewGuid(),
-                    UserId = authorId,
-                    NotificationTitle = title,
-                    NotificationMessage = message,
-                    NotificationType = NotificationType.Other,
+                    UserId = user,
+                    NotificationTitle = "Bài viết bị từ chối",
+                    NotificationMessage = $"Bài viết '{newsTitle}' của bạn đã bị admin từ chối. Lý do: {reason}",
+                    NotificationType = NotificationType.NewsRejected,
                     IsRead = false,
-                    RedirectUrl = redirectUrl,
+                    RedirectUrl = $"/news/{newsId}",
                     CreatedAt = DateTime.UtcNow
                 };
                 await _mongoDbContext.Notifications.InsertOneAsync(notification);
-                await _hubContext.Clients.Group($"User_{authorId}").SendAsync("ReceiveNotification", notification);
-                return ApiResponse<bool>.Success(true);
+                await _hubContext.Clients.Group($"User_{user}").SendAsync("ReceiveNotification", notification);
+                return ApiResponse<bool>.Success(true, "Notification sent successfully");
             }
             catch (Exception ex)
             {

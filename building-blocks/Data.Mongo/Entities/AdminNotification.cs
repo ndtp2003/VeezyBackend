@@ -19,14 +19,13 @@ namespace Data.Mongo.Entities
         public string Message { get; set; } = null!;
 
         [BsonElement("type")]
-        [BsonRepresentation(BsonType.String)]
         public AdminNotificationType Type { get; set; }
 
         [BsonElement("targetId")]
         public string? TargetId { get; set; }
 
         [BsonElement("targetType")]
-        public string? TargetType { get; set; }
+        public AdminNotificationTargetType TargetType { get; set; }
 
         [BsonElement("senderId")]
         public string? SenderId { get; set; }
@@ -61,19 +60,5 @@ namespace Data.Mongo.Entities
         {
             return ReadAt.HasValue ? TimeUtils.ConvertToVietnamTime(ReadAt.Value) : null;
         }
-    }
-
-    public enum AdminNotificationType
-    {
-        NewEvent,
-        NewReport,
-        NewUser,
-        SystemAlert,
-        PaymentIssue,
-        EventApproval,
-        EventRejection,
-        UserReport,
-        ContentReport,
-        Other
     }
 } 
