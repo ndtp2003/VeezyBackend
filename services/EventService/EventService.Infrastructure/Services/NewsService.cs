@@ -445,10 +445,15 @@ namespace EventService.Infrastructure.Services
                 await _newsRepository.UpdateNewsAsync(news);
 
                 // Gửi notification cho author nếu không phải admin tạo
-                var account = await _mongoDbContext.Accounts.Find(a => a.AccountId == news.AuthorId.ToString()).FirstOrDefaultAsync();
-                if (account == null || account.Role != SharedPref.Enums.Role.Admin)
+                // Tìm User từ UserId để lấy AccountId
+                var user = await _mongoDbContext.Users.Find(u => u.UserId.ToString() == news.AuthorId).FirstOrDefaultAsync();
+                if (user != null)
                 {
-                    await _notificationService.SendNewsApprovedNotificationAsync(news.AuthorId, news.NewsTitle, news.NewsId);
+                    var account = await _mongoDbContext.Accounts.Find(a => a.AccountId == Guid.Parse(user.AccountId)).FirstOrDefaultAsync();
+                    if (account == null || account.Role != SharedPref.Enums.Role.Admin)
+                    {
+                        await _notificationService.SendNewsApprovedNotificationAsync(user.AccountId, news.NewsTitle, news.NewsId);
+                    }
                 }
                 return ApiResponse<NewsResponseDto>.Success(NewsMappingProfile.MapToResponseDto(news));
             }
@@ -474,10 +479,15 @@ namespace EventService.Infrastructure.Services
                 await _newsRepository.UpdateNewsAsync(news);
 
                 // Gửi notification cho author nếu không phải admin tạo
-                var account = await _mongoDbContext.Accounts.Find(a => a.AccountId == news.AuthorId.ToString()).FirstOrDefaultAsync();
-                if (account == null || account.Role != SharedPref.Enums.Role.Admin)
+                // Tìm User từ UserId để lấy AccountId
+                var user = await _mongoDbContext.Users.Find(u => u.UserId.ToString() == news.AuthorId).FirstOrDefaultAsync();
+                if (user != null)
                 {
-                    await _notificationService.SendNewsRejectedNotificationAsync(news.AuthorId, news.NewsTitle, news.NewsId, rejectionReason);
+                    var account = await _mongoDbContext.Accounts.Find(a => a.AccountId == Guid.Parse(user.AccountId)).FirstOrDefaultAsync();
+                    if (account == null || account.Role != SharedPref.Enums.Role.Admin)
+                    {
+                        await _notificationService.SendNewsRejectedNotificationAsync(user.AccountId, news.NewsTitle, news.NewsId, rejectionReason);
+                    }
                 }
                 return ApiResponse<NewsResponseDto>.Success(NewsMappingProfile.MapToResponseDto(news));
             }
