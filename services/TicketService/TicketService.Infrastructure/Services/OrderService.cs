@@ -2,6 +2,7 @@ using AutoMapper;
 using Data.Mongo.Entities;
 using SharedPref.Enums;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using TicketService.Application.Common;
 using TicketService.Application.DTOs.Requests;
 using TicketService.Application.DTOs.Responses;
@@ -316,9 +317,13 @@ public class OrderService : IOrderService
     private string GenerateRandomAlphaNumeric(int length)
     {
         const string chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-        var random = new Random();
-        return new string(Enumerable.Repeat(chars, length)
-            .Select(s => s[random.Next(s.Length)]).ToArray());
+        
+        // Use cryptographically secure random for better security
+        using var rng = RandomNumberGenerator.Create();
+        var randomBytes = new byte[length];
+        rng.GetBytes(randomBytes);
+        
+        return new string(randomBytes.Select(b => chars[b % chars.Length]).ToArray());
     }
 
     private string GenerateOrderCode()
