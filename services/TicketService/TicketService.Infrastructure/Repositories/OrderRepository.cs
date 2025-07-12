@@ -14,6 +14,7 @@ public class OrderRepository : IOrderRepository
     private readonly IMongoCollection<User> _users;
     private readonly IMongoCollection<Payment> _payments;
     private readonly IMongoCollection<DiscountCode> _discountCodes;
+    private readonly IMongoCollection<FaceLog> _faceLogs;
 
     public OrderRepository(MongoDbContext context)
     {
@@ -22,6 +23,7 @@ public class OrderRepository : IOrderRepository
         _users = context.GetCollection<User>("Users");
         _payments = context.GetCollection<Payment>("Payments");
         _discountCodes = context.GetCollection<DiscountCode>("DiscountCodes");
+        _faceLogs = context.GetCollection<FaceLog>("FaceLogs");
     }
 
     public async Task<TicketOrder?> GetByIdAsync(string id)
@@ -135,5 +137,18 @@ public class OrderRepository : IOrderRepository
     {
         await _payments.InsertOneAsync(payment);
         return payment;
+    }
+
+    public async Task<bool> CreateFaceLogAsync(FaceLog request)
+    {
+        try
+        {
+            await _faceLogs.InsertOneAsync(request);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            return false;
+        }
     }
 } 

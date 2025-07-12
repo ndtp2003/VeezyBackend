@@ -369,4 +369,28 @@ public class OrderService : IOrderService
             return ApiResponse<bool>.Fail(ex.Message);
         }
     }
+
+    public async Task<ApiResponse<bool>> CreateFaceLogAsync(FaceLogRequest request)
+    {
+        try
+        {
+            var order = await _orderRepository.GetByIdAsync(request.OrderId.ToString());
+            if (order == null)
+                return ApiResponse<bool>.Fail("Order not found");
+            var faceLog = new FaceLog
+            {
+                FaceLogId = Guid.NewGuid(),
+                EventId = request.EventId,
+                UserId = request.UserId,
+                OrderId = request.OrderId,
+                FaceEmbedding = request.FaceEmbedding
+            };
+            await _orderRepository.CreateFaceLogAsync(faceLog);
+            return ApiResponse<bool>.Succeed(true);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<bool>.Fail(ex.Message);
+        }
+    }
 } 

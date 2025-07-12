@@ -24,4 +24,5 @@ public interface IOrderRepository
     Task<Payment> CreatePaymentVnPayAsync(Payment payment);
     Task<Payment?> GetPaymentByOrderIdAsync(string id);
     Task<Payment?> GetPaymentByPaymentIdAsync(string id);
+    Task<bool> CreateFaceLogAsync(FaceLog request);
 } 
