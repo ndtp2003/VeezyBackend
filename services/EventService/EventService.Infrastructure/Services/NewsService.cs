@@ -79,33 +79,67 @@ namespace EventService.Infrastructure.Services
                 Console.WriteLine($"[CreateNewsAsync] News saved. NewsId: {news.NewsId}");
 
                 // Gửi notification cho followers của event manager (accountId)
-                if (!string.IsNullOrEmpty(newsDto.AuthorId))
+                try
                 {
-                    Guid eventManagerAccountId;
-                    if (Guid.TryParse(newsDto.AuthorId, out eventManagerAccountId))
+                    if (!string.IsNullOrEmpty(newsDto.AuthorId))
                     {
-                        Console.WriteLine($"[CreateNewsAsync] Sending notification to followers. EventManagerAccountId: {eventManagerAccountId}");
-                        await _notificationService.SendEventManagerNewPostNotificationAsync(
-                            eventManagerAccountId,
-                            news.NewsTitle,
-                            news.NewsId
-                        );
-                        // Gửi thông báo cho admin nếu là event manager tạo
-                        await _notificationService.SendAdminNewPostNotificationAsync(
-                            news.NewsTitle,
-                            news.NewsId,
-                            newsDto.AuthorId
-                        );
-                        Console.WriteLine($"[CreateNewsAsync] Notification sent.");
+                        Console.WriteLine($"[CreateNewsAsync] Starting notification process. AuthorId: {newsDto.AuthorId}");
+                        
+                        // Tìm User từ UserId để lấy AccountId
+                        var user = await _mongoDbContext.Users.Find(u => u.UserId.ToString() == newsDto.AuthorId).FirstOrDefaultAsync();
+                        Console.WriteLine($"[CreateNewsAsync] User found: {user != null}, AccountId: {user?.AccountId}");
+                        
+                        if (user != null && !string.IsNullOrEmpty(user.AccountId))
+                        {
+                            Guid eventManagerAccountId;
+                            if (Guid.TryParse(user.AccountId, out eventManagerAccountId))
+                            {
+                                Console.WriteLine($"[CreateNewsAsync] Sending notification to followers. EventManagerAccountId: {eventManagerAccountId}");
+                                
+                                // Gửi notification cho followers
+                                var followerResult = await _notificationService.SendEventManagerNewPostNotificationAsync(
+                                    eventManagerAccountId,
+                                    news.NewsTitle,
+                                    news.NewsId
+                                );
+                                Console.WriteLine($"[CreateNewsAsync] Follower notification result: {followerResult.Flag}, Message: {followerResult.Message}");
+                                
+                                // Gửi thông báo cho admin nếu là event manager tạo
+                                var adminResult = await _notificationService.SendAdminNewPostNotificationAsync(
+                                    news.NewsTitle,
+                                    news.NewsId,
+                                    user.AccountId
+                                );
+                                Console.WriteLine($"[CreateNewsAsync] Admin notification result: {adminResult.Flag}, Message: {adminResult.Message}");
+                                
+                                Console.WriteLine($"[CreateNewsAsync] All notifications sent successfully.");
+                            }
+                            else
+                            {
+                                Console.WriteLine($"[CreateNewsAsync] User.AccountId is not a valid Guid: {user.AccountId}");
+                            }
+                        }
+                        else
+                        {
+                            Console.WriteLine($"[CreateNewsAsync] User not found or AccountId is null. UserId: {newsDto.AuthorId}");
+                        }
                     }
                     else
                     {
-                        Console.WriteLine($"[CreateNewsAsync] AuthorId is not a valid Guid: {newsDto.AuthorId}");
+                        Console.WriteLine($"[CreateNewsAsync] AuthorId is null or empty, skipping notifications.");
                     }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[CreateNewsAsync] Error sending notifications: {ex.Message}\n{ex.StackTrace}");
+                    // Không throw exception vì news đã được tạo thành công
                 }
 
                 Console.WriteLine($"[CreateNewsAsync] Success. NewsId: {news.NewsId}");
-                return ApiResponse<NewsResponseDto>.Success(NewsMappingProfile.MapToResponseDto(result));
+                
+                // Lấy authorName để trả về trong response
+                string authorName = await _eventRepository.GetUserNameByIdAsync(result.AuthorId);
+                return ApiResponse<NewsResponseDto>.Success(NewsMappingProfile.MapToResponseMobileDto(result, authorName));
             }
             catch (Exception ex)
             {
@@ -135,7 +169,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var news = await _newsRepository.GetAllNewsAsync();
-                var paginatedNews = PaginateNews(news, pagination);
+                var paginatedNews = await PaginateNewsAsync(news, pagination);
                 return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
             }
             catch (Exception ex)
@@ -148,7 +182,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var news = await _newsRepository.GetNewsByIsApproveAsync(NewsStatus.Approved);
-                var paginatedNews = PaginateNews(news, pagination);
+                var paginatedNews = await PaginateNewsAsync(news, pagination);
                 return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
             }
             catch (Exception ex)
@@ -161,7 +195,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var news = await _newsRepository.GetNewsByAuthorAsync(authorId);
-                var paginatedNews = PaginateNews(news, pagination);
+                var paginatedNews = await PaginateNewsAsync(news, pagination);
                 return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
             }
             catch (Exception ex)
@@ -175,7 +209,7 @@ namespace EventService.Infrastructure.Services
             {
                 var news = await _newsRepository.GetNewsByEventAsync(eventId);
                 news = news.Where(n => n.IsApprove == NewsStatus.Approved && n.Status == true).ToList();
-                var paginatedNews = PaginateNews(news, pagination);
+                var paginatedNews = await PaginateNewsAsync(news, pagination);
                 return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
             }
             catch (Exception ex)
@@ -238,17 +272,23 @@ namespace EventService.Infrastructure.Services
             }
         }
 
-        private PaginatedResponseDto<NewsResponseDto> PaginateNews(List<News> news, PaginationRequestDto pagination)
+        private async Task<PaginatedResponseDto<NewsResponseDto>> PaginateNewsAsync(List<News> news, PaginationRequestDto pagination)
         {
             var totalItems = news.Count;
             var totalPages = (int)Math.Ceiling(totalItems / (double)pagination.PageSize);
             var currentPage = pagination.Page;
 
-            var paginatedItems = news
+            var paginatedNews = news
                 .Skip((currentPage - 1) * pagination.PageSize)
                 .Take(pagination.PageSize)
-                .Select(NewsMappingProfile.MapToResponseDto)
                 .ToList();
+
+            var paginatedItems = new List<NewsResponseDto>();
+            foreach (var newsItem in paginatedNews)
+            {
+                string authorName = await _eventRepository.GetUserNameByIdAsync(newsItem.AuthorId);
+                paginatedItems.Add(NewsMappingProfile.MapToResponseMobileDto(newsItem, authorName));
+            }
 
             return new PaginatedResponseDto<NewsResponseDto>
             {
@@ -421,7 +461,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var news = await _newsRepository.GetNewsFromFollowedEventManagersAsync(userId);
-                var paginatedNews = PaginateNews(news, pagination);
+                var paginatedNews = await PaginateNewsAsync(news, pagination);
                 return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
             }
             catch (Exception ex)
@@ -447,7 +487,7 @@ namespace EventService.Infrastructure.Services
                 // Gửi notification cho author nếu không phải admin tạo
                 // Tìm User từ UserId để lấy AccountId
                 var user = await _mongoDbContext.Users.Find(u => u.UserId.ToString() == news.AuthorId).FirstOrDefaultAsync();
-                if (user != null)
+                if (user != null && !string.IsNullOrEmpty(user.AccountId))
                 {
                     var account = await _mongoDbContext.Accounts.Find(a => a.AccountId == Guid.Parse(user.AccountId)).FirstOrDefaultAsync();
                     if (account == null || account.Role != SharedPref.Enums.Role.Admin)
@@ -481,7 +521,7 @@ namespace EventService.Infrastructure.Services
                 // Gửi notification cho author nếu không phải admin tạo
                 // Tìm User từ UserId để lấy AccountId
                 var user = await _mongoDbContext.Users.Find(u => u.UserId.ToString() == news.AuthorId).FirstOrDefaultAsync();
-                if (user != null)
+                if (user != null && !string.IsNullOrEmpty(user.AccountId))
                 {
                     var account = await _mongoDbContext.Accounts.Find(a => a.AccountId == Guid.Parse(user.AccountId)).FirstOrDefaultAsync();
                     if (account == null || account.Role != SharedPref.Enums.Role.Admin)
@@ -502,7 +542,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var news = await _newsRepository.GetNewsByIsApproveAsync(NewsStatus.Pending);
-                var paginatedNews = PaginateNews(news, pagination);
+                var paginatedNews = await PaginateNewsAsync(news, pagination);
                 return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
             }
             catch (Exception ex)
@@ -516,7 +556,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var news = await _newsRepository.GetNewsByIsApproveAsync(NewsStatus.Rejected);
-                var paginatedNews = PaginateNews(news, pagination);
+                var paginatedNews = await PaginateNewsAsync(news, pagination);
                 return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
             }
             catch (Exception ex)
@@ -536,7 +576,7 @@ namespace EventService.Infrastructure.Services
                 var news = await _newsRepository.GetNewsByAuthorAsync(authorId);
                 Console.WriteLine($"[GetMyNewsAsync] Found {news.Count} news items for UserId: {authorId}");
                 
-                var paginatedNews = PaginateNews(news, pagination);
+                var paginatedNews = await PaginateNewsAsync(news, pagination);
                 Console.WriteLine($"[GetMyNewsAsync] After pagination: {paginatedNews.Items.Count} items, TotalPages: {paginatedNews.TotalPages}");
                 
                 return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
