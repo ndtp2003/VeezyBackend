@@ -135,15 +135,6 @@ namespace IdentityService.Infrastructure.Services
                 };
 
                 await _accountRepository.CreateAsync(account);
-                // After creating account, send admin notification
-                await _adminNotificationService.CreateAdminNotificationAsync(
-                    "New user registered",
-                    $"User {registerDto.FullName} ({registerDto.Email}) has registered an account.",
-                    AdminNotificationType.NewUser,
-                    account.AccountId.ToString(),
-                    AdminNotificationTargetType.User.ToString(),
-                    account.AccountId.ToString()
-                );
 
                 // Create user
                 var user = new User
@@ -356,18 +347,35 @@ namespace IdentityService.Infrastructure.Services
                     await _emailService.SendWelcomeEmailAsync(account.Email, user.FullName);
                 }
 
-
-                var noti = new Notification
+                // Send notification to user
+                if (user != null)
                 {
-                    NotificationId = Guid.NewGuid(),
-                    UserId = user.UserId.ToString(),
-                    NotificationTitle = "Welcome to Vezzy",
-                    NotificationMessage = "Your account has been successfully created.",
-                    NotificationType = NotificationType.Welcome,
-                    IsRead = false,
-                    CreatedAt = DateTime.UtcNow
-                };
-                await _mongoDbContext.Notifications.InsertOneAsync(noti);
+                    var noti = new Notification
+                    {
+                        NotificationId = Guid.NewGuid(),
+                        UserId = user.UserId.ToString(),
+                        NotificationTitle = "Welcome to Vezzy",
+                        NotificationMessage = "Your account has been successfully created.",
+                        NotificationType = NotificationType.Welcome,
+                        IsRead = false,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    await _mongoDbContext.Notifications.InsertOneAsync(noti);
+
+                    // Send admin notification after successful email verification
+                    // Only send for Customer and EventManager roles, not for Admin
+                    if (account.Role == Role.Customer || account.Role == Role.EventManager)
+                    {
+                        await _adminNotificationService.CreateAdminNotificationAsync(
+                            "New user verified",
+                            $"User {user.FullName} ({account.Email}) has successfully verified their email and completed registration.",
+                            AdminNotificationType.NewUser,
+                            account.AccountId.ToString(),
+                            AdminNotificationTargetType.User.ToString(),
+                            account.AccountId.ToString()
+                        );
+                    }
+                }
 
                 return ApiResponse<bool>.Success(true);
             }
@@ -731,7 +739,7 @@ namespace IdentityService.Infrastructure.Services
                 if (updatedAccount == null || updatedUser == null)
                     return ApiResponse<AccountResponseDto>.Fail(500, "Failed to retrieve updated account information");
 
-                var userConfig = await _mongoDbContext.UserConfigs.Find(c => c.UserId == user.UserId.ToString()).FirstOrDefaultAsync();
+                var userConfig = await _mongoDbContext.UserConfigs.Find(c => c.UserId == updatedUser.UserId.ToString()).FirstOrDefaultAsync();
                 if (userConfig == null)
                     return ApiResponse<AccountResponseDto>.Fail(404, "User Config profile not found");
 
@@ -748,7 +756,10 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
-                var accountId = Guid.Parse(updateDto.AccountId.ToString());
+                if (!updateDto.AccountId.HasValue)
+                    return ApiResponse<bool>.Fail(400, "AccountId is required");
+
+                var accountId = updateDto.AccountId.Value;
                 var account = await _accountRepository.GetByIdAsync(accountId);
                 if (account == null)
                     return ApiResponse<bool>.Fail(404, "Account not found");

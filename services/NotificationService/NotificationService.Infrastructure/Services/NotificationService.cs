@@ -1048,14 +1048,23 @@ namespace NotificationService.Infrastructure.Services
         {
             try
             {
+                Console.WriteLine($"[SendAdminNewPostNotificationAsync] Start. PostTitle: {postTitle}, PostId: {postId}, CreatedByAccountId: {createdByAccountId}");
+                
                 // Kiểm tra role của người tạo
                 Guid accountIdGuid;
                 if (!Guid.TryParse(createdByAccountId.ToString(), out accountIdGuid))
+                {
+                    Console.WriteLine($"[SendAdminNewPostNotificationAsync] Invalid account id: {createdByAccountId}");
                     return ApiResponse<bool>.Fail(400, "Invalid account id");
+                }
+                
                 var account = await _mongoDbContext.Accounts.Find(a => a.AccountId == accountIdGuid).FirstOrDefaultAsync();
+                Console.WriteLine($"[SendAdminNewPostNotificationAsync] Account found: {account != null}, Role: {account?.Role}");
+                
                 if (account == null || account.Role == SharedPref.Enums.Role.Admin)
                 {
                     // Nếu là admin thì không gửi
+                    Console.WriteLine($"[SendAdminNewPostNotificationAsync] Skipping notification - Account is null or Admin role");
                     return ApiResponse<bool>.Success(true, "No notification sent for admin post");
                 }
 
@@ -1064,6 +1073,8 @@ namespace NotificationService.Infrastructure.Services
 
                 var title = "New Post Pending Approval";
                 var message = $"Event manager {eventManagerName} has created a new post: {postTitle}";
+
+                Console.WriteLine($"[SendAdminNewPostNotificationAsync] Creating admin notification. Title: {title}, Message: {message}");
 
                 var adminNotification = new AdminNotification
                 {
@@ -1079,17 +1090,22 @@ namespace NotificationService.Infrastructure.Services
                     UpdatedAt = DateTime.UtcNow
                 };
 
+                Console.WriteLine($"[SendAdminNewPostNotificationAsync] AdminNotification created. NotificationId: {adminNotification.NotificationId}");
                 await _mongoDbContext.AdminNotifications.InsertOneAsync(adminNotification);
+                Console.WriteLine($"[SendAdminNewPostNotificationAsync] AdminNotification saved to database");
 
                 // Gửi realtime cho tất cả admin
                 var adminAccounts = await _mongoDbContext.Accounts
                     .Find(a => a.Role == SharedPref.Enums.Role.Admin)
                     .ToListAsync();
 
+                Console.WriteLine($"[SendAdminNewPostNotificationAsync] Found {adminAccounts.Count} admin accounts");
+
                 var notificationTasks = new List<Task>();
                 foreach (var admin in adminAccounts)
                 {
                     var adminUser = await ConvertAccountIdToUserIdAsync(admin.AccountId);
+                    Console.WriteLine($"[SendAdminNewPostNotificationAsync] Admin AccountId: {admin.AccountId}, UserId: {adminUser}");
                     if (adminUser != null)
                     {
                         notificationTasks.Add(_hubContext.Clients
@@ -1098,7 +1114,9 @@ namespace NotificationService.Infrastructure.Services
                     }
                 }
 
+                Console.WriteLine($"[SendAdminNewPostNotificationAsync] Sending {notificationTasks.Count} real-time notifications");
                 await Task.WhenAll(notificationTasks);
+                Console.WriteLine($"[SendAdminNewPostNotificationAsync] All real-time notifications sent successfully");
 
                 return ApiResponse<bool>.Success(true);
             }
@@ -1149,8 +1167,8 @@ namespace NotificationService.Infrastructure.Services
                 {
                     NotificationId = Guid.NewGuid(),
                     UserId = user,
-                    NotificationTitle = "Bài viết đã được duyệt",
-                    NotificationMessage = $"Bài viết '{newsTitle}' của bạn đã được admin duyệt.",
+                    NotificationTitle = "Post Approved",
+                    NotificationMessage = $"Your post '{newsTitle}' has been approved by admin.",
                     NotificationType = NotificationType.NewsApproved,
                     IsRead = false,
                     RedirectUrl = $"/news/{newsId}",
@@ -1203,8 +1221,8 @@ namespace NotificationService.Infrastructure.Services
                 {
                     NotificationId = Guid.NewGuid(),
                     UserId = user,
-                    NotificationTitle = "Bài viết bị từ chối",
-                    NotificationMessage = $"Bài viết '{newsTitle}' của bạn đã bị admin từ chối. Lý do: {reason}",
+                    NotificationTitle = "Post Rejected",
+                    NotificationMessage = $"Your post '{newsTitle}' has been rejected by admin. Reason: {reason}",
                     NotificationType = NotificationType.NewsRejected,
                     IsRead = false,
                     RedirectUrl = $"/news/{newsId}",

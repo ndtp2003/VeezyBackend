@@ -110,6 +110,9 @@ builder.Services.AddSignalR();
 builder.Services.AddScoped<IFollowRepository, FollowRepository>();
 builder.Services.AddScoped<IFollowService, FollowService>();
 
+// Add Notification services
+builder.Services.AddScoped<NotificationService.Application.Interfaces.IAdminNotificationService, NotificationService.Infrastructure.Services.AdminNotificationService>();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline
