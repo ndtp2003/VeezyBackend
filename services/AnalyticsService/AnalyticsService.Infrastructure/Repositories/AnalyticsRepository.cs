@@ -159,6 +159,12 @@ namespace AnalyticsService.Infrastructure.Repositories
             return result.OrderByDescending(r => r.Revenue).ToList();
         }
 
+        public async Task<string> GetUserIdAsync(string eventManagerId)
+        {
+            var user = await _context.Users.Find(u => u.AccountId == eventManagerId).FirstOrDefaultAsync();
+            return user?.UserId.ToString() ?? string.Empty;
+        }
+
         #endregion
 
         #region Helper Methods

@@ -425,9 +425,163 @@ public class TicketIssuedService : ITicketIssuedService
         }
     }
 
+    // NEW: Check-in by face recognition
+    public async Task<ApiResponse<CheckInByFaceResponse>> CheckInByFaceAsync(Guid accountId, string eventId, string orderId)
+    {
+        try
+        {
+            // Get all tickets for this order
+            var tickets = await _ticketIssuedRepository.GetByOrderIdAsync(orderId);
+            if (!tickets.Any())
+            {
+                return ApiResponse<CheckInByFaceResponse>.Fail("No tickets found for this order");
+            }
+
+            // Verify tickets belong to the specified event
+            var eventTickets = tickets.Where(t => t.EventId == eventId).ToList();
+            if (!eventTickets.Any())
+            {
+                return ApiResponse<CheckInByFaceResponse>.Fail("No tickets found for this event in the order");
+            }
+
+            // Get checker info
+            var checker = await _ticketIssuedRepository.GetUserByAccountIdAsync(accountId.ToString());
+            
+            // Get customer info from order
+            var order = await _orderRepository.GetByIdAsync(orderId);
+            string customerName = "Unknown";
+            if (order != null)
+            {
+                var customer = await _orderRepository.GetUserByIdAsync(order.CustomerId);
+                customerName = customer?.FullName ?? "Unknown";
+            }
+
+            var checkInDetails = new List<TicketCheckInDetail>();
+            int successfulCheckins = 0;
+            int alreadyCheckedIn = 0;
+
+            // Process each ticket
+            foreach (var ticket in eventTickets)
+            {
+                var ticketDetail = new TicketCheckInDetail
+                {
+                    TicketCode = ticket.QrCode
+                };
+
+                // Get ticket type/name
+                if (!string.IsNullOrEmpty(ticket.TicketId))
+                {
+                    var ticketInfo = await _ticketIssuedRepository.GetTicketByIdAsync(ticket.TicketId);
+                    ticketDetail.TicketType = ticketInfo?.TicketName ?? "Unknown";
+                }
+
+                // Check if ticket is already checked in
+                if (ticket.Used)
+                {
+                    ticketDetail.Status = "already_checked_in";
+                    
+                    // Get previous check-in details
+                    var previousCheckIn = new PreviousCheckInInfo
+                    {
+                        CheckedInAt = ticket.CheckedInAt,
+                        CheckedInBy = ticket.CheckedInBy
+                    };
+
+                    // Get previous checker name
+                    if (!string.IsNullOrEmpty(ticket.CheckedInBy))
+                    {
+                        var previousChecker = await _ticketIssuedRepository.GetUserByIdAsync(ticket.CheckedInBy);
+                        previousCheckIn.CheckerName = previousChecker?.FullName ?? "Unknown";
+                    }
+
+                    // Get previous check-in method from log
+                    if (!string.IsNullOrEmpty(ticket.IssuedId.ToString()))
+                    {
+                        var checkInLog = await _ticketIssuedRepository.GetCheckInLogByTicketIssuedIdAsync(ticket.IssuedId.ToString());
+                        previousCheckIn.CheckInMethod = checkInLog?.CheckInMethod.ToString() ?? "Unknown";
+                    }
+
+                    ticketDetail.PreviousCheckIn = previousCheckIn;
+                    
+                    // Enhanced message with previous check-in info
+                    var checkInTime = previousCheckIn.CheckedInAt?.ToString("yyyy-MM-dd HH:mm") ?? "Unknown time";
+                    var checkerName = previousCheckIn.CheckerName ?? "Unknown";
+                    var method = previousCheckIn.CheckInMethod ?? "Unknown";
+                    
+                    ticketDetail.Message = $"ticket {ticket.QrCode} already checked in at {checkInTime} by {checkerName} via {method}";
+                    alreadyCheckedIn++;
+                }
+                else
+                {
+                    // Perform check-in
+                    try
+                    {
+                        ticket.Used = true;
+                        ticket.CheckedInAt = DateTime.UtcNow;
+                        ticket.CheckedInBy = checker?.UserId.ToString();
+                        
+                        var updateResult = await _ticketIssuedRepository.UpdateAsync(ticket);
+                        
+                        if (updateResult != null)
+                        {
+                            // Create check-in log
+                            var checkInLog = new CheckInLog
+                            {
+                                CheckInLogId = Guid.NewGuid(),
+                                TicketIssuedId = ticket.IssuedId.ToString(),
+                                CheckInAt = DateTime.UtcNow,
+                                CheckInBy = checker?.UserId.ToString() ?? accountId.ToString(),
+                                CheckInMethod = CheckInMethod.FaceRecognition,
+                            };
+                            
+                            await _ticketIssuedRepository.CreateCheckInLogAsync(checkInLog);
+                            
+                            ticketDetail.Status = "success";
+                            ticketDetail.Message = $"ticket {ticket.QrCode} checkin success";
+                            successfulCheckins++;
+                        }
+                        else
+                        {
+                            ticketDetail.Status = "failed";
+                            ticketDetail.Message = $"ticket {ticket.QrCode} checkin failed";
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        ticketDetail.Status = "failed";
+                        ticketDetail.Message = $"ticket {ticket.QrCode} checkin failed";
+                    }
+                }
+
+                checkInDetails.Add(ticketDetail);
+            }
+
+            var response = new CheckInByFaceResponse
+            {
+                OrderId = orderId,
+                EventId = eventId,
+                CustomerName = customerName,
+                TotalTickets = eventTickets.Count,
+                SuccessfulCheckins = successfulCheckins,
+                AlreadyCheckedIn = alreadyCheckedIn,
+                CheckinDetails = checkInDetails
+            };
+
+            return ApiResponse<CheckInByFaceResponse>.Succeed(response, "Face check-in completed");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<CheckInByFaceResponse>.Fail($"Face check-in failed: {ex.Message}");
+        }
+    }
+
     private string GenerateUniqueCode()
     {
-        return $"VZ-{Guid.NewGuid().ToString("N").Substring(0, 8).ToUpper()}";
+        // Improved: 12 characters with timestamp for better uniqueness
+        // Format: VZ-{8-char-timestamp}{4-char-random}
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString("X8");
+        var randomPart = Guid.NewGuid().ToString("N").Substring(0, 4);
+        return $"VZ-{timestamp}{randomPart}".ToUpper();
     }
 
     private byte[] GenerateQrCode(string content)

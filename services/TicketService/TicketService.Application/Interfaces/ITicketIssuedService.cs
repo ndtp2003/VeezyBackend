@@ -18,5 +18,6 @@ public interface ITicketIssuedService
     // NEW: Methods for mobile check-in features
     Task<ApiResponse<PaginatedResponseDto<CheckInHistoryResponseDto>>> GetCheckinLogHistoryByEventAsync(string eventId, int pageNumber, int pageSize);
     Task<ApiResponse<QrCodeDetailResponseDto>> GetTicketDetailByQrCodeAsync(string qrCode);
+    Task<ApiResponse<CheckInByFaceResponse>> CheckInByFaceAsync(Guid accountId, string eventId, string orderId);
     //Task<ApiResponse<CheckInResponse>> CheckInAsync(CheckInRequest request);
 } 

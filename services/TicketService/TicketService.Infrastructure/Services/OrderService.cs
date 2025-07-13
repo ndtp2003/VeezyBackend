@@ -2,6 +2,7 @@ using AutoMapper;
 using Data.Mongo.Entities;
 using SharedPref.Enums;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using TicketService.Application.Common;
 using TicketService.Application.DTOs.Requests;
 using TicketService.Application.DTOs.Responses;
@@ -316,9 +317,13 @@ public class OrderService : IOrderService
     private string GenerateRandomAlphaNumeric(int length)
     {
         const string chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-        var random = new Random();
-        return new string(Enumerable.Repeat(chars, length)
-            .Select(s => s[random.Next(s.Length)]).ToArray());
+        
+        // Use cryptographically secure random for better security
+        using var rng = RandomNumberGenerator.Create();
+        var randomBytes = new byte[length];
+        rng.GetBytes(randomBytes);
+        
+        return new string(randomBytes.Select(b => chars[b % chars.Length]).ToArray());
     }
 
     private string GenerateOrderCode()
@@ -362,6 +367,30 @@ public class OrderService : IOrderService
             if (!result)
                 return ApiResponse<bool>.Fail("Order not found");
 
+            return ApiResponse<bool>.Succeed(true);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<bool>.Fail(ex.Message);
+        }
+    }
+
+    public async Task<ApiResponse<bool>> CreateFaceLogAsync(FaceLogRequest request)
+    {
+        try
+        {
+            var order = await _orderRepository.GetByIdAsync(request.OrderId.ToString());
+            if (order == null)
+                return ApiResponse<bool>.Fail("Order not found");
+            var faceLog = new FaceLog
+            {
+                FaceLogId = Guid.NewGuid(),
+                EventId = request.EventId,
+                UserId = request.UserId,
+                OrderId = request.OrderId,
+                FaceEmbedding = request.FaceEmbedding
+            };
+            await _orderRepository.CreateFaceLogAsync(faceLog);
             return ApiResponse<bool>.Succeed(true);
         }
         catch (Exception ex)

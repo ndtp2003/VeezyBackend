@@ -386,9 +386,7 @@ namespace AnalyticsService.API.Controllers
         #region Helper Methods
 
         private string GetCurrentEventManagerId()
-        {
-            _logger?.LogInformation("Getting current event manager ID...");
-            
+        {       
             // Check if user is authenticated
             if (!User.Identity?.IsAuthenticated == true)
             {
@@ -399,17 +397,14 @@ namespace AnalyticsService.API.Controllers
             // Try multiple claim types for user ID
             var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
             
-            _logger?.LogInformation($"Found user ID claim: {userIdClaim ?? "null"}");
-            
             if (string.IsNullOrEmpty(userIdClaim))
             {
                 var allClaims = User.Claims.Select(c => $"{c.Type}: {c.Value}").ToList();
-                _logger?.LogWarning($"Unable to find user ID in claims. Available claims: {string.Join(", ", allClaims)}");
                 throw new UnauthorizedAccessException("Unable to determine current event manager ID from JWT claims");
             }
             
-            _logger?.LogInformation($"Successfully retrieved event manager ID: {userIdClaim}");
-            return userIdClaim;  // Return as string to match Event.CreatedBy field
+            var userId = _analyticsService.GetUserIdAsync(userIdClaim).Result;
+            return userId;  // Return as string to match Event.CreatedBy field
         }
 
         #endregion

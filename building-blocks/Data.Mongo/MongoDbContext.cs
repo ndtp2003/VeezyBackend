@@ -39,7 +39,7 @@ public class MongoDbContext
         ChatRooms = _database.GetCollection<ChatRoom>("ChatRooms");
         BackgroundJobs = _database.GetCollection<BackgroundJob>("BackgroundJobs");
         News = _database.GetCollection<News>("News");
-        FaceAuthLogs = _database.GetCollection<FaceAuthLog>("FaceAuthLogs");
+        FaceLogs = _database.GetCollection<FaceLog>("FaceLogs");
         Notifications = _database.GetCollection<Notification>("Notifications");
         NotificationBatches = _database.GetCollection<NotificationBatch>("NotificationBatches");
         AdminNotifications = _database.GetCollection<AdminNotification>("AdminNotifications");
@@ -76,7 +76,7 @@ public class MongoDbContext
     public IMongoCollection<ChatRoom> ChatRooms { get; }
     public IMongoCollection<BackgroundJob> BackgroundJobs { get; }
     public IMongoCollection<News> News { get; }
-    public IMongoCollection<FaceAuthLog> FaceAuthLogs { get; }
+    public IMongoCollection<FaceLog> FaceLogs { get; }
     public IMongoCollection<Notification> Notifications { get; }
     public IMongoCollection<NotificationBatch> NotificationBatches { get; }
     public IMongoCollection<AdminNotification> AdminNotifications { get; }
