@@ -163,5 +163,10 @@ namespace AnalyticsService.Infrastructure.Services
         {
             return await _repository.IsEventManagerAuthorizedForEventAsync(eventManagerId, eventId);
         }
+
+        public async Task<string> GetUserIdAsync(string eventManagerId)
+        {
+            return await _repository.GetUserIdAsync(eventManagerId);
+        }
     }
 } 

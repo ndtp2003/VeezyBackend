@@ -38,5 +38,6 @@ namespace AnalyticsService.Application.Interfaces
         
         // Authorization
         Task<bool> IsEventManagerAuthorizedForEventAsync(string eventManagerId, Guid eventId);
+        Task<string> GetUserIdAsync(string eventManagerId);
     }
 } 

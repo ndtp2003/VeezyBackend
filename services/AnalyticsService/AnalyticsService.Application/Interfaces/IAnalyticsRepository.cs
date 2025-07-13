@@ -63,5 +63,7 @@ namespace AnalyticsService.Application.Interfaces
             DateTime startDate, 
             DateTime endDate, 
             Dictionary<string, object>? parameters = null);
+
+        Task<string> GetUserIdAsync(string eventManagerId);
     }
 } 
