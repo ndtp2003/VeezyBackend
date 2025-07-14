@@ -720,6 +720,8 @@ public class FundService : IFundService
                         EventId = transaction.EventId,
                         EventName = eventDetail.EventName,
                         BankAccount = eventDetail.BankAccount ?? "No bank account provided",
+                        BankAccountName = eventDetail.BankAccountName ?? "No bank account name provided",
+                        BankName = eventDetail.BankName ?? "No bank name provided",
                         Amount = transaction.Amount,
                         TransactionDescription = transaction.TransactionDescription,
                         TransactionStatus = transaction.TransactionStatus.ToString(),

@@ -1,6 +1,7 @@
 using Data.Mongo.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using TicketService.Application.Common;
 using TicketService.Application.Interfaces;
@@ -217,6 +218,8 @@ public class ConfirmPaymentRequest
 
 public class RejectionRequest
 {
+    [Required]
+    [MinLength(1, ErrorMessage = "Rejection reason is required")]
     public string Reason { get; set; } = null!;
 }
 

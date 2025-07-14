@@ -31,5 +31,7 @@ namespace EventService.Application.DTOs.Requests
         public List<EventContentDto>? Contents { get; set; }
         
         public string? BankAccount { get; set; }
+        public string? BankAccountName { get; set; }
+        public string? BankName { get; set; }
     }
 } 

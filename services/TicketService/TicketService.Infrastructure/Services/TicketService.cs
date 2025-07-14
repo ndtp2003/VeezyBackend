@@ -115,9 +115,12 @@ namespace TicketService.Infrastructure.Services
                 {
                     return ApiResponse<TicketResponse>.Fail("Event not found");
                 }
-                if (string.IsNullOrWhiteSpace(eventDetails.BankAccount) && request.Price != 0)
+                // Check if event can sell paid tickets
+                if (request.Price > 0 && !eventDetails.CanSellPaidTickets())
                 {
-                    return ApiResponse<TicketResponse>.Fail("You must update your Bank Account to sell this Ticket");
+                    var missingFields = eventDetails.GetMissingBankInfoFields();
+                    return ApiResponse<TicketResponse>.Fail(
+                        $"You must provide complete bank account information to sell paid tickets. Missing: {string.Join(", ", missingFields)}");
                 }
                 var ticket = new Ticket
                 {
