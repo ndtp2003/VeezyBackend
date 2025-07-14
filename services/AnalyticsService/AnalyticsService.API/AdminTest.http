@@ -1,0 +1,197 @@
+@AdminAnalytics_HostAddress = http://localhost:5006
+@authToken = Bearer your_admin_jwt_token_here
+
+### ===== ADMIN DEBUG ENDPOINTS =====
+
+### Test simple admin endpoint
+GET {{AdminAnalytics_HostAddress}}/api/analytics/admin/debug/simple
+Authorization: {{authToken}}
+
+###
+
+### Test admin authentication  
+GET {{AdminAnalytics_HostAddress}}/api/analytics/admin/debug/no-auth
+
+###
+
+### Test admin DI
+GET {{AdminAnalytics_HostAddress}}/api/analytics/admin/debug/di-test
+
+###
+
+### ===== ADMIN DASHBOARD & ANALYTICS =====
+
+### Get Admin Dashboard (Default)
+GET {{AdminAnalytics_HostAddress}}/api/analytics/admin/dashboard
+Authorization: {{authToken}}
+
+###
+
+### Get Admin Dashboard with filter
+GET {{AdminAnalytics_HostAddress}}/api/analytics/admin/dashboard?period=ThisMonth&groupBy=Day&includeRealtimeData=true
+Authorization: {{authToken}}
+
+###
+
+### Get User Analytics
+GET {{AdminAnalytics_HostAddress}}/api/analytics/admin/users/analytics?period=Last30Days&groupBy=Week
+Authorization: {{authToken}}
+
+###
+
+### Get Event Analytics
+GET {{AdminAnalytics_HostAddress}}/api/analytics/admin/events/analytics?period=ThisYear&groupBy=Month
+Authorization: {{authToken}}
+
+###
+
+### Get Financial Analytics  
+GET {{AdminAnalytics_HostAddress}}/api/analytics/admin/financial/analytics?period=Last30Days&groupBy=Day
+Authorization: {{authToken}}
+
+###
+
+### Get Real-time System Overview
+GET {{AdminAnalytics_HostAddress}}/api/analytics/admin/realtime/overview
+Authorization: {{authToken}}
+
+###
+
+### ===== ADMIN EXPORT TESTS - ENGLISH =====
+
+### Export User Analytics to CSV (English - Default)
+GET {{AdminAnalytics_HostAddress}}/api/analytics/admin/analytics/export/excel?analyticsType=users&period=ThisMonth&groupBy=Week&language=2
+Authorization: {{authToken}}
+
+###
+
+### Export Event Analytics to CSV (English)
+GET {{AdminAnalytics_HostAddress}}/api/analytics/admin/analytics/export/excel?analyticsType=events&period=Last30Days&groupBy=Day&language=2
+Authorization: {{authToken}}
+
+###
+
+### Export Financial Analytics to CSV (English)  
+GET {{AdminAnalytics_HostAddress}}/api/analytics/admin/analytics/export/excel?analyticsType=financial&period=ThisYear&groupBy=Month&language=2
+Authorization: {{authToken}}
+
+###
+
+### ===== ADMIN EXPORT TESTS - VIETNAMESE =====
+
+### Export User Analytics to CSV (Vietnamese)
+GET {{AdminAnalytics_HostAddress}}/api/analytics/admin/analytics/export/excel?analyticsType=users&period=ThisMonth&groupBy=Week&language=1
+Authorization: {{authToken}}
+
+###
+
+### Export Event Analytics to CSV (Vietnamese)
+GET {{AdminAnalytics_HostAddress}}/api/analytics/admin/analytics/export/excel?analyticsType=events&period=Last30Days&groupBy=Day&language=1
+Authorization: {{authToken}}
+
+###
+
+### Export Financial Analytics to CSV (Vietnamese)  
+GET {{AdminAnalytics_HostAddress}}/api/analytics/admin/analytics/export/excel?analyticsType=financial&period=ThisYear&groupBy=Month&language=1
+Authorization: {{authToken}}
+
+###
+
+### ===== ADMIN EXPORT WITH FILTER (POST) =====
+
+### Export Analytics with Filter - English (POST)
+POST {{AdminAnalytics_HostAddress}}/api/analytics/admin/analytics/export/excel
+Content-Type: application/json
+Authorization: {{authToken}}
+
+{
+  "analyticsType": "users",
+  "language": 2,
+  "filter": {
+    "period": 4,
+    "customStartDate": "2024-01-01T00:00:00Z", 
+    "customEndDate": "2024-12-31T23:59:59Z",
+    "groupBy": 3,
+    "includeComparison": true,
+    "comparisonPeriod": 5
+  }
+}
+
+###
+
+### Export Analytics with Filter - Vietnamese (POST)
+POST {{AdminAnalytics_HostAddress}}/api/analytics/admin/analytics/export/excel
+Content-Type: application/json
+Authorization: {{authToken}}
+
+{
+  "analyticsType": "events", 
+  "language": 1,
+  "filter": {
+    "period": 2,
+    "groupBy": 2
+  }
+}
+
+###
+
+### Export Financial Analytics with Filter - Vietnamese (POST)
+POST {{AdminAnalytics_HostAddress}}/api/analytics/admin/analytics/export/excel
+Content-Type: application/json  
+Authorization: {{authToken}}
+
+{
+  "analyticsType": "financial",
+  "language": 1,
+  "filter": {
+    "period": 3,
+    "groupBy": 1,
+    "includeComparison": false
+  }
+}
+
+###
+
+### Export Financial Analytics with Filter - Default Language (POST)
+POST {{AdminAnalytics_HostAddress}}/api/analytics/admin/analytics/export/excel
+Content-Type: application/json  
+Authorization: {{authToken}}
+
+{
+  "analyticsType": "financial",
+  "language": 0,
+  "filter": {
+    "period": 3,
+    "groupBy": 1,
+    "includeComparison": false
+  }
+}
+
+###
+
+### ===== REVENUE COMPARISON =====
+
+### Compare Revenue Between Periods
+POST {{AdminAnalytics_HostAddress}}/api/analytics/admin/revenue/compare
+Content-Type: application/json
+Authorization: {{authToken}}
+
+{
+  "currentFilter": {
+    "period": 2,
+    "groupBy": 1
+  },
+  "comparisonFilter": {
+    "period": 5,
+    "groupBy": 1  
+  }
+}
+
+###
+
+### ===== LANGUAGE VALUES REFERENCE =====
+# Language.Default = 0
+# Language.Vie = 1 (Vietnamese)
+# Language.Eng = 2 (English)
+
+### 

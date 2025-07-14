@@ -1,4 +1,5 @@
 using SharedPref.Enums;
+using Data.Mongo.Entities;
 
 namespace AnalyticsService.Application.DTOs.Responses
 {
@@ -8,6 +9,7 @@ namespace AnalyticsService.Application.DTOs.Responses
         public FinancialOverviewDto FinancialOverview { get; set; } = new();
         public UserStatisticsDto UserStatistics { get; set; } = new();
         public EventStatisticsDto EventStatistics { get; set; } = new();
+        public NewsStatisticsDto NewsStatistics { get; set; } = new();
         public List<RecentActivityDto> RecentActivities { get; set; } = new();
         public DateTime GeneratedAt { get; set; } = DateTime.UtcNow;
     }
@@ -236,5 +238,99 @@ namespace AnalyticsService.Application.DTOs.Responses
         public DateTime Timestamp { get; set; }
         public string RelatedEntityId { get; set; } = string.Empty; // EventId, UserId, etc.
         public string RelatedEntityType { get; set; } = string.Empty; // "Event", "User", "Withdrawal"
+    }
+
+    public class NewsStatisticsDto
+    {
+        public NewsOverviewDto Overview { get; set; } = new();
+        public List<NewsByStatusDto> NewsByStatus { get; set; } = new();
+        public List<NewsByEventDto> NewsByEvent { get; set; } = new();
+        public List<NewsByAuthorDto> NewsByAuthor { get; set; } = new();
+        public List<RecentNewsDto> RecentNews { get; set; } = new();
+        public NewsApprovalMetricsDto ApprovalMetrics { get; set; } = new();
+        public List<NewsGrowthByPeriodDto> GrowthTrend { get; set; } = new();
+    }
+
+    public class NewsOverviewDto
+    {
+        public int TotalNews { get; set; }
+        public int NewsToday { get; set; }
+        public int NewsThisWeek { get; set; }
+        public int NewsThisMonth { get; set; }
+        public int NewsThisYear { get; set; }
+        public int PendingNews { get; set; }
+        public int ApprovedNews { get; set; }
+        public int RejectedNews { get; set; }
+        public int VisibleNews { get; set; }
+        public int HiddenNews { get; set; }
+    }
+
+    public class NewsByStatusDto
+    {
+        public NewsStatus Status { get; set; }
+        public int Count { get; set; }
+        public decimal Percentage { get; set; }
+    }
+
+    public class NewsByEventDto
+    {
+        public string EventId { get; set; } = string.Empty;
+        public string EventName { get; set; } = string.Empty;
+        public int NewsCount { get; set; }
+        public int ApprovedCount { get; set; }
+        public int PendingCount { get; set; }
+        public DateTime LastNewsDate { get; set; }
+    }
+
+    public class NewsByAuthorDto
+    {
+        public string AuthorId { get; set; } = string.Empty;
+        public string AuthorName { get; set; } = string.Empty;
+        public int TotalNews { get; set; }
+        public int ApprovedNews { get; set; }
+        public int PendingNews { get; set; }
+        public int RejectedNews { get; set; }
+        public decimal ApprovalRate { get; set; }
+        public DateTime LastNewsDate { get; set; }
+    }
+
+    public class RecentNewsDto
+    {
+        public Guid NewsId { get; set; }
+        public string NewsTitle { get; set; } = string.Empty;
+        public string EventName { get; set; } = string.Empty;
+        public string AuthorName { get; set; } = string.Empty;
+        public NewsStatus Status { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTime? ApprovedAt { get; set; }
+    }
+
+    public class NewsApprovalMetricsDto
+    {
+        public int PendingApprovals { get; set; }
+        public int ApprovedToday { get; set; }
+        public int RejectedToday { get; set; }
+        public int ApprovedThisWeek { get; set; }
+        public int RejectedThisWeek { get; set; }
+        public double AverageApprovalTimeHours { get; set; }
+        public decimal ApprovalRate { get; set; }
+        public List<NewsApprovalTrendDto> ApprovalTrend { get; set; } = new();
+    }
+
+    public class NewsApprovalTrendDto
+    {
+        public DateTime Period { get; set; }
+        public int Approved { get; set; }
+        public int Rejected { get; set; }
+        public int Pending { get; set; }
+        public string PeriodLabel { get; set; } = string.Empty;
+    }
+
+    public class NewsGrowthByPeriodDto
+    {
+        public DateTime Period { get; set; }
+        public int NewNews { get; set; }
+        public int TotalNews { get; set; }
+        public string PeriodLabel { get; set; } = string.Empty;
     }
 } 

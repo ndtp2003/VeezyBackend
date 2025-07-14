@@ -23,10 +23,34 @@ namespace AnalyticsService.Infrastructure.Repositories
 
         public async Task<SystemOverviewDto> GetSystemOverviewAsync(DateTime startDate, DateTime endDate)
         {
-            var totalUsers = await _context.Users.CountDocumentsAsync(Builders<User>.Filter.Empty);
-            var totalEvents = await _context.Events.CountDocumentsAsync(Builders<Event>.Filter.Empty);
+            // Filter users and events by creation date up to endDate
+            var totalUsers = await _context.Users.CountDocumentsAsync(
+                Builders<User>.Filter.Lte(u => u.CreatedAt, endDate));
+            var totalEvents = await _context.Events.CountDocumentsAsync(
+                Builders<Event>.Filter.Lte(e => e.CreatedAt, endDate));
             
-            // Get revenue from ticket orders
+            // Get active events (not cancelled, not rejected)
+            var activeEventsFilter = Builders<Event>.Filter.And(
+                Builders<Event>.Filter.Eq(e => e.IsActive, true),
+                Builders<Event>.Filter.Eq(e => e.IsCancelled, false),
+                Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Approved),
+                Builders<Event>.Filter.Gte(e => e.EndAt, DateTime.UtcNow)
+            );
+            var activeEvents = await _context.Events.CountDocumentsAsync(activeEventsFilter);
+            
+            // Get completed events
+            var completedEventsFilter = Builders<Event>.Filter.And(
+                Builders<Event>.Filter.Eq(e => e.IsCancelled, false),
+                Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Approved),
+                Builders<Event>.Filter.Lt(e => e.EndAt, DateTime.UtcNow)
+            );
+            var completedEvents = await _context.Events.CountDocumentsAsync(completedEventsFilter);
+            
+            // Get pending event approvals
+            var pendingApprovalsFilter = Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Pending);
+            var pendingEventApprovals = await _context.Events.CountDocumentsAsync(pendingApprovalsFilter);
+            
+            // Get revenue from successful payments in the date range
             var paymentFilter = Builders<Payment>.Filter.And(
                 Builders<Payment>.Filter.Gte(p => p.PaidAt, startDate),
                 Builders<Payment>.Filter.Lte(p => p.PaidAt, endDate),
@@ -41,7 +65,16 @@ namespace AnalyticsService.Infrastructure.Repositories
             var orderFilter = Builders<TicketOrder>.Filter.In(o => o.OrderId, orderIds);
             var ticketOrders = await _context.TicketOrders.Find(orderFilter).ToListAsync();
             var totalTickets = ticketOrders.Sum(t => t.Items.Sum(i => i.Quantity));
+            
+            // Calculate platform revenue (1% of total revenue)
             var platformRevenue = totalRevenue * 0.01m;
+            
+            // Get pending withdrawals from FundTransactions
+            var pendingWithdrawalsFilter = Builders<FundTransaction>.Filter.And(
+                Builders<FundTransaction>.Filter.Eq(ft => ft.TransactionType, TransactionType.Payout),
+                Builders<FundTransaction>.Filter.Eq(ft => ft.TransactionStatus, TransactionStatus.Pending)
+            );
+            var pendingWithdrawals = await _context.FundTransactions.CountDocumentsAsync(pendingWithdrawalsFilter);
 
             return new SystemOverviewDto
             {
@@ -50,10 +83,10 @@ namespace AnalyticsService.Infrastructure.Repositories
                 TotalTicketsSold = totalTickets,
                 TotalRevenue = totalRevenue,
                 PlatformRevenue = platformRevenue,
-                PendingWithdrawals = 0,
-                PendingEventApprovals = 0,
-                ActiveEvents = 0,
-                CompletedEvents = 0
+                PendingWithdrawals = (int)pendingWithdrawals,
+                PendingEventApprovals = (int)pendingEventApprovals,
+                ActiveEvents = (int)activeEvents,
+                CompletedEvents = (int)completedEvents
             };
         }
 
@@ -95,6 +128,7 @@ namespace AnalyticsService.Infrastructure.Repositories
                 
             var eventIds = events.Select(e => e.EventId.ToString()).ToList();
             
+            // Get all ticket orders for their events
             var ticketFilter = Builders<TicketOrder>.Filter.In(t => t.EventId, eventIds);
             var ticketOrders = await _context.TicketOrders.Find(ticketFilter).ToListAsync();
             
@@ -104,21 +138,48 @@ namespace AnalyticsService.Infrastructure.Repositories
                 Builders<Payment>.Filter.In(p => p.OrderId, orderIds),
                 Builders<Payment>.Filter.Eq(p => p.PaymentStatus, PaymentStatus.Success)
             );
-            var payments = await _context.Payments.Find(paymentFilter).ToListAsync();
+            var allPayments = await _context.Payments.Find(paymentFilter).ToListAsync();
             
-            var paidOrderIds = payments.Select(p => p.OrderId).ToList();
+            // Filter payments by date range for period-specific calculations
+            var periodPayments = allPayments
+                .Where(p => p.PaidAt >= startDate && p.PaidAt <= endDate)
+                .ToList();
+            
+            var paidOrderIds = allPayments.Select(p => p.OrderId).ToList();
+            
+            // Calculate metrics
+            var totalTicketsSold = ticketOrders
+                .Where(t => paidOrderIds.Contains(t.OrderId))
+                .Sum(t => t.Items.Sum(i => i.Quantity));
+                
+            var totalRevenue = allPayments.Sum(p => p.Amount);
+            var availableBalance = totalRevenue * 0.99m; // After 1% platform fee
+            
+            // Get event counts with proper status checking
+            var now = DateTime.UtcNow;
+            var activeEvents = events.Count(e => 
+                e.IsActive && 
+                !e.IsCancelled && 
+                e.IsApproved == EventTime.Approved &&
+                e.StartAt <= now && 
+                e.EndAt > now);
+                
+            var completedEvents = events.Count(e => 
+                !e.IsCancelled && 
+                e.IsApproved == EventTime.Approved &&
+                e.EndAt < now);
             
             return new EventManagerOverviewDto
             {
                 EventManagerId = Guid.Parse(eventManagerId),
                 EventManagerName = await GetEventManagerNameAsync(eventManagerId),
                 TotalEvents = events.Count,
-                ActiveEvents = events.Count(e => e.IsActive && !e.IsCancelled),
-                CompletedEvents = events.Count(e => e.EndAt < DateTime.UtcNow && !e.IsCancelled),
-                TotalTicketsSold = ticketOrders.Where(t => paidOrderIds.Contains(t.OrderId)).Sum(t => t.Items.Sum(i => i.Quantity)),
-                TotalAttendees = ticketOrders.Where(t => paidOrderIds.Contains(t.OrderId)).Sum(t => t.Items.Sum(i => i.Quantity)),
-                TotalRevenue = payments.Sum(p => p.Amount),
-                AvailableBalance = payments.Sum(p => p.Amount) * 0.99m
+                ActiveEvents = activeEvents,
+                CompletedEvents = completedEvents,
+                TotalTicketsSold = totalTicketsSold,
+                TotalAttendees = totalTicketsSold, // Same as tickets sold for now
+                TotalRevenue = totalRevenue,
+                AvailableBalance = availableBalance
             };
         }
 
@@ -265,91 +326,900 @@ namespace AnalyticsService.Infrastructure.Repositories
 
         #region Placeholder Implementations (để build thành công)
 
-        public async Task<List<TopEventRevenueDto>> GetTopEventsByRevenueAsync(DateTime startDate, DateTime endDate, int limit = 10)
+        public async Task<List<TopEventRevenueDto>> GetTopEventsByRevenueAsync(DateTime startDate, DateTime endDate, int limit = 3)
         {
-            // Implementation placeholder
+            // Get all successful payments in the date range
+            var paymentFilter = Builders<Payment>.Filter.And(
+                Builders<Payment>.Filter.Gte(p => p.PaidAt, startDate),
+                Builders<Payment>.Filter.Lte(p => p.PaidAt, endDate),
+                Builders<Payment>.Filter.Eq(p => p.PaymentStatus, PaymentStatus.Success)
+            );
+            
+            var payments = await _context.Payments.Find(paymentFilter).ToListAsync();
+            
+            if (!payments.Any())
             return new List<TopEventRevenueDto>();
+
+            // Get order IDs from payments
+            var orderIds = payments.Select(p => p.OrderId).ToList();
+            
+            // Get ticket orders to find event IDs
+            var orderFilter = Builders<TicketOrder>.Filter.In(o => o.OrderId, orderIds);
+            var ticketOrders = await _context.TicketOrders.Find(orderFilter).ToListAsync();
+            
+            // Group by event and calculate revenue
+            var eventRevenues = ticketOrders
+                .Join(payments, order => order.OrderId, payment => payment.OrderId, (order, payment) => new { order.EventId, payment.Amount, order.Items })
+                .GroupBy(x => x.EventId)
+                .Select(g => new {
+                    EventId = g.Key,
+                    Revenue = g.Sum(x => x.Amount),
+                    TicketsSold = g.Sum(x => x.Items.Sum(i => i.Quantity))
+                })
+                .OrderByDescending(x => x.Revenue)
+                .Take(limit)
+                .ToList();
+
+            var result = new List<TopEventRevenueDto>();
+            
+            foreach (var eventRevenue in eventRevenues)
+            {
+                if (Guid.TryParse(eventRevenue.EventId, out var eventId))
+                {
+                    var eventEntity = await _context.Events.Find(e => e.EventId == eventId).FirstOrDefaultAsync();
+                    if (eventEntity != null)
+                    {
+                        var eventManagerName = await GetEventManagerNameAsync(eventEntity.CreatedBy);
+                        
+                        result.Add(new TopEventRevenueDto
+                        {
+                            EventId = eventId,
+                            EventName = eventEntity.EventName,
+                            EventManagerName = eventManagerName,
+                            Revenue = eventRevenue.Revenue,
+                            TicketsSold = eventRevenue.TicketsSold,
+                            EventDate = eventEntity.StartAt,
+                            Status = GetEventStatus(eventEntity)
+                        });
+                    }
+                }
+            }
+            
+            return result;
         }
 
         public async Task<UserGrowthDto> GetUserGrowthAsync(DateTime startDate, DateTime endDate, GroupBy groupBy)
         {
-            // Implementation placeholder
-            return new UserGrowthDto();
+            var now = DateTime.UtcNow;
+            var today = now.Date;
+            var startOfWeek = today.AddDays(-(int)today.DayOfWeek);
+            var startOfMonth = new DateTime(today.Year, today.Month, 1);
+            var startOfYear = new DateTime(today.Year, 1, 1);
+
+            // Get user counts for different periods
+            var newUsersToday = await _context.Users.CountDocumentsAsync(
+                Builders<User>.Filter.Gte(u => u.CreatedAt, today));
+                
+            var newUsersThisWeek = await _context.Users.CountDocumentsAsync(
+                Builders<User>.Filter.Gte(u => u.CreatedAt, startOfWeek));
+                
+            var newUsersThisMonth = await _context.Users.CountDocumentsAsync(
+                Builders<User>.Filter.Gte(u => u.CreatedAt, startOfMonth));
+                
+            var newUsersThisYear = await _context.Users.CountDocumentsAsync(
+                Builders<User>.Filter.Gte(u => u.CreatedAt, startOfYear));
+
+            // Get user breakdown by role
+            var accounts = await _context.Accounts.Find(Builders<Account>.Filter.Empty).ToListAsync();
+            var usersByRole = accounts.GroupBy(a => a.Role.ToString()).ToDictionary(g => g.Key, g => g.Count());
+            
+            // Get active vs inactive users
+            var activeUsers = await _context.Accounts.CountDocumentsAsync(
+                Builders<Account>.Filter.Eq(a => a.IsActive, true));
+            var totalUsers = await _context.Users.CountDocumentsAsync(Builders<User>.Filter.Empty);
+            var inactiveUsers = (int)totalUsers - (int)activeUsers;
+
+            // Generate growth chart data
+            var growthChart = await GenerateUserGrowthChart(startDate, endDate, groupBy);
+
+            return new UserGrowthDto
+            {
+                NewUsersToday = (int)newUsersToday,
+                NewUsersThisWeek = (int)newUsersThisWeek,
+                NewUsersThisMonth = (int)newUsersThisMonth,
+                NewUsersThisYear = (int)newUsersThisYear,
+                GrowthChart = growthChart,
+                UsersByRole = usersByRole,
+                ActiveUsers = (int)activeUsers,
+                InactiveUsers = inactiveUsers
+            };
+        }
+        
+        private async Task<List<UserGrowthByPeriodDto>> GenerateUserGrowthChart(DateTime startDate, DateTime endDate, GroupBy groupBy)
+        {
+            var result = new List<UserGrowthByPeriodDto>();
+            var current = startDate;
+            
+            while (current <= endDate)
+            {
+                DateTime periodEnd;
+                string periodLabel;
+                
+                switch (groupBy)
+                {
+                    case GroupBy.Day:
+                        periodEnd = current.AddDays(1);
+                        periodLabel = current.ToString("MMM dd");
+                        break;
+                    case GroupBy.Week:
+                        periodEnd = current.AddDays(7);
+                        periodLabel = $"Week {GetWeekOfYear(current)}";
+                        break;
+                    case GroupBy.Month:
+                        periodEnd = current.AddMonths(1);
+                        periodLabel = current.ToString("MMM yyyy");
+                        break;
+                    default:
+                        periodEnd = current.AddDays(1);
+                        periodLabel = current.ToString("MMM dd");
+                        break;
+                }
+                
+                var newUsers = await _context.Users.CountDocumentsAsync(
+                    Builders<User>.Filter.And(
+                        Builders<User>.Filter.Gte(u => u.CreatedAt, current),
+                        Builders<User>.Filter.Lt(u => u.CreatedAt, periodEnd)
+                    ));
+                    
+                var totalUsers = await _context.Users.CountDocumentsAsync(
+                    Builders<User>.Filter.Lt(u => u.CreatedAt, periodEnd));
+                
+                result.Add(new UserGrowthByPeriodDto
+                {
+                    Period = current,
+                    NewUsers = (int)newUsers,
+                    TotalUsers = (int)totalUsers,
+                    PeriodLabel = periodLabel
+                });
+                
+                current = periodEnd;
+            }
+            
+            return result;
         }
 
         public async Task<UserDemographicsDto> GetUserDemographicsAsync(DateTime startDate, DateTime endDate)
         {
-            // Implementation placeholder
-            return new UserDemographicsDto();
+            var users = await _context.Users.Find(Builders<User>.Filter.Empty).ToListAsync();
+            
+            // Group by gender
+            var usersByGender = users.GroupBy(u => u.Gender.ToString()).ToDictionary(g => g.Key, g => g.Count());
+            
+            // Group by location (only users with location data)
+            var usersByLocation = users
+                .Where(u => !string.IsNullOrEmpty(u.Location))
+                .GroupBy(u => u.Location!)
+                .ToDictionary(g => g.Key, g => g.Count());
+            
+            // Group by age groups
+            var usersByAgeGroup = new Dictionary<string, int>();
+            var currentYear = DateTime.Now.Year;
+            
+            foreach (var user in users.Where(u => u.Dob.HasValue))
+            {
+                var age = currentYear - user.Dob!.Value.Year;
+                var ageGroup = age switch
+                {
+                    < 18 => "Under 18",
+                    >= 18 and < 25 => "18-24",
+                    >= 25 and < 35 => "25-34",
+                    >= 35 and < 45 => "35-44",
+                    >= 45 and < 55 => "45-54",
+                    >= 55 and < 65 => "55-64",
+                    _ => "65+"
+                };
+                
+                if (usersByAgeGroup.ContainsKey(ageGroup))
+                    usersByAgeGroup[ageGroup]++;
+                else
+                    usersByAgeGroup[ageGroup] = 1;
+            }
+            
+            // Calculate average age
+            var usersWithAge = users.Where(u => u.Dob.HasValue).ToList();
+            var averageAge = usersWithAge.Any() 
+                ? usersWithAge.Average(u => currentYear - u.Dob!.Value.Year) 
+                : 0;
+
+            return new UserDemographicsDto
+            {
+                UsersByGender = usersByGender,
+                UsersByLocation = usersByLocation,
+                UsersByAgeGroup = usersByAgeGroup,
+                AverageAge = averageAge
+            };
         }
 
         public async Task<UserActivityDto> GetUserActivityAsync(DateTime startDate, DateTime endDate)
         {
-            // Implementation placeholder
-            return new UserActivityDto();
+            var now = DateTime.UtcNow;
+            var today = now.Date;
+            var weekAgo = today.AddDays(-7);
+            var monthAgo = today.AddDays(-30);
+
+            // Daily active users (users who logged in today)
+            var dailyActiveUsers = await _context.Accounts.CountDocumentsAsync(
+                Builders<Account>.Filter.Gte(a => a.LastActiveAt, today));
+
+            // Weekly active users (users who logged in in the last 7 days)
+            var weeklyActiveUsers = await _context.Accounts.CountDocumentsAsync(
+                Builders<Account>.Filter.Gte(a => a.LastActiveAt, weekAgo));
+
+            // Monthly active users (users who logged in in the last 30 days)
+            var monthlyActiveUsers = await _context.Accounts.CountDocumentsAsync(
+                Builders<Account>.Filter.Gte(a => a.LastActiveAt, monthAgo));
+
+            // Generate activity trend
+            var activityTrend = await GenerateUserActivityTrend(startDate, endDate);
+
+            return new UserActivityDto
+            {
+                DailyActiveUsers = (int)dailyActiveUsers,
+                WeeklyActiveUsers = (int)weeklyActiveUsers,
+                MonthlyActiveUsers = (int)monthlyActiveUsers,
+                ActivityTrend = activityTrend
+            };
+        }
+        
+        private async Task<List<UserActivityByPeriodDto>> GenerateUserActivityTrend(DateTime startDate, DateTime endDate)
+        {
+            var result = new List<UserActivityByPeriodDto>();
+            var current = startDate;
+            
+            while (current <= endDate)
+            {
+                var nextDay = current.AddDays(1);
+                
+                // Count users who were active on this day
+                var activeUsers = await _context.Accounts.CountDocumentsAsync(
+                    Builders<Account>.Filter.And(
+                        Builders<Account>.Filter.Gte(a => a.LastActiveAt, current),
+                        Builders<Account>.Filter.Lt(a => a.LastActiveAt, nextDay)
+                    ));
+                
+                // Count new users who joined on this day
+                var newUsers = await _context.Users.CountDocumentsAsync(
+                    Builders<User>.Filter.And(
+                        Builders<User>.Filter.Gte(u => u.CreatedAt, current),
+                        Builders<User>.Filter.Lt(u => u.CreatedAt, nextDay)
+                    ));
+                
+                result.Add(new UserActivityByPeriodDto
+                {
+                    Period = current,
+                    ActiveUsers = (int)activeUsers,
+                    NewUsers = (int)newUsers,
+                    PeriodLabel = current.ToString("MMM dd")
+                });
+                
+                current = nextDay;
+            }
+            
+            return result;
         }
 
         public async Task<EventOverviewDto> GetEventOverviewAsync(DateTime startDate, DateTime endDate)
         {
-            // Implementation placeholder
-            return new EventOverviewDto();
+            var now = DateTime.UtcNow;
+            var startOfMonth = new DateTime(now.Year, now.Month, 1);
+            var startOfYear = new DateTime(now.Year, 1, 1);
+
+            // Get total events
+            var totalEvents = await _context.Events.CountDocumentsAsync(Builders<Event>.Filter.Empty);
+            
+            // Get events this month
+            var eventsThisMonth = await _context.Events.CountDocumentsAsync(
+                Builders<Event>.Filter.Gte(e => e.CreatedAt, startOfMonth));
+            
+            // Get events this year
+            var eventsThisYear = await _context.Events.CountDocumentsAsync(
+                Builders<Event>.Filter.Gte(e => e.CreatedAt, startOfYear));
+            
+            // Get upcoming events (approved, active, not cancelled, start date in future)
+            var upcomingEvents = await _context.Events.CountDocumentsAsync(
+                Builders<Event>.Filter.And(
+                    Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Approved),
+                    Builders<Event>.Filter.Eq(e => e.IsActive, true),
+                    Builders<Event>.Filter.Eq(e => e.IsCancelled, false),
+                    Builders<Event>.Filter.Gt(e => e.StartAt, now)
+                ));
+            
+            // Get ongoing events (started but not ended)
+            var ongoingEvents = await _context.Events.CountDocumentsAsync(
+                Builders<Event>.Filter.And(
+                    Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Approved),
+                    Builders<Event>.Filter.Eq(e => e.IsActive, true),
+                    Builders<Event>.Filter.Eq(e => e.IsCancelled, false),
+                    Builders<Event>.Filter.Lte(e => e.StartAt, now),
+                    Builders<Event>.Filter.Gt(e => e.EndAt, now)
+                ));
+            
+            // Get completed events
+            var completedEvents = await _context.Events.CountDocumentsAsync(
+                Builders<Event>.Filter.And(
+                    Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Approved),
+                    Builders<Event>.Filter.Eq(e => e.IsCancelled, false),
+                    Builders<Event>.Filter.Lt(e => e.EndAt, now)
+                ));
+            
+            // Calculate average ticket price
+            var tickets = await _context.Tickets.Find(Builders<Ticket>.Filter.Empty).ToListAsync();
+            var averageTicketPrice = tickets.Any() ? tickets.Average(t => t.TicketPrice) : 0;
+            
+            // Calculate average event duration
+            var events = await _context.Events.Find(Builders<Event>.Filter.Empty).ToListAsync();
+            var averageEventDuration = events.Any() 
+                ? events.Average(e => (e.EndAt - e.StartAt).TotalHours) 
+                : 0;
+
+            return new EventOverviewDto
+            {
+                TotalEvents = (int)totalEvents,
+                EventsThisMonth = (int)eventsThisMonth,
+                EventsThisYear = (int)eventsThisYear,
+                UpcomingEvents = (int)upcomingEvents,
+                OngoingEvents = (int)ongoingEvents,
+                CompletedEvents = (int)completedEvents,
+                AverageTicketPrice = averageTicketPrice,
+                AverageEventDuration = averageEventDuration
+            };
         }
 
         public async Task<List<EventByStatusDto>> GetEventsByStatusAsync(DateTime startDate, DateTime endDate)
         {
-            // Implementation placeholder
-            return new List<EventByStatusDto>();
+            var events = await _context.Events.Find(Builders<Event>.Filter.Empty).ToListAsync();
+            var totalEvents = events.Count;
+            
+            var statusCounts = new Dictionary<EventStatus, int>();
+            
+            foreach (var eventEntity in events)
+            {
+                var status = GetEventStatus(eventEntity);
+                if (statusCounts.ContainsKey(status))
+                    statusCounts[status]++;
+                else
+                    statusCounts[status] = 1;
+            }
+            
+            var result = new List<EventByStatusDto>();
+            
+            foreach (var statusCount in statusCounts)
+            {
+                var percentage = totalEvents > 0 ? (decimal)statusCount.Value / totalEvents * 100 : 0;
+                result.Add(new EventByStatusDto
+                {
+                    Status = statusCount.Key,
+                    Count = statusCount.Value,
+                    Percentage = Math.Round(percentage, 2)
+                });
+            }
+            
+            return result.OrderByDescending(x => x.Count).ToList();
         }
 
         public async Task<List<EventByCategoryDto>> GetEventsByCategoryAsync(DateTime startDate, DateTime endDate)
         {
-            // Implementation placeholder
-            return new List<EventByCategoryDto>();
+            var events = await _context.Events.Find(Builders<Event>.Filter.Empty).ToListAsync();
+            var categories = await _context.Categories.Find(Builders<Category>.Filter.Empty).ToListAsync();
+            
+            var result = new List<EventByCategoryDto>();
+            
+            foreach (var category in categories)
+            {
+                var categoryEvents = events.Where(e => e.CategoryIds.Contains(category.CategoryId.ToString())).ToList();
+                
+                if (categoryEvents.Any())
+                {
+                    // Calculate revenue for this category
+                    var eventIds = categoryEvents.Select(e => e.EventId.ToString()).ToList();
+                    var categoryRevenue = await CalculateRevenueForEvents(eventIds, startDate, endDate);
+                    var ticketsSold = await CalculateTicketsSoldForEvents(eventIds, startDate, endDate);
+                    
+                    result.Add(new EventByCategoryDto
+                    {
+                        CategoryId = category.CategoryId.ToString(),
+                        CategoryName = category.CategoryName,
+                        Count = categoryEvents.Count,
+                        Revenue = categoryRevenue,
+                        TicketsSold = ticketsSold
+                    });
+                }
+            }
+            
+            return result.OrderByDescending(x => x.Revenue).ToList();
+        }
+        
+        private async Task<decimal> CalculateRevenueForEvents(List<string> eventIds, DateTime startDate, DateTime endDate)
+        {
+            var orders = await _context.TicketOrders
+                .Find(Builders<TicketOrder>.Filter.In(o => o.EventId, eventIds))
+                .ToListAsync();
+                
+            var orderIds = orders.Select(o => o.OrderId).ToList();
+            
+            var payments = await _context.Payments
+                .Find(Builders<Payment>.Filter.And(
+                    Builders<Payment>.Filter.In(p => p.OrderId, orderIds),
+                    Builders<Payment>.Filter.Eq(p => p.PaymentStatus, PaymentStatus.Success),
+                    Builders<Payment>.Filter.Gte(p => p.PaidAt, startDate),
+                    Builders<Payment>.Filter.Lte(p => p.PaidAt, endDate)
+                ))
+                .ToListAsync();
+                
+            return payments.Sum(p => p.Amount);
+        }
+        
+        private async Task<int> CalculateTicketsSoldForEvents(List<string> eventIds, DateTime startDate, DateTime endDate)
+        {
+            var orders = await _context.TicketOrders
+                .Find(Builders<TicketOrder>.Filter.In(o => o.EventId, eventIds))
+                .ToListAsync();
+                
+            var orderIds = orders.Select(o => o.OrderId).ToList();
+            
+            var payments = await _context.Payments
+                .Find(Builders<Payment>.Filter.And(
+                    Builders<Payment>.Filter.In(p => p.OrderId, orderIds),
+                    Builders<Payment>.Filter.Eq(p => p.PaymentStatus, PaymentStatus.Success),
+                    Builders<Payment>.Filter.Gte(p => p.PaidAt, startDate),
+                    Builders<Payment>.Filter.Lte(p => p.PaidAt, endDate)
+                ))
+                .ToListAsync();
+                
+            var successfulOrderIds = payments.Select(p => p.OrderId).ToList();
+            var successfulOrders = orders.Where(o => successfulOrderIds.Contains(o.OrderId)).ToList();
+            
+            return successfulOrders.Sum(o => o.Items.Sum(i => i.Quantity));
         }
 
-        public async Task<List<EventPerformanceDto>> GetTopPerformingEventsAsync(DateTime startDate, DateTime endDate, int limit = 10)
+        public async Task<List<EventPerformanceDto>> GetTopPerformingEventsAsync(DateTime startDate, DateTime endDate, int limit = 3)
         {
-            // Implementation placeholder
-            return new List<EventPerformanceDto>();
+            var events = await _context.Events.Find(Builders<Event>.Filter.Empty).ToListAsync();
+            var result = new List<EventPerformanceDto>();
+            
+            foreach (var eventEntity in events)
+            {
+                var eventRevenue = await CalculateRevenueForEvents(new List<string> { eventEntity.EventId.ToString() }, startDate, endDate);
+                var ticketsSold = await CalculateTicketsSoldForEvents(new List<string> { eventEntity.EventId.ToString() }, startDate, endDate);
+                
+                // Get total tickets for this event
+                var tickets = await _context.Tickets
+                    .Find(Builders<Ticket>.Filter.Eq(t => t.EventId, eventEntity.EventId.ToString()))
+                    .ToListAsync();
+                var totalTickets = tickets.Sum(t => t.QuantityAvailable);
+                
+                var soldPercentage = totalTickets > 0 ? (decimal)ticketsSold / totalTickets * 100 : 0;
+                var eventManagerName = await GetEventManagerNameAsync(eventEntity.CreatedBy);
+                
+                result.Add(new EventPerformanceDto
+                {
+                    EventId = eventEntity.EventId,
+                    EventName = eventEntity.EventName,
+                    EventManagerName = eventManagerName,
+                    Revenue = eventRevenue,
+                    TicketsSold = ticketsSold,
+                    TotalTickets = totalTickets,
+                    SoldPercentage = Math.Round(soldPercentage, 2),
+                    EventDate = eventEntity.StartAt,
+                    Status = GetEventStatus(eventEntity)
+                });
+            }
+            
+            return result.OrderByDescending(x => x.Revenue).Take(limit).ToList();
         }
 
         public async Task<EventApprovalMetricsDto> GetEventApprovalMetricsAsync(DateTime startDate, DateTime endDate)
         {
-            // Implementation placeholder
-            return new EventApprovalMetricsDto();
+            var now = DateTime.UtcNow;
+            var today = now.Date;
+            var weekAgo = today.AddDays(-7);
+            
+            // Get pending approvals
+            var pendingApprovals = await _context.Events.CountDocumentsAsync(
+                Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Pending));
+            
+            // Get approved today
+            var approvedToday = await _context.Events.CountDocumentsAsync(
+                Builders<Event>.Filter.And(
+                    Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Approved),
+                    Builders<Event>.Filter.Gte(e => e.ApprovedAt, today)
+                ));
+            
+            // Get rejected today
+            var rejectedToday = await _context.Events.CountDocumentsAsync(
+                Builders<Event>.Filter.And(
+                    Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Rejected),
+                    Builders<Event>.Filter.Gte(e => e.ApprovedAt, today)
+                ));
+            
+            // Get approved this week
+            var approvedThisWeek = await _context.Events.CountDocumentsAsync(
+                Builders<Event>.Filter.And(
+                    Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Approved),
+                    Builders<Event>.Filter.Gte(e => e.ApprovedAt, weekAgo)
+                ));
+            
+            // Get rejected this week
+            var rejectedThisWeek = await _context.Events.CountDocumentsAsync(
+                Builders<Event>.Filter.And(
+                    Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Rejected),
+                    Builders<Event>.Filter.Gte(e => e.ApprovedAt, weekAgo)
+                ));
+            
+            // Calculate average approval time (simplified - would need better tracking in real system)
+            var averageApprovalTimeHours = 48.0; // Placeholder
+            
+            // Generate approval trend
+            var approvalTrend = await GenerateEventApprovalTrend(startDate, endDate);
+
+            return new EventApprovalMetricsDto
+            {
+                PendingApprovals = (int)pendingApprovals,
+                ApprovedToday = (int)approvedToday,
+                RejectedToday = (int)rejectedToday,
+                ApprovedThisWeek = (int)approvedThisWeek,
+                RejectedThisWeek = (int)rejectedThisWeek,
+                AverageApprovalTimeHours = averageApprovalTimeHours,
+                ApprovalTrend = approvalTrend
+            };
+        }
+        
+        private async Task<List<EventApprovalTrendDto>> GenerateEventApprovalTrend(DateTime startDate, DateTime endDate)
+        {
+            var result = new List<EventApprovalTrendDto>();
+            var current = startDate;
+            
+            while (current <= endDate)
+            {
+                var nextDay = current.AddDays(1);
+                
+                var approved = await _context.Events.CountDocumentsAsync(
+                    Builders<Event>.Filter.And(
+                        Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Approved),
+                        Builders<Event>.Filter.Gte(e => e.ApprovedAt, current),
+                        Builders<Event>.Filter.Lt(e => e.ApprovedAt, nextDay)
+                    ));
+                
+                var rejected = await _context.Events.CountDocumentsAsync(
+                    Builders<Event>.Filter.And(
+                        Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Rejected),
+                        Builders<Event>.Filter.Gte(e => e.ApprovedAt, current),
+                        Builders<Event>.Filter.Lt(e => e.ApprovedAt, nextDay)
+                    ));
+                
+                var pending = await _context.Events.CountDocumentsAsync(
+                    Builders<Event>.Filter.And(
+                        Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Pending),
+                        Builders<Event>.Filter.Gte(e => e.CreatedAt, current),
+                        Builders<Event>.Filter.Lt(e => e.CreatedAt, nextDay)
+                    ));
+                
+                result.Add(new EventApprovalTrendDto
+                {
+                    Period = current,
+                    Approved = (int)approved,
+                    Rejected = (int)rejected,
+                    Pending = (int)pending,
+                    PeriodLabel = current.ToString("MMM dd")
+                });
+                
+                current = nextDay;
+            }
+            
+            return result;
         }
 
         public async Task<FinancialOverviewDto> GetFinancialOverviewAsync(DateTime startDate, DateTime endDate)
         {
-            // Implementation placeholder
-            return new FinancialOverviewDto();
+            var now = DateTime.UtcNow;
+            var today = now.Date;
+            var startOfWeek = today.AddDays(-(int)today.DayOfWeek);
+            var startOfMonth = new DateTime(today.Year, today.Month, 1);
+            var startOfYear = new DateTime(today.Year, 1, 1);
+
+            // Get today's revenue
+            var todayRevenue = await GetRevenueForPeriod(today, today.AddDays(1));
+            
+            // Get week revenue
+            var weekRevenue = await GetRevenueForPeriod(startOfWeek, now);
+            
+            // Get month revenue
+            var monthRevenue = await GetRevenueForPeriod(startOfMonth, now);
+            
+            // Get year revenue
+            var yearRevenue = await GetRevenueForPeriod(startOfYear, now);
+            
+            // Get revenue timeline for the specified period
+            var revenueTimeline = await GetRevenueTimelineAsync(startDate, endDate, GroupBy.Day);
+            
+            // Get top events by revenue
+            var topEventsByRevenue = await GetTopEventsByRevenueAsync(startDate, endDate, 10);
+            
+            // Get withdrawal statistics
+            var withdrawalStats = await GetWithdrawalStatisticsAsync(startDate, endDate);
+            
+            // Get platform fee breakdown
+            var platformFees = await GetPlatformFeeBreakdownAsync(startDate, endDate);
+
+            return new FinancialOverviewDto
+            {
+                TodayRevenue = todayRevenue,
+                WeekRevenue = weekRevenue,
+                MonthRevenue = monthRevenue,
+                YearRevenue = yearRevenue,
+                RevenueTimeline = revenueTimeline,
+                TopEventsByRevenue = topEventsByRevenue,
+                WithdrawalStats = withdrawalStats,
+                PlatformFees = platformFees
+            };
+        }
+        
+        private async Task<decimal> GetRevenueForPeriod(DateTime startDate, DateTime endDate)
+        {
+            var paymentFilter = Builders<Payment>.Filter.And(
+                Builders<Payment>.Filter.Gte(p => p.PaidAt, startDate),
+                Builders<Payment>.Filter.Lt(p => p.PaidAt, endDate),
+                Builders<Payment>.Filter.Eq(p => p.PaymentStatus, PaymentStatus.Success)
+            );
+            
+            var payments = await _context.Payments.Find(paymentFilter).ToListAsync();
+            return payments.Sum(p => p.Amount);
         }
 
         public async Task<WithdrawalStatisticsDto> GetWithdrawalStatisticsAsync(DateTime startDate, DateTime endDate)
         {
-            // Implementation placeholder
-            return new WithdrawalStatisticsDto();
+            var withdrawalFilter = Builders<FundTransaction>.Filter.And(
+                Builders<FundTransaction>.Filter.Eq(ft => ft.TransactionType, TransactionType.Payout),
+                Builders<FundTransaction>.Filter.Gte(ft => ft.CreatedAt, startDate),
+                Builders<FundTransaction>.Filter.Lte(ft => ft.CreatedAt, endDate)
+            );
+            
+            var withdrawals = await _context.FundTransactions.Find(withdrawalFilter).ToListAsync();
+            
+            var totalRequests = withdrawals.Count;
+            var pendingRequests = withdrawals.Count(w => w.TransactionStatus == TransactionStatus.Pending);
+            var approvedRequests = withdrawals.Count(w => w.TransactionStatus == TransactionStatus.Paid);
+            var rejectedRequests = withdrawals.Count(w => w.TransactionStatus == TransactionStatus.Failed || w.TransactionStatus == TransactionStatus.Rejected);
+            
+            var approvedWithdrawals = withdrawals.Where(w => w.TransactionStatus == TransactionStatus.Paid).ToList();
+            var totalWithdrawn = approvedWithdrawals.Sum(w => w.Amount);
+            var pendingAmount = withdrawals.Where(w => w.TransactionStatus == TransactionStatus.Pending).Sum(w => w.Amount);
+            var averageWithdrawalAmount = approvedWithdrawals.Any() ? approvedWithdrawals.Average(w => w.Amount) : 0;
+            
+            // Calculate average processing time for approved withdrawals
+            var averageProcessingTimeHours = 0.0;
+            var completedWithProcessingTime = approvedWithdrawals.Where(w => w.ProcessedBy.HasValue).ToList();
+            if (completedWithProcessingTime.Any())
+            {
+                // We don't have processed timestamp, so we'll estimate based on created vs now
+                // This is a simplified calculation - in real system you'd track processing timestamps
+                averageProcessingTimeHours = 24.0; // Placeholder average
+            }
+
+            return new WithdrawalStatisticsDto
+            {
+                TotalRequests = totalRequests,
+                PendingRequests = pendingRequests,
+                ApprovedRequests = approvedRequests,
+                RejectedRequests = rejectedRequests,
+                TotalWithdrawn = totalWithdrawn,
+                PendingAmount = pendingAmount,
+                AverageWithdrawalAmount = averageWithdrawalAmount,
+                AverageProcessingTimeHours = averageProcessingTimeHours
+            };
         }
 
         public async Task<PlatformFeeBreakdownDto> GetPlatformFeeBreakdownAsync(DateTime startDate, DateTime endDate)
         {
-            // Implementation placeholder
-            return new PlatformFeeBreakdownDto();
+            var now = DateTime.UtcNow;
+            var startOfMonth = new DateTime(now.Year, now.Month, 1);
+            var startOfYear = new DateTime(now.Year, 1, 1);
+
+            // Get all successful payments for platform fee calculation
+            var allPaymentsFilter = Builders<Payment>.Filter.Eq(p => p.PaymentStatus, PaymentStatus.Success);
+            var allPayments = await _context.Payments.Find(allPaymentsFilter).ToListAsync();
+            
+            // Calculate total platform fee collected (1% of all revenue)
+            var totalCollected = allPayments.Sum(p => p.Amount) * 0.01m;
+            
+            // Calculate this month's platform fee
+            var thisMonthPayments = allPayments.Where(p => p.PaidAt >= startOfMonth && p.PaidAt <= now).ToList();
+            var thisMonth = thisMonthPayments.Sum(p => p.Amount) * 0.01m;
+            
+            // Calculate this year's platform fee
+            var thisYearPayments = allPayments.Where(p => p.PaidAt >= startOfYear && p.PaidAt <= now).ToList();
+            var thisYear = thisYearPayments.Sum(p => p.Amount) * 0.01m;
+            
+            // Calculate average per event
+            var eventIds = allPayments.SelectMany(p => {
+                // Get order for this payment to find event ID
+                var order = _context.TicketOrders.Find(o => o.OrderId == p.OrderId).FirstOrDefault();
+                return order != null ? new[] { order.EventId } : new string[0];
+            }).Distinct().ToList();
+            
+            var averagePerEvent = eventIds.Any() ? totalCollected / eventIds.Count : 0;
+            
+            // Get top contributing events in the specified period
+            var periodPaymentsFilter = Builders<Payment>.Filter.And(
+                Builders<Payment>.Filter.Gte(p => p.PaidAt, startDate),
+                Builders<Payment>.Filter.Lte(p => p.PaidAt, endDate),
+                Builders<Payment>.Filter.Eq(p => p.PaymentStatus, PaymentStatus.Success)
+            );
+            
+            var periodPayments = await _context.Payments.Find(periodPaymentsFilter).ToListAsync();
+            var orderIds = periodPayments.Select(p => p.OrderId).ToList();
+            var orders = await _context.TicketOrders.Find(Builders<TicketOrder>.Filter.In(o => o.OrderId, orderIds)).ToListAsync();
+            
+            var topContributingEvents = new List<PlatformFeeByEventDto>();
+            
+            var eventContributions = orders
+                .Join(periodPayments, order => order.OrderId, payment => payment.OrderId, (order, payment) => new { order.EventId, payment.Amount })
+                .GroupBy(x => x.EventId)
+                .Select(g => new {
+                    EventId = g.Key,
+                    EventRevenue = g.Sum(x => x.Amount),
+                    FeeCollected = g.Sum(x => x.Amount) * 0.01m
+                })
+                .OrderByDescending(x => x.FeeCollected)
+                .Take(5)
+                .ToList();
+
+            foreach (var contribution in eventContributions)
+            {
+                if (Guid.TryParse(contribution.EventId, out var eventId))
+                {
+                    var eventEntity = await _context.Events.Find(e => e.EventId == eventId).FirstOrDefaultAsync();
+                    if (eventEntity != null)
+                    {
+                        topContributingEvents.Add(new PlatformFeeByEventDto
+                        {
+                            EventId = eventId,
+                            EventName = eventEntity.EventName,
+                            FeeCollected = contribution.FeeCollected,
+                            EventRevenue = contribution.EventRevenue
+                        });
+                    }
+                }
+            }
+
+            return new PlatformFeeBreakdownDto
+            {
+                TotalCollected = totalCollected,
+                ThisMonth = thisMonth,
+                ThisYear = thisYear,
+                AveragePerEvent = averagePerEvent,
+                TopContributingEvents = topContributingEvents
+            };
         }
 
         public async Task<TicketStatisticsDto> GetEventManagerTicketStatsAsync(string eventManagerId, DateTime startDate, DateTime endDate)
         {
-            // Implementation placeholder
-            return new TicketStatisticsDto();
+            // Get all events for this event manager
+            var events = await _context.Events
+                .Find(e => e.CreatedBy == eventManagerId)
+                .ToListAsync();
+                
+            var eventIds = events.Select(e => e.EventId.ToString()).ToList();
+            
+            // Get all tickets for their events
+            var tickets = await _context.Tickets
+                .Find(Builders<Ticket>.Filter.In(t => t.EventId, eventIds))
+                .ToListAsync();
+                
+            var totalTicketsCreated = tickets.Sum(t => t.QuantityAvailable);
+            var totalTicketsSold = await CalculateTicketsSoldForEvents(eventIds, startDate, endDate);
+            
+            var overallSoldPercentage = totalTicketsCreated > 0 
+                ? (decimal)totalTicketsSold / totalTicketsCreated * 100 
+                : 0;
+                
+            var averageTicketPrice = tickets.Any() ? tickets.Average(t => t.TicketPrice) : 0;
+            
+            // Generate sales trend
+            var salesTrend = await GenerateTicketSalesTrend(eventIds, startDate, endDate);
+
+            return new TicketStatisticsDto
+            {
+                TotalTicketsCreated = totalTicketsCreated,
+                TotalTicketsSold = totalTicketsSold,
+                OverallSoldPercentage = Math.Round(overallSoldPercentage, 2),
+                AverageTicketPrice = averageTicketPrice,
+                SalesTrend = salesTrend
+            };
+        }
+        
+        private async Task<List<TicketSalesTrendDto>> GenerateTicketSalesTrend(List<string> eventIds, DateTime startDate, DateTime endDate)
+        {
+            var result = new List<TicketSalesTrendDto>();
+            var current = startDate;
+            
+            while (current <= endDate)
+            {
+                var nextDay = current.AddDays(1);
+                
+                var dayTicketsSold = await CalculateTicketsSoldForEvents(eventIds, current, nextDay);
+                var dayRevenue = await CalculateRevenueForEvents(eventIds, current, nextDay);
+                
+                result.Add(new TicketSalesTrendDto
+                {
+                    Period = current,
+                    TicketsSold = dayTicketsSold,
+                    Revenue = dayRevenue,
+                    PeriodLabel = current.ToString("MMM dd")
+                });
+                
+                current = nextDay;
+            }
+            
+            return result;
         }
 
         public async Task<List<UpcomingEventDto>> GetEventManagerUpcomingEventsAsync(string eventManagerId)
         {
-            // Implementation placeholder
-            return new List<UpcomingEventDto>();
+            var now = DateTime.UtcNow;
+            
+            // Get upcoming events for this event manager
+            var upcomingEvents = await _context.Events
+                .Find(Builders<Event>.Filter.And(
+                    Builders<Event>.Filter.Eq(e => e.CreatedBy, eventManagerId),
+                    Builders<Event>.Filter.Eq(e => e.IsActive, true),
+                    Builders<Event>.Filter.Eq(e => e.IsCancelled, false),
+                    Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Approved),
+                    Builders<Event>.Filter.Gt(e => e.StartAt, now)
+                ))
+                .ToListAsync();
+                
+            var result = new List<UpcomingEventDto>();
+            
+            foreach (var eventEntity in upcomingEvents)
+            {
+                // Get tickets for this event
+                var tickets = await _context.Tickets
+                    .Find(Builders<Ticket>.Filter.Eq(t => t.EventId, eventEntity.EventId.ToString()))
+                    .ToListAsync();
+                var totalTickets = tickets.Sum(t => t.QuantityAvailable);
+                
+                // Get sold tickets
+                var ticketsSold = await CalculateTicketsSoldForEvents(
+                    new List<string> { eventEntity.EventId.ToString() }, 
+                    DateTime.MinValue, 
+                    now);
+                
+                // Get revenue
+                var revenue = await CalculateRevenueForEvents(
+                    new List<string> { eventEntity.EventId.ToString() },
+                    DateTime.MinValue,
+                    now);
+                
+                var daysUntilEvent = (int)(eventEntity.StartAt.Date - now.Date).TotalDays;
+                
+                result.Add(new UpcomingEventDto
+                {
+                    EventId = eventEntity.EventId,
+                    EventName = eventEntity.EventName,
+                    EventDate = eventEntity.StartAt,
+                    Status = GetEventStatus(eventEntity),
+                    TotalTickets = totalTickets,
+                    TicketsSold = ticketsSold,
+                    Revenue = revenue,
+                    DaysUntilEvent = daysUntilEvent
+                });
+            }
+            
+            return result.OrderBy(x => x.EventDate).ToList();
         }
 
-        public async Task<List<EventManagerActivityDto>> GetEventManagerActivitiesAsync(string eventManagerId, DateTime startDate, DateTime endDate, int limit = 50)
+        public async Task<List<EventManagerActivityDto>> GetEventManagerActivitiesAsync(string eventManagerId, DateTime startDate, DateTime endDate, int limit = 20)
         {
             // Implementation placeholder
             return new List<EventManagerActivityDto>();
@@ -392,23 +1262,514 @@ namespace AnalyticsService.Infrastructure.Repositories
             return new TicketStatisticsDto();
         }
 
-        public async Task<List<EventManagerActivityDto>> GetEventActivitiesAsync(Guid eventId, DateTime startDate, DateTime endDate, int limit = 100)
+        public async Task<List<EventManagerActivityDto>> GetEventActivitiesAsync(Guid eventId, DateTime startDate, DateTime endDate, int limit = 20)
         {
             // Implementation placeholder
             return new List<EventManagerActivityDto>();
         }
 
-        public async Task<List<RecentActivityDto>> GetRecentSystemActivitiesAsync(int limit = 20)
+        public async Task<List<RecentActivityDto>> GetRecentSystemActivitiesAsync(int limit = 5)
         {
-            // Implementation placeholder
-            return new List<RecentActivityDto>();
+            var result = new List<RecentActivityDto>();
+            var now = DateTime.UtcNow;
+            var recentThreshold = now.AddDays(-7); // Get activities from last 7 days
+            
+            // Get recent user registrations
+            var recentUsers = await _context.Users
+                .Find(Builders<User>.Filter.Gte(u => u.CreatedAt, recentThreshold))
+                .SortByDescending(u => u.CreatedAt)
+                .Limit(limit / 4)
+                .ToListAsync();
+                
+            foreach (var user in recentUsers)
+            {
+                result.Add(new RecentActivityDto
+                {
+                    ActivityType = "USER_REGISTERED",
+                    Description = $"New user registered: {user.FullName}",
+                    UserName = user.FullName,
+                    Timestamp = user.CreatedAt,
+                    RelatedEntityId = user.UserId.ToString(),
+                    RelatedEntityType = "User"
+                });
+            }
+            
+            // Get recent event creations
+            var recentEvents = await _context.Events
+                .Find(Builders<Event>.Filter.Gte(e => e.CreatedAt, recentThreshold))
+                .SortByDescending(e => e.CreatedAt)
+                .Limit(limit / 4)
+                .ToListAsync();
+                
+            foreach (var eventEntity in recentEvents)
+            {
+                var eventManagerName = await GetEventManagerNameAsync(eventEntity.CreatedBy);
+                result.Add(new RecentActivityDto
+                {
+                    ActivityType = "EVENT_CREATED",
+                    Description = $"New event created: {eventEntity.EventName}",
+                    UserName = eventManagerName,
+                    Timestamp = eventEntity.CreatedAt,
+                    RelatedEntityId = eventEntity.EventId.ToString(),
+                    RelatedEntityType = "Event"
+                });
+            }
+            
+            // Get recent event approvals
+            var recentApprovals = await _context.Events
+                .Find(Builders<Event>.Filter.And(
+                    Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Approved),
+                    Builders<Event>.Filter.Gte(e => e.ApprovedAt, recentThreshold)
+                ))
+                .SortByDescending(e => e.ApprovedAt)
+                .Limit(limit / 4)
+                .ToListAsync();
+                
+            foreach (var eventEntity in recentApprovals)
+            {
+                var adminName = eventEntity.ApprovedBy ?? "System Admin";
+                result.Add(new RecentActivityDto
+                {
+                    ActivityType = "EVENT_APPROVED",
+                    Description = $"Event approved: {eventEntity.EventName}",
+                    UserName = adminName,
+                    Timestamp = eventEntity.ApprovedAt ?? eventEntity.CreatedAt,
+                    RelatedEntityId = eventEntity.EventId.ToString(),
+                    RelatedEntityType = "Event"
+                });
+            }
+            
+            // Get recent withdrawal requests
+            var recentWithdrawals = await _context.FundTransactions
+                .Find(Builders<FundTransaction>.Filter.And(
+                    Builders<FundTransaction>.Filter.Eq(ft => ft.TransactionType, TransactionType.Payout),
+                    Builders<FundTransaction>.Filter.Gte(ft => ft.CreatedAt, recentThreshold)
+                ))
+                .SortByDescending(ft => ft.CreatedAt)
+                .Limit(limit / 4)
+                .ToListAsync();
+                
+            foreach (var withdrawal in recentWithdrawals)
+            {
+                var eventManagerName = await GetEventManagerNameAsync(withdrawal.InitiatedBy.ToString());
+                var status = withdrawal.TransactionStatus.ToString().ToLower();
+                result.Add(new RecentActivityDto
+                {
+                    ActivityType = "WITHDRAWAL_REQUESTED",
+                    Description = $"Withdrawal {status}: {withdrawal.Amount:C}",
+                    UserName = eventManagerName,
+                    Timestamp = withdrawal.CreatedAt,
+                    RelatedEntityId = withdrawal.TransactionId.ToString(),
+                    RelatedEntityType = "Withdrawal"
+                });
+            }
+            
+            return result.OrderByDescending(x => x.Timestamp).Take(limit).ToList();
         }
 
-        public async Task<List<EventManagerActivityDto>> GetRecentEventManagerActivitiesAsync(string eventManagerId, int limit = 20)
+        public async Task<List<EventManagerActivityDto>> GetRecentEventManagerActivitiesAsync(string eventManagerId, int limit = 5)
         {
-            // Implementation placeholder
-            return new List<EventManagerActivityDto>();
+            // Get recent activities for this event manager
+            var activities = new List<EventManagerActivityDto>();
+            
+            // Get recent events created by this manager
+            var recentEvents = await _context.Events
+                .Find(e => e.CreatedBy == eventManagerId)
+                .SortByDescending(e => e.CreatedAt)
+                .Limit(limit / 2)
+                .ToListAsync();
+                
+            foreach (var evt in recentEvents)
+            {
+                activities.Add(new EventManagerActivityDto
+                {
+                    ActivityType = "EVENT_CREATED", 
+                    Description = $"Created event: {evt.EventName}",
+                    Timestamp = evt.CreatedAt,
+                    RelatedEntityId = evt.EventId.ToString()
+                });
+                
+                if (evt.IsApproved == EventTime.Approved && evt.ApprovedAt.HasValue)
+                {
+                    activities.Add(new EventManagerActivityDto
+                    {
+                        ActivityType = "EVENT_APPROVED",
+                        Description = $"Event approved: {evt.EventName}",
+                        Timestamp = evt.ApprovedAt.Value,
+                        RelatedEntityId = evt.EventId.ToString()
+                    });
+                }
+            }
+            
+            return activities.OrderByDescending(a => a.Timestamp).Take(limit).ToList();
         }
+
+        #region News Analytics
+
+        public async Task<NewsOverviewDto> GetNewsOverviewAsync(DateTime startDate, DateTime endDate)
+        {
+            var now = DateTime.UtcNow;
+            var today = now.Date;
+            var startOfWeek = today.AddDays(-(int)today.DayOfWeek);
+            var startOfMonth = new DateTime(today.Year, today.Month, 1);
+            var startOfYear = new DateTime(today.Year, 1, 1);
+
+            // Get total news count
+            var totalNews = await _context.News.CountDocumentsAsync(Builders<News>.Filter.Empty);
+
+            // Get news by periods
+            var newsToday = await _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.Gte(n => n.CreatedAt, today));
+                
+            var newsThisWeek = await _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.Gte(n => n.CreatedAt, startOfWeek));
+                
+            var newsThisMonth = await _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.Gte(n => n.CreatedAt, startOfMonth));
+                
+            var newsThisYear = await _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.Gte(n => n.CreatedAt, startOfYear));
+
+            // Get news by approval status
+            var pendingNews = await _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.Eq(n => n.IsApprove, NewsStatus.Pending));
+                
+            var approvedNews = await _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.Eq(n => n.IsApprove, NewsStatus.Approved));
+                
+            var rejectedNews = await _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.Eq(n => n.IsApprove, NewsStatus.Rejected));
+
+            // Get news by visibility status
+            var visibleNews = await _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.Eq(n => n.Status, true));
+                
+            var hiddenNews = await _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.Eq(n => n.Status, false));
+
+            return new NewsOverviewDto
+            {
+                TotalNews = (int)totalNews,
+                NewsToday = (int)newsToday,
+                NewsThisWeek = (int)newsThisWeek,
+                NewsThisMonth = (int)newsThisMonth,
+                NewsThisYear = (int)newsThisYear,
+                PendingNews = (int)pendingNews,
+                ApprovedNews = (int)approvedNews,
+                RejectedNews = (int)rejectedNews,
+                VisibleNews = (int)visibleNews,
+                HiddenNews = (int)hiddenNews
+            };
+        }
+
+        public async Task<List<NewsByStatusDto>> GetNewsByStatusAsync(DateTime startDate, DateTime endDate)
+        {
+            var allNews = await _context.News.Find(Builders<News>.Filter.Empty).ToListAsync();
+            var totalNews = allNews.Count;
+            
+            var statusCounts = allNews.GroupBy(n => n.IsApprove)
+                .ToDictionary(g => g.Key, g => g.Count());
+            
+            var result = new List<NewsByStatusDto>();
+            
+            foreach (var status in Enum.GetValues<NewsStatus>())
+            {
+                var count = statusCounts.GetValueOrDefault(status, 0);
+                var percentage = totalNews > 0 ? (decimal)count / totalNews * 100 : 0;
+                
+                result.Add(new NewsByStatusDto
+                {
+                    Status = status,
+                    Count = count,
+                    Percentage = Math.Round(percentage, 2)
+                });
+            }
+            
+            return result.OrderByDescending(x => x.Count).ToList();
+        }
+
+        public async Task<List<NewsByEventDto>> GetNewsByEventAsync(DateTime startDate, DateTime endDate, int limit = 5)
+        {
+            var news = await _context.News
+                .Find(Builders<News>.Filter.And(
+                    Builders<News>.Filter.Ne(n => n.EventId, null),
+                    Builders<News>.Filter.Gte(n => n.CreatedAt, startDate),
+                    Builders<News>.Filter.Lte(n => n.CreatedAt, endDate)
+                ))
+                .ToListAsync();
+            
+            var eventGroups = news.GroupBy(n => n.EventId)
+                .OrderByDescending(g => g.Count())
+                .Take(limit);
+            
+            var result = new List<NewsByEventDto>();
+            
+            foreach (var group in eventGroups)
+            {
+                var eventId = group.Key;
+                var eventNews = group.ToList();
+                
+                // Get event name
+                var eventEntity = await _context.Events.Find(e => e.EventId.ToString() == eventId).FirstOrDefaultAsync();
+                var eventName = eventEntity?.EventName ?? "Unknown Event";
+                
+                result.Add(new NewsByEventDto
+                {
+                    EventId = eventId!,
+                    EventName = eventName,
+                    NewsCount = eventNews.Count,
+                    ApprovedCount = eventNews.Count(n => n.IsApprove == NewsStatus.Approved),
+                    PendingCount = eventNews.Count(n => n.IsApprove == NewsStatus.Pending),
+                    LastNewsDate = eventNews.Max(n => n.CreatedAt)
+                });
+            }
+            
+            return result;
+        }
+
+        public async Task<List<NewsByAuthorDto>> GetNewsByAuthorAsync(DateTime startDate, DateTime endDate, int limit = 5)
+        {
+            var news = await _context.News
+                .Find(Builders<News>.Filter.And(
+                    Builders<News>.Filter.Gte(n => n.CreatedAt, startDate),
+                    Builders<News>.Filter.Lte(n => n.CreatedAt, endDate)
+                ))
+                .ToListAsync();
+            
+            var authorGroups = news.GroupBy(n => n.AuthorId)
+                .OrderByDescending(g => g.Count())
+                .Take(limit);
+            
+            var result = new List<NewsByAuthorDto>();
+            
+            foreach (var group in authorGroups)
+            {
+                var authorId = group.Key;
+                var authorNews = group.ToList();
+                
+                // Get author name from Users/Accounts
+                var authorUser = await _context.Users.Find(u => u.UserId.ToString() == authorId).FirstOrDefaultAsync();
+                var authorName = authorUser?.FullName ?? "Unknown Author";
+                
+                var totalNews = authorNews.Count;
+                var approvedNews = authorNews.Count(n => n.IsApprove == NewsStatus.Approved);
+                var pendingNews = authorNews.Count(n => n.IsApprove == NewsStatus.Pending);
+                var rejectedNews = authorNews.Count(n => n.IsApprove == NewsStatus.Rejected);
+                
+                var approvalRate = totalNews > 0 ? (decimal)approvedNews / totalNews * 100 : 0;
+                
+                result.Add(new NewsByAuthorDto
+                {
+                    AuthorId = authorId,
+                    AuthorName = authorName,
+                    TotalNews = totalNews,
+                    ApprovedNews = approvedNews,
+                    PendingNews = pendingNews,
+                    RejectedNews = rejectedNews,
+                    ApprovalRate = Math.Round(approvalRate, 2),
+                    LastNewsDate = authorNews.Max(n => n.CreatedAt)
+                });
+            }
+            
+            return result;
+        }
+
+        public async Task<List<RecentNewsDto>> GetRecentNewsAsync(DateTime startDate, DateTime endDate, int limit = 5)
+        {
+            var news = await _context.News
+                .Find(Builders<News>.Filter.And(
+                    Builders<News>.Filter.Gte(n => n.CreatedAt, startDate),
+                    Builders<News>.Filter.Lte(n => n.CreatedAt, endDate)
+                ))
+                .SortByDescending(n => n.CreatedAt)
+                .Limit(limit)
+                .ToListAsync();
+            
+            var result = new List<RecentNewsDto>();
+            
+            foreach (var newsItem in news)
+            {
+                // Get event name
+                var eventName = "No Event";
+                if (!string.IsNullOrEmpty(newsItem.EventId))
+                {
+                    var eventEntity = await _context.Events.Find(e => e.EventId.ToString() == newsItem.EventId).FirstOrDefaultAsync();
+                    eventName = eventEntity?.EventName ?? "Unknown Event";
+                }
+                
+                // Get author name
+                var authorUser = await _context.Users.Find(u => u.UserId.ToString() == newsItem.AuthorId).FirstOrDefaultAsync();
+                var authorName = authorUser?.FullName ?? "Unknown Author";
+                
+                result.Add(new RecentNewsDto
+                {
+                    NewsId = newsItem.NewsId,
+                    NewsTitle = newsItem.NewsTitle,
+                    EventName = eventName,
+                    AuthorName = authorName,
+                    Status = newsItem.IsApprove,
+                    CreatedAt = newsItem.CreatedAt,
+                    ApprovedAt = newsItem.IsApprove == NewsStatus.Approved ? newsItem.UpdatedAt : null
+                });
+            }
+            
+            return result;
+        }
+
+        public async Task<NewsApprovalMetricsDto> GetNewsApprovalMetricsAsync(DateTime startDate, DateTime endDate)
+        {
+            var now = DateTime.UtcNow;
+            var today = now.Date;
+            var weekAgo = today.AddDays(-7);
+            
+            // Get pending approvals
+            var pendingApprovals = await _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.Eq(n => n.IsApprove, NewsStatus.Pending));
+            
+            // Get approved today
+            var approvedToday = await _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.And(
+                    Builders<News>.Filter.Eq(n => n.IsApprove, NewsStatus.Approved),
+                    Builders<News>.Filter.Gte(n => n.UpdatedAt, today)
+                ));
+            
+            // Get rejected today
+            var rejectedToday = await _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.And(
+                    Builders<News>.Filter.Eq(n => n.IsApprove, NewsStatus.Rejected),
+                    Builders<News>.Filter.Gte(n => n.UpdatedAt, today)
+                ));
+            
+            // Get approved this week
+            var approvedThisWeek = await _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.And(
+                    Builders<News>.Filter.Eq(n => n.IsApprove, NewsStatus.Approved),
+                    Builders<News>.Filter.Gte(n => n.UpdatedAt, weekAgo)
+                ));
+            
+            // Get rejected this week
+            var rejectedThisWeek = await _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.And(
+                    Builders<News>.Filter.Eq(n => n.IsApprove, NewsStatus.Rejected),
+                    Builders<News>.Filter.Gte(n => n.UpdatedAt, weekAgo)
+                ));
+            
+            // Calculate approval rate
+            var totalProcessed = (int)(approvedThisWeek + rejectedThisWeek);
+            var approvalRate = totalProcessed > 0 ? (decimal)approvedThisWeek / totalProcessed * 100 : 0;
+            
+            // Generate approval trend
+            var approvalTrend = await GenerateNewsApprovalTrend(startDate, endDate);
+            
+            return new NewsApprovalMetricsDto
+            {
+                PendingApprovals = (int)pendingApprovals,
+                ApprovedToday = (int)approvedToday,
+                RejectedToday = (int)rejectedToday,
+                ApprovedThisWeek = (int)approvedThisWeek,
+                RejectedThisWeek = (int)rejectedThisWeek,
+                AverageApprovalTimeHours = 24.0, // Simplified - would need better tracking
+                ApprovalRate = Math.Round(approvalRate, 2),
+                ApprovalTrend = approvalTrend
+            };
+        }
+
+        public async Task<List<NewsGrowthByPeriodDto>> GetNewsGrowthAsync(DateTime startDate, DateTime endDate, GroupBy groupBy)
+        {
+            var result = new List<NewsGrowthByPeriodDto>();
+            var current = startDate;
+            
+            while (current <= endDate)
+            {
+                var periodEnd = groupBy switch
+                {
+                    GroupBy.Day => current.AddDays(1),
+                    GroupBy.Week => current.AddDays(7),
+                    GroupBy.Month => current.AddMonths(1),
+                    _ => current.AddDays(1)
+                };
+                
+                // Count new news in this period
+                var newNews = await _context.News.CountDocumentsAsync(
+                    Builders<News>.Filter.And(
+                        Builders<News>.Filter.Gte(n => n.CreatedAt, current),
+                        Builders<News>.Filter.Lt(n => n.CreatedAt, periodEnd)
+                    ));
+                
+                // Count total news up to this period
+                var totalNews = await _context.News.CountDocumentsAsync(
+                    Builders<News>.Filter.Lt(n => n.CreatedAt, periodEnd));
+                
+                var periodLabel = groupBy switch
+                {
+                    GroupBy.Day => current.ToString("MMM dd"),
+                    GroupBy.Week => $"Week {GetWeekOfYear(current)}",
+                    GroupBy.Month => current.ToString("MMM yyyy"),
+                    _ => current.ToString("MMM dd")
+                };
+                
+                result.Add(new NewsGrowthByPeriodDto
+                {
+                    Period = current,
+                    NewNews = (int)newNews,
+                    TotalNews = (int)totalNews,
+                    PeriodLabel = periodLabel
+                });
+                
+                current = periodEnd;
+            }
+            
+            return result;
+        }
+
+        private async Task<List<NewsApprovalTrendDto>> GenerateNewsApprovalTrend(DateTime startDate, DateTime endDate)
+        {
+            var result = new List<NewsApprovalTrendDto>();
+            var current = startDate;
+            
+            while (current <= endDate)
+            {
+                var nextDay = current.AddDays(1);
+                
+                // Count approvals on this day
+                var approved = await _context.News.CountDocumentsAsync(
+                    Builders<News>.Filter.And(
+                        Builders<News>.Filter.Eq(n => n.IsApprove, NewsStatus.Approved),
+                        Builders<News>.Filter.Gte(n => n.UpdatedAt, current),
+                        Builders<News>.Filter.Lt(n => n.UpdatedAt, nextDay)
+                    ));
+                
+                // Count rejections on this day
+                var rejected = await _context.News.CountDocumentsAsync(
+                    Builders<News>.Filter.And(
+                        Builders<News>.Filter.Eq(n => n.IsApprove, NewsStatus.Rejected),
+                        Builders<News>.Filter.Gte(n => n.UpdatedAt, current),
+                        Builders<News>.Filter.Lt(n => n.UpdatedAt, nextDay)
+                    ));
+                
+                // Count pending at end of day
+                var pending = await _context.News.CountDocumentsAsync(
+                    Builders<News>.Filter.And(
+                        Builders<News>.Filter.Eq(n => n.IsApprove, NewsStatus.Pending),
+                        Builders<News>.Filter.Lte(n => n.CreatedAt, nextDay)
+                    ));
+                
+                result.Add(new NewsApprovalTrendDto
+                {
+                    Period = current,
+                    Approved = (int)approved,
+                    Rejected = (int)rejected,
+                    Pending = (int)pending,
+                    PeriodLabel = current.ToString("MMM dd")
+                });
+                
+                current = nextDay;
+            }
+            
+            return result;
+        }
+
+        #endregion
 
         public async Task<bool> IsEventManagerAuthorizedForEventAsync(string eventManagerId, Guid eventId)
         {
