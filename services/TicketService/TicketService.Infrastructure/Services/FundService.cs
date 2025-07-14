@@ -15,12 +15,14 @@ public class FundService : IFundService
     private readonly MongoDbContext _mongoDbContext;
     private readonly ILogger<FundService> _logger;
     private readonly NotificationService.Application.Interfaces.INotificationService _notificationService;
+    private readonly IEmailService _emailService;
 
-    public FundService(MongoDbContext mongoDbContext, ILogger<FundService> logger, NotificationService.Application.Interfaces.INotificationService notificationService)
+    public FundService(MongoDbContext mongoDbContext, ILogger<FundService> logger, NotificationService.Application.Interfaces.INotificationService notificationService, IEmailService emailService)
     {
         _mongoDbContext = mongoDbContext;
         _logger = logger;
         _notificationService = notificationService;
+        _emailService = emailService;
     }
 
     public async Task<ApiResponse<EventFund>> CreateEventFundAsync(Guid eventId, Guid eventManagerId, decimal platformFeeRate = 0.05m)
@@ -200,11 +202,23 @@ public class FundService : IFundService
         }
     }
 
-    public async Task<ApiResponse<bool>> ProcessWithdrawalRequestAsync(Guid eventId, decimal amount, Guid requestedBy, string? notes = null)
+    public async Task<ApiResponse<bool>> ProcessWithdrawalRequestAsync(Guid eventId, decimal amount, Guid requestedByAccountId, string? notes = null)
     {
         try
         {
-            // 1. Get event fund and validate
+            // 1. Convert AccountId to UserId
+            var requestingUser = await _mongoDbContext.Users
+                .Find(u => u.AccountId == requestedByAccountId.ToString())
+                .FirstOrDefaultAsync();
+
+            if (requestingUser == null)
+            {
+                return ApiResponse<bool>.Fail("User not found");
+            }
+
+            var requestedByUserId = requestingUser.UserId;
+
+            // 2. Get event fund and validate
             var eventFund = await _mongoDbContext.EventFunds
                 .Find(f => f.EventId == eventId)
                 .FirstOrDefaultAsync();
@@ -225,7 +239,7 @@ public class FundService : IFundService
                 return ApiResponse<bool>.Fail( $"Insufficient balance. Available: {availableForWithdrawal}");
             }
 
-            // 2. Create withdrawal request transaction
+            // 3. Create withdrawal request transaction
             var withdrawalTransaction = new FundTransaction
             {
                 TransactionId = Guid.NewGuid(),
@@ -236,7 +250,7 @@ public class FundService : IFundService
                 RelatedEntityType = TransactionRelatedEntityType.Event,
                 RelatedEntityId = eventId.ToString(),
                 TransactionStatus = TransactionStatus.Pending,
-                InitiatedBy = requestedBy,
+                InitiatedBy = requestedByUserId,
                 Notes = notes,
                 CreatedAt = DateTime.UtcNow
             };
@@ -261,7 +275,7 @@ public class FundService : IFundService
                 if (eventDetail != null)
                 {
                     await _notificationService.SendWithdrawalRequestNotificationAsync(
-                        requestedBy.ToString(),
+                        requestedByUserId.ToString(),
                         eventDetail.EventName,
                         eventId,
                         amount
@@ -284,11 +298,23 @@ public class FundService : IFundService
         }
     }
 
-            public async Task<ApiResponse<bool>> ApproveWithdrawalAsync(Guid transactionId, Guid approvedBy, string? notes = null)
+            public async Task<ApiResponse<bool>> ApproveWithdrawalAsync(Guid transactionId, Guid approvedByAccountId, string? notes = null)
         {
             try
             {
-                // 1. Get and validate transaction
+                // 1. Convert AccountId to UserId
+                var approvedByUser = await _mongoDbContext.Users
+                    .Find(u => u.AccountId == approvedByAccountId.ToString())
+                    .FirstOrDefaultAsync();
+
+                if (approvedByUser == null)
+                {
+                    return ApiResponse<bool>.Fail("Admin user not found");
+                }
+
+                var approvedByUserId = approvedByUser.UserId;
+
+                // 2. Get and validate transaction
                 var transaction = await _mongoDbContext.FundTransactions
                     .Find(t => t.TransactionId == transactionId)
                     .FirstOrDefaultAsync();
@@ -303,10 +329,10 @@ public class FundService : IFundService
                     return ApiResponse<bool>.Fail( "Transaction is not pending");
                 }
 
-                // 2. Update transaction to processing (admin will transfer money manually)
+                // 3. Update transaction to processing (admin will transfer money manually)
                 var transactionUpdate = Builders<FundTransaction>.Update
                     .Set(t => t.TransactionStatus, TransactionStatus.Processing)
-                    .Set(t => t.ProcessedBy, approvedBy)
+                    .Set(t => t.ProcessedBy, approvedByUserId)
                     .Set(t => t.ProcessedAt, DateTime.UtcNow)
                     .Set(t => t.Notes, notes);
 
@@ -335,6 +361,46 @@ public class FundService : IFundService
                         };
 
                         await _mongoDbContext.Notifications.InsertOneAsync(notification);
+
+                        // 4. Send email to event manager about approval
+                        try
+                        {
+                            // Get EventManager details - transaction.InitiatedBy is UserId
+                            var eventManagerUser = await _mongoDbContext.Users
+                                .Find(u => u.UserId == transaction.InitiatedBy)
+                                .FirstOrDefaultAsync();
+
+                            if (eventManagerUser != null)
+                            {
+                                // Get Account details using AccountId from User
+                                var eventManagerAccount = await _mongoDbContext.Accounts
+                                    .Find(a => a.AccountId.ToString() == eventManagerUser.AccountId)
+                                    .FirstOrDefaultAsync();
+
+                                if (eventManagerAccount != null)
+                                {
+                                    var eventManagerName = eventManagerUser.FullName ?? "Event Manager";
+                                    var bankAccount = eventDetail.BankAccount ?? "N/A";
+                                    var bankAccountName = eventDetail.BankAccountName ?? "N/A";
+                                    var bankName = eventDetail.BankName ?? "N/A";
+
+                                    await _emailService.SendWithdrawalApprovedEmailAsync(
+                                        eventManagerAccount.Email,
+                                        eventManagerName,
+                                        eventDetail.EventName,
+                                        transaction.Amount,
+                                        bankAccount,
+                                        bankAccountName,
+                                        bankName
+                                    );
+                                }
+                            }
+                        }
+                        catch (Exception emailEx)
+                        {
+                            _logger.LogError(emailEx, "Error sending withdrawal approval email for TransactionId: {TransactionId}", transactionId);
+                            // Don't fail the main process if email fails
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -353,14 +419,26 @@ public class FundService : IFundService
             }
         }
 
-        public async Task<ApiResponse<bool>> ConfirmPaymentAsync(Guid transactionId, Guid confirmedBy, string? notes = null)
+        public async Task<ApiResponse<bool>> ConfirmPaymentAsync(Guid transactionId, Guid confirmedByAccountId, string? notes = null)
         {
             using var session = await _mongoDbContext.GetCollection<FundTransaction>("FundTransactions").Database.Client.StartSessionAsync();
             session.StartTransaction();
 
             try
             {
-                // 1. Get and validate transaction
+                // 1. Convert AccountId to UserId
+                var confirmedByUser = await _mongoDbContext.Users
+                    .Find(u => u.AccountId == confirmedByAccountId.ToString())
+                    .FirstOrDefaultAsync();
+
+                if (confirmedByUser == null)
+                {
+                    return ApiResponse<bool>.Fail("Admin user not found");
+                }
+
+                var confirmedByUserId = confirmedByUser.UserId;
+
+                // 2. Get and validate transaction
                 var transaction = await _mongoDbContext.FundTransactions
                     .Find(session, t => t.TransactionId == transactionId)
                     .FirstOrDefaultAsync();
@@ -375,10 +453,10 @@ public class FundService : IFundService
                     return ApiResponse<bool>.Fail( "Transaction is not in processing state");
                 }
 
-                // 2. Update transaction to paid
+                // 3. Update transaction to paid
                 var transactionUpdate = Builders<FundTransaction>.Update
                     .Set(t => t.TransactionStatus, TransactionStatus.Paid)
-                    .Set(t => t.ProcessedBy, confirmedBy)
+                    .Set(t => t.ProcessedBy, confirmedByUserId)
                     .Set(t => t.ProcessedAt, DateTime.UtcNow)
                     .Set(t => t.Notes, notes);
 
@@ -443,11 +521,23 @@ public class FundService : IFundService
             }
         }
 
-            public async Task<ApiResponse<bool>> RejectWithdrawalAsync(Guid transactionId, Guid rejectedBy, string reason)
+            public async Task<ApiResponse<bool>> RejectWithdrawalAsync(Guid transactionId, Guid rejectedByAccountId, string reason)
         {
             try
             {
-                // 1. Get and validate transaction
+                // 1. Convert AccountId to UserId
+                var rejectedByUser = await _mongoDbContext.Users
+                    .Find(u => u.AccountId == rejectedByAccountId.ToString())
+                    .FirstOrDefaultAsync();
+
+                if (rejectedByUser == null)
+                {
+                    return ApiResponse<bool>.Fail("Admin user not found");
+                }
+
+                var rejectedByUserId = rejectedByUser.UserId;
+
+                // 2. Get and validate transaction
                 var transaction = await _mongoDbContext.FundTransactions
                     .Find(t => t.TransactionId == transactionId)
                     .FirstOrDefaultAsync();
@@ -464,10 +554,10 @@ public class FundService : IFundService
                     return ApiResponse<bool>.Fail( "Transaction cannot be rejected in current state");
                 }
 
-                // 2. Update transaction to rejected
+                // 3. Update transaction to rejected
                 var update = Builders<FundTransaction>.Update
                     .Set(t => t.TransactionStatus, TransactionStatus.Rejected)
-                    .Set(t => t.ProcessedBy, rejectedBy)
+                    .Set(t => t.ProcessedBy, rejectedByUserId)
                     .Set(t => t.ProcessedAt, DateTime.UtcNow)
                     .Set(t => t.Notes, reason);
 
@@ -496,6 +586,41 @@ public class FundService : IFundService
                             false, // rejected
                             reason
                         );
+
+                        // 4. Send email to event manager about rejection
+                        try
+                        {
+                            // Get EventManager details - transaction.InitiatedBy is UserId
+                            var eventManagerUser = await _mongoDbContext.Users
+                                .Find(u => u.UserId == transaction.InitiatedBy)
+                                .FirstOrDefaultAsync();
+
+                            if (eventManagerUser != null)
+                            {
+                                // Get Account details using AccountId from User
+                                var eventManagerAccount = await _mongoDbContext.Accounts
+                                    .Find(a => a.AccountId.ToString() == eventManagerUser.AccountId)
+                                    .FirstOrDefaultAsync();
+
+                                if (eventManagerAccount != null)
+                                {
+                                    var eventManagerName = eventManagerUser.FullName ?? "Event Manager";
+
+                                    await _emailService.SendWithdrawalRejectedEmailAsync(
+                                        eventManagerAccount.Email,
+                                        eventManagerName,
+                                        eventDetail.EventName,
+                                        transaction.Amount,
+                                        reason
+                                    );
+                                }
+                            }
+                        }
+                        catch (Exception emailEx)
+                        {
+                            _logger.LogError(emailEx, "Error sending withdrawal rejection email for TransactionId: {TransactionId}", transactionId);
+                            // Don't fail the main process if email fails
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -683,15 +808,15 @@ public class FundService : IFundService
                     .Find(e => e.EventId == transaction.EventId)
                     .FirstOrDefaultAsync();
 
-                // Get initiator account details
-                var initiatorAccount = await _mongoDbContext.Accounts
-                    .Find(a => a.AccountId == transaction.InitiatedBy)
+                // Get initiator user details - transaction.InitiatedBy is UserId
+                var initiatorUser = await _mongoDbContext.Users
+                    .Find(u => u.UserId == transaction.InitiatedBy)
                     .FirstOrDefaultAsync();
 
-                // Get initiator user details for name
-                var initiatorUser = initiatorAccount != null 
-                    ? await _mongoDbContext.Users
-                        .Find(u => u.AccountId == initiatorAccount.AccountId.ToString())
+                // Get initiator account details using AccountId from User
+                var initiatorAccount = initiatorUser != null 
+                    ? await _mongoDbContext.Accounts
+                        .Find(a => a.AccountId.ToString() == initiatorUser.AccountId)
                         .FirstOrDefaultAsync()
                     : null;
 

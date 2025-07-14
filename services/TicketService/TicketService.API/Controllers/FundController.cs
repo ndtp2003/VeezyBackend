@@ -83,52 +83,52 @@ public class FundController : ControllerBase
     [Authorize(Roles = "EventManager")]
     public async Task<ApiResponse<bool>> RequestWithdrawal(Guid eventId, [FromBody] WithdrawalRequest request)
     {
-        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        if (!Guid.TryParse(userIdClaim, out Guid userId))
+        var accountIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (!Guid.TryParse(accountIdClaim, out Guid accountId))
         {
-            return ApiResponse<bool>.Fail("Invalid user ID");
+            return ApiResponse<bool>.Fail("Invalid account ID");
         }
 
-        return await _fundService.ProcessWithdrawalRequestAsync(eventId, request.Amount, userId, request.Notes);
+        return await _fundService.ProcessWithdrawalRequestAsync(eventId, request.Amount, accountId, request.Notes);
     }
 
     [HttpPost("withdrawal/{transactionId}/approve")]
     [Authorize(Roles = "Admin")]
     public async Task<ApiResponse<bool>> ApproveWithdrawal(Guid transactionId, [FromBody] ApprovalRequest request)
     {
-        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        if (!Guid.TryParse(userIdClaim, out Guid adminId))
+        var accountIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (!Guid.TryParse(accountIdClaim, out Guid accountId))
         {
-            return ApiResponse<bool>.Fail("Invalid admin ID");
+            return ApiResponse<bool>.Fail("Invalid account ID");
         }
 
-        return await _fundService.ApproveWithdrawalAsync(transactionId, adminId, request.Notes);
+        return await _fundService.ApproveWithdrawalAsync(transactionId, accountId, request.Notes);
     }
 
     [HttpPost("withdrawal/{transactionId}/confirm-payment")]
     [Authorize(Roles = "Admin")]
     public async Task<ApiResponse<bool>> ConfirmPayment(Guid transactionId, [FromBody] ConfirmPaymentRequest request)
     {
-        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        if (!Guid.TryParse(userIdClaim, out Guid adminId))
+        var accountIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (!Guid.TryParse(accountIdClaim, out Guid accountId))
         {
-            return ApiResponse<bool>.Fail("Invalid admin ID");
+            return ApiResponse<bool>.Fail("Invalid account ID");
         }
 
-        return await _fundService.ConfirmPaymentAsync(transactionId, adminId, request.Notes);
+        return await _fundService.ConfirmPaymentAsync(transactionId, accountId, request.Notes);
     }
 
     [HttpPost("withdrawal/{transactionId}/reject")]
     [Authorize(Roles = "Admin")]
     public async Task<ApiResponse<bool>> RejectWithdrawal(Guid transactionId, [FromBody] RejectionRequest request)
     {
-        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        if (!Guid.TryParse(userIdClaim, out Guid adminId))
+        var accountIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (!Guid.TryParse(accountIdClaim, out Guid accountId))
         {
-            return ApiResponse<bool>.Fail("Invalid admin ID");
+            return ApiResponse<bool>.Fail("Invalid account ID");
         }
 
-        return await _fundService.RejectWithdrawalAsync(transactionId, adminId, request.Reason);
+        return await _fundService.RejectWithdrawalAsync(transactionId, accountId, request.Reason);
     }
 
     // Admin Operations
