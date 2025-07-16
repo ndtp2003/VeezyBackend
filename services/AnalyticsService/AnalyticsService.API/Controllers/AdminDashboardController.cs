@@ -4,6 +4,7 @@ using AnalyticsService.Application.Interfaces;
 using AnalyticsService.Application.DTOs.Requests;
 using SharedPref.Enums;
 using Microsoft.AspNetCore.SignalR;
+using AnalyticsService.API.Hubs;
 
 namespace AnalyticsService.API.Controllers
 {

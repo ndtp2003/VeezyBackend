@@ -48,7 +48,7 @@ namespace TicketService.API.Controllers
         {
             var creatorId = User.FindFirst("sub")?.Value;
             var result = await _ticketService.CreateAsync(request, creatorId);
-            if (result.Flag)
+            if (result.Success)
             {
                 await _hubContext.Clients.All.SendAsync("OnTicketCreated", result.Data);
             }
@@ -60,7 +60,7 @@ namespace TicketService.API.Controllers
         public async Task<ApiResponse<TicketResponse>> Update(string id, [FromBody] CreateTicketRequest request)
         {
             var result = await _ticketService.UpdateAsync(id, request);
-            if (result.Flag)
+            if (result.Success)
             {
                 await _hubContext.Clients.All.SendAsync("OnTicketUpdated", result.Data);
             }
@@ -72,7 +72,7 @@ namespace TicketService.API.Controllers
         public async Task<ApiResponse<TicketResponse>> UpdateStatus(string id, [FromBody] UpdateTicketStatusRequest request)
         {
             var result = await _ticketService.UpdateStatusAsync(id, request.Status);
-            if (result.Flag)
+            if (result.Success)
             {
                 await _hubContext.Clients.All.SendAsync("OnTicketStatusUpdated", result.Data);
             }
@@ -84,7 +84,7 @@ namespace TicketService.API.Controllers
         public async Task<ApiResponse<bool>> Delete(string id)
         {
             var result = await _ticketService.DeleteAsync(id);
-            if (result.Flag)
+            if (result.Success)
             {
                 await _hubContext.Clients.All.SendAsync("OnTicketDeleted", id);
             }
