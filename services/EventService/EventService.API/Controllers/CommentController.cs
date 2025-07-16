@@ -86,9 +86,7 @@ namespace EventService.API.Controllers
                     return Unauthorized();
                 }
 
-                _logger.LogInformation("[UpdateComment] Calling EventService.UpdateCommentAsync");
-                var isAdmin = User.IsInRole("Admin");
-                var result = await _eventService.UpdateCommentAsync(commentId, updateCommentDto, accountId, isAdmin);
+                var result = await _eventService.UpdateCommentAsync(commentId, updateCommentDto, accountId, User.IsInRole("Admin"));
                 _logger.LogInformation("[UpdateComment] Service result: {Result}", JsonSerializer.Serialize(result));
 
                 if (result.Flag)

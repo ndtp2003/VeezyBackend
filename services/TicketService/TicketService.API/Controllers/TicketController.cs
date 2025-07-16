@@ -6,6 +6,8 @@ using TicketService.Application.DTOs.Requests;
 using TicketService.Application.DTOs.Responses;
 using TicketService.Application.Interfaces;
 using TicketService.Application.Common;
+using Microsoft.AspNetCore.SignalR;
+using SharedPref.Hubs;
 
 namespace TicketService.API.Controllers
 {
@@ -14,10 +16,12 @@ namespace TicketService.API.Controllers
     public class TicketController : ControllerBase
     {
         private readonly ITicketService _ticketService;
+        private readonly IHubContext<NotificationHub> _hubContext;
 
-        public TicketController(ITicketService ticketService)
+        public TicketController(ITicketService ticketService, IHubContext<NotificationHub> hubContext)
         {
             _ticketService = ticketService;
+            _hubContext = hubContext;
         }
 
         [HttpGet("{id}")]
@@ -43,28 +47,48 @@ namespace TicketService.API.Controllers
         public async Task<ApiResponse<TicketResponse>> Create([FromBody] CreateTicketRequest request)
         {
             var creatorId = User.FindFirst("sub")?.Value;
-            return await _ticketService.CreateAsync(request, creatorId);
+            var result = await _ticketService.CreateAsync(request, creatorId);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("OnTicketCreated", result.Data);
+            }
+            return result;
         }
 
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin,EventManager")]
         public async Task<ApiResponse<TicketResponse>> Update(string id, [FromBody] CreateTicketRequest request)
         {
-            return await _ticketService.UpdateAsync(id, request);
+            var result = await _ticketService.UpdateAsync(id, request);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("OnTicketUpdated", result.Data);
+            }
+            return result;
         }
 
         [HttpPut("{id}/status")]
         [Authorize(Roles = "Admin,EventManager")]
         public async Task<ApiResponse<TicketResponse>> UpdateStatus(string id, [FromBody] UpdateTicketStatusRequest request)
         {
-            return await _ticketService.UpdateStatusAsync(id, request.Status);
+            var result = await _ticketService.UpdateStatusAsync(id, request.Status);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("OnTicketStatusUpdated", result.Data);
+            }
+            return result;
         }
 
         [HttpDelete("{id}")]
         [Authorize(Roles = "Admin,EventManager")]
         public async Task<ApiResponse<bool>> Delete(string id)
         {
-            return await _ticketService.DeleteAsync(id);
+            var result = await _ticketService.DeleteAsync(id);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("OnTicketDeleted", id);
+            }
+            return result;
         }
 
         [HttpGet("search")]

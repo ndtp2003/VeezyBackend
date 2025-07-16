@@ -10,6 +10,8 @@ using System.Net.Http.Headers;
 using Data.Mongo;
 using MongoDB.Driver;
 using Data.Mongo.Entities;
+using Microsoft.AspNetCore.SignalR;
+using SharedPref.Hubs;
 
 
 namespace IdentityService.API.Controllers
@@ -21,12 +23,14 @@ namespace IdentityService.API.Controllers
         private readonly IAccountService _accountService;
         private readonly IUserService _userService;
         private readonly MongoDbContext _mongoDbContext;
+        private readonly IHubContext<NotificationHub> _hubContext;
 
-        public AccountController(IAccountService accountService, IUserService userService, MongoDbContext mongoDbContext)
+        public AccountController(IAccountService accountService, IUserService userService, MongoDbContext mongoDbContext, IHubContext<NotificationHub> hubContext)
         {
             _accountService = accountService;
             _userService = userService;
             _mongoDbContext = mongoDbContext;
+            _hubContext = hubContext;
         }
 
         [HttpPost("register")]
@@ -38,6 +42,13 @@ namespace IdentityService.API.Controllers
             }
 
             var result = await _accountService.RegisterAsync(registerDto);
+            if (result.Flag)
+            {
+                // Broadcast user registered
+                var accountId = result.Data?.Account.AccountId;
+                if (accountId != null)
+                    await _hubContext.Clients.All.SendAsync("UserRegistered", accountId);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -723,6 +734,12 @@ namespace IdentityService.API.Controllers
             try
             {
                 var result = await _accountService.LoginAsync(loginDto);
+                if (result.Flag)
+                {
+                    var accountId = result.Data?.Account.AccountId;
+                    if (accountId != null)
+                        await _hubContext.Clients.All.SendAsync("UserOnline", accountId);
+                }
                 if (!result.Flag)
                 {
                     return StatusCode(result.Code, result);
@@ -779,6 +796,10 @@ namespace IdentityService.API.Controllers
             }
 
             var result = await _accountService.UpdateAccountAsync(accountId, updateDto);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("UserProfileUpdated", accountId);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -790,23 +811,20 @@ namespace IdentityService.API.Controllers
         [HttpPost("change-password")]
         public async Task<ActionResult<ApiResponse<bool>>> ChangePassword(ChangePasswordDto changePasswordDto)
         {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ApiResponseHelper.CreateErrorResponse<bool>(ModelState));
-            }
-
             var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(subClaim))
             {
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
-
             if (!Guid.TryParse(subClaim, out Guid accountId))
             {
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: user id is not a valid GUID"));
             }
-
             var result = await _accountService.ChangePasswordAsync(accountId, changePasswordDto);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("UserPasswordChanged", accountId);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -823,13 +841,15 @@ namespace IdentityService.API.Controllers
             {
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
-
             if (!Guid.TryParse(subClaim, out Guid accountId))
             {
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: user id is not a valid GUID"));
             }
-
             var result = await _accountService.LogoutAsync(accountId);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("UserOffline", accountId);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -841,6 +861,12 @@ namespace IdentityService.API.Controllers
         public async Task<ActionResult<ApiResponse<AuthResponseDto>>> RefreshToken([FromBody] RefreshTokenDto refreshTokenDto)
         {
             var result = await _accountService.RefreshTokenAsync(refreshTokenDto.RefreshToken);
+            if (result.Flag)
+            {
+                var accountId = result.Data?.Account.AccountId;
+                if (accountId != null)
+                    await _hubContext.Clients.All.SendAsync("UserRefreshedToken", accountId);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -860,11 +886,24 @@ namespace IdentityService.API.Controllers
             return Ok(result);
         }
 
-        [Authorize(Roles = "Admin")]
-        [HttpPost("{accountId}/activate")]
-        public async Task<ActionResult<ApiResponse<bool>>> ActivateAccount(Guid accountId)
+        [Authorize]
+        [HttpPost("activate")]
+        public async Task<ActionResult<ApiResponse<bool>>> ActivateAccount()
         {
+            var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(subClaim))
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
+            }
+            if (!Guid.TryParse(subClaim, out Guid accountId))
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: user id is not a valid GUID"));
+            }
             var result = await _accountService.ActivateAccountAsync(accountId);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("UserActivated", accountId);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -935,12 +974,11 @@ namespace IdentityService.API.Controllers
         [HttpPost("resend-verification")]
         public async Task<ActionResult<ApiResponse<bool>>> ResendVerification(ResendVerificationDto resendDto)
         {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ApiResponseHelper.CreateErrorResponse<bool>(ModelState));
-            }
-
             var result = await _accountService.ResendVerificationCodeAsync(resendDto);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("UserResentVerification", resendDto.Email);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -951,12 +989,11 @@ namespace IdentityService.API.Controllers
         [HttpPost("verify-email")]
         public async Task<ActionResult<ApiResponse<bool>>> VerifyEmail(VerifyEmailDto verifyEmailDto)
         {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ApiResponseHelper.CreateErrorResponse<bool>(ModelState));
-            }
-
             var result = await _accountService.VerifyEmailAsync(verifyEmailDto);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("UserVerifiedEmail", verifyEmailDto.Email);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -967,12 +1004,11 @@ namespace IdentityService.API.Controllers
         [HttpPost("forgot-password")]
         public async Task<ActionResult<ApiResponse<bool>>> ForgotPassword(ForgotPasswordDto forgotPasswordDto)
         {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ApiResponseHelper.CreateErrorResponse<bool>(ModelState));
-            }
-
             var result = await _accountService.ForgotPasswordAsync(forgotPasswordDto);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("UserForgotPassword", forgotPasswordDto.Email);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -983,12 +1019,11 @@ namespace IdentityService.API.Controllers
         [HttpPost("reset-password")]
         public async Task<ActionResult<ApiResponse<bool>>> ResetPassword(ResetPasswordDto resetPasswordDto)
         {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ApiResponseHelper.CreateErrorResponse<bool>(ModelState));
-            }
-
             var result = await _accountService.ResetPasswordAsync(resetPasswordDto);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("UserResetPassword", resetPasswordDto.Email);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);

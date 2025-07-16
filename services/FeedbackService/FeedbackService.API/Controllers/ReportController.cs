@@ -8,6 +8,8 @@ using System.Security.Claims;
 using System.Text.Json;
 using SharedPref.Enums;
 using Data.Mongo.Entities;
+using Microsoft.AspNetCore.SignalR;
+using Gateway.Hubs;
 
 namespace FeedbackService.API.Controllers
 {
@@ -17,11 +19,13 @@ namespace FeedbackService.API.Controllers
     {
         private readonly IReportService _reportService;
         private readonly ILogger<ReportController> _logger;
+        private readonly IHubContext<NotificationHub> _hubContext;
 
-        public ReportController(IReportService reportService, ILogger<ReportController> logger)
+        public ReportController(IReportService reportService, ILogger<ReportController> logger, IHubContext<NotificationHub> hubContext)
         {
             _reportService = reportService;
             _logger = logger;
+            _hubContext = hubContext;
         }
 
         [HttpPost("event/{eventId}")]
@@ -40,6 +44,10 @@ namespace FeedbackService.API.Controllers
                 }
 
                 var result = await _reportService.ReportEventAsync(eventId, reportDto, reporterId);
+                if (result.Flag)
+                {
+                    await _hubContext.Clients.All.SendAsync("OnReportCreated", result.Data);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
@@ -65,6 +73,10 @@ namespace FeedbackService.API.Controllers
                 }
 
                 var result = await _reportService.ReportEventManagerAsync(eventManagerId, reportDto, reporterId);
+                if (result.Flag)
+                {
+                    await _hubContext.Clients.All.SendAsync("OnReportCreated", result.Data);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
@@ -90,6 +102,10 @@ namespace FeedbackService.API.Controllers
                 }
 
                 var result = await _reportService.ReportCommentAsync(commentId, reportDto, reporterId);
+                if (result.Flag)
+                {
+                    await _hubContext.Clients.All.SendAsync("OnReportCreated", result.Data);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
@@ -115,6 +131,10 @@ namespace FeedbackService.API.Controllers
                 }
 
                 var result = await _reportService.ReportNewsAsync(newsId, reportDto, reporterId);
+                if (result.Flag)
+                {
+                    await _hubContext.Clients.All.SendAsync("OnReportCreated", result.Data);
+                }
                 return Ok(result);
             }
             catch (Exception ex)
@@ -236,6 +256,10 @@ namespace FeedbackService.API.Controllers
         public async Task<IActionResult> ResolveReport(Guid reportId, [FromBody] UpdateReportStatusDto dto)
         {
             var result = await _reportService.ResolveReportAsync(reportId, dto.Note);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("OnReportStatusChanged", result.Data);
+            }
             if (!result.Flag)
             {
                 return BadRequest(result);
@@ -248,6 +272,10 @@ namespace FeedbackService.API.Controllers
         public async Task<IActionResult> RejectReport(Guid reportId, [FromBody] UpdateReportStatusDto dto)
         {
             var result = await _reportService.RejectReportAsync(reportId, dto.Note);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("OnReportStatusChanged", result.Data);
+            }
             if (!result.Flag)
             {
                 return BadRequest(result);
