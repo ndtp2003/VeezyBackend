@@ -42,8 +42,17 @@ namespace Data.Mongo.Entities
         [BsonElement("createdAt")]
         public DateTime CreatedAt { get; set; }
 
+        [BsonElement("updatedAt")]
+        [BsonIgnoreIfNull]
+        public DateTime? UpdatedAt { get; set; }
+
+        [BsonElement("failureReason")]
+        [BsonIgnoreIfNull]
+        public string? FailureReason { get; set; }
+
         public DateTime GetHoldUntilInVietnamTime() => TimeUtils.ConvertToVietnamTime(HoldUntil);
         public DateTime? GetPaidAtInVietnamTime() => PaidAt.HasValue ? TimeUtils.ConvertToVietnamTime(PaidAt.Value) : null;
         public DateTime GetCreatedAtInVietnamTime() => TimeUtils.ConvertToVietnamTime(CreatedAt);
+        public DateTime? GetUpdatedAtInVietnamTime() => UpdatedAt.HasValue ? TimeUtils.ConvertToVietnamTime(UpdatedAt.Value) : null;
     }
 }

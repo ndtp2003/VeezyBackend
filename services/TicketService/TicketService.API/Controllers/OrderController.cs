@@ -287,4 +287,37 @@ public class OrderController : ControllerBase
     {
         return await _orderService.DeleteAsync(id);
     }
+
+    // ✅ NEW: Manual cleanup endpoint cho Admin
+    [HttpPost("cleanup-expired")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ApiResponse<int>> CleanupExpiredOrders([FromServices] IOrderCleanupService cleanupService)
+    {
+        try
+        {
+            var cleanedCount = await cleanupService.CleanupExpiredOrdersAsync();
+            return ApiResponse<int>.Succeed(cleanedCount, $"Successfully cleaned up {cleanedCount} expired orders");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<int>.Fail($"Error during cleanup: {ex.Message}");
+        }
+    }
+
+    [HttpPost("cleanup-expired/event/{eventId}")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ApiResponse<int>> CleanupExpiredOrdersByEvent(
+        string eventId, 
+        [FromServices] IOrderCleanupService cleanupService)
+    {
+        try
+        {
+            var cleanedCount = await cleanupService.CleanupExpiredOrdersByEventAsync(eventId);
+            return ApiResponse<int>.Succeed(cleanedCount, $"Successfully cleaned up {cleanedCount} expired orders for event {eventId}");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<int>.Fail($"Error during cleanup for event {eventId}: {ex.Message}");
+        }
+    }
 } 
