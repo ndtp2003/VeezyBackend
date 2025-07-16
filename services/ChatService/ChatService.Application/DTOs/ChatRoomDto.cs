@@ -1,0 +1,76 @@
+using System.ComponentModel.DataAnnotations;
+using ChatService.Domain.Entities;
+
+namespace ChatService.Application.DTOs
+{
+    public class CreateChatRoomDto
+    {
+        [Required]
+        public string Name { get; set; } = string.Empty;
+        
+        public string? Description { get; set; }
+        
+        [Required]
+        public string CreatedByUserId { get; set; } = string.Empty;
+        
+        public List<string> ParticipantUserIds { get; set; } = new List<string>();
+        
+        public ChatRoomType Type { get; set; } = ChatRoomType.Private;
+    }
+
+    public class UpdateChatRoomDto
+    {
+        public string? Name { get; set; }
+        public string? Description { get; set; }
+    }
+
+    public class ChatRoomResponseDto
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public string CreatedByUserId { get; set; } = string.Empty;
+        public string CreatedByUserName { get; set; } = string.Empty;
+        public ChatRoomType Type { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTime UpdatedAt { get; set; }
+        public List<ChatParticipantDto> Participants { get; set; } = new List<ChatParticipantDto>();
+        public ChatMessageDto? LastMessage { get; set; }
+        public int UnreadCount { get; set; }
+        public List<string> CoLeaderIds { get; set; } = new List<string>(); // Danh sách userId phó nhóm
+        public string? LastMessageId { get; set; } // Thêm trường này nếu cần
+    }
+
+    public class ChatParticipantDto
+    {
+        public string UserId { get; set; } = string.Empty;
+        public string UserName { get; set; } = string.Empty;
+        public string? AvatarUrl { get; set; }
+        public DateTime JoinedAt { get; set; }
+        public bool IsOnline { get; set; }
+        public string Role { get; set; } = "member"; // owner, co-leader, member
+    }
+
+    public class CreatePrivateRoomDto
+    {
+        [Required]
+        public string UserId1 { get; set; } = string.Empty;
+        [Required]
+        public string UserId2 { get; set; } = string.Empty;
+    }
+
+    public class CreateEventRoomDto
+    {
+        [Required]
+        public string EventId { get; set; } = string.Empty;
+        [Required]
+        public string OwnerId { get; set; } = string.Empty;
+        public List<string> CoLeaders { get; set; } = new List<string>(); // tối đa 3
+        public List<string> Collaborators { get; set; } = new List<string>();
+        [Required]
+        public string Name { get; set; } = string.Empty;
+        public string? Description { get; set; }
+    }
+
+
+} 

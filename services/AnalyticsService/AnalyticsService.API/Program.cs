@@ -156,4 +156,7 @@ if (app.Environment.IsDevelopment())
 
 app.MapControllers();
 
+// Map AnalyticsHub for SignalR
+app.MapHub<AnalyticsService.API.Hubs.AnalyticsHub>("/analyticsHub");
+
 app.Run(); 

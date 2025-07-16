@@ -4,6 +4,8 @@ using EventService.Application.Common;
 using EventService.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
+using SharedPref.Hubs;
 
 namespace EventService.API.Controllers
 {
@@ -12,10 +14,12 @@ namespace EventService.API.Controllers
     public class CategoryController : ControllerBase
     {
         private readonly ICategoryService _categoryService;
+        private readonly IHubContext<NotificationHub> _hubContext;
 
-        public CategoryController(ICategoryService categoryService)
+        public CategoryController(ICategoryService categoryService, IHubContext<NotificationHub> hubContext)
         {
             _categoryService = categoryService;
+            _hubContext = hubContext;
         }
 
         [HttpPost]
@@ -23,6 +27,10 @@ namespace EventService.API.Controllers
         public async Task<ActionResult<ApiResponse<CategoryResponseDto>>> CreateCategory(CategoryDto categoryDto)
         {
             var result = await _categoryService.CreateCategoryAsync(categoryDto);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("OnCategoryCreated", result.Data);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -57,6 +65,10 @@ namespace EventService.API.Controllers
         public async Task<ActionResult<ApiResponse<CategoryResponseDto>>> UpdateCategory(Guid categoryId, CategoryDto categoryDto)
         {
             var result = await _categoryService.UpdateCategoryAsync(categoryId, categoryDto);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("OnCategoryUpdated", result.Data);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -69,6 +81,10 @@ namespace EventService.API.Controllers
         public async Task<ActionResult<ApiResponse<bool>>> DeleteCategory(Guid categoryId)
         {
             var result = await _categoryService.DeleteCategoryAsync(categoryId);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("OnCategoryDeleted", categoryId);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);

@@ -566,6 +566,83 @@
                 "AuthenticationProviderKey": "",
                 "AllowedScopes": []
             }
+
+          ],
+          "UpstreamPathTemplate": "/api/analytics",
+          "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
+          "AuthenticationOptions": {
+            "AuthenticationProviderKey": "",
+            "AllowedScopes": []
+          }
+        },
+        {
+          "DownstreamPathTemplate": "/api/ChatRoom",
+          "DownstreamScheme": "http",
+          "DownstreamHostAndPorts": [
+            {
+              "Host": "localhost",
+              "Port": 5007
+            }
+          ],
+          "UpstreamPathTemplate": "/api/ChatRoom",
+          "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
+          "AuthenticationOptions": {
+            "AuthenticationProviderKey": "",
+            "AllowedScopes": []
+          }
+        },
+        {
+            "DownstreamPathTemplate": "/api/ChatMessage/{everything}",
+            "DownstreamScheme": "http",
+            "DownstreamHostAndPorts": [
+                { "Host": "localhost", "Port": 5007 }
+            ],
+            "UpstreamPathTemplate": "/api/ChatMessage/{everything}",
+            "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ]
+        },
+        {
+            "DownstreamPathTemplate": "/api/ChatMessage",
+            "DownstreamScheme": "http",
+            "DownstreamHostAndPorts": [
+                { "Host": "localhost", "Port": 5007 }
+            ],
+            "UpstreamPathTemplate": "/api/ChatMessage",
+            "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ]
+        },
+        {
+            "DownstreamPathTemplate": "/api/UserSync/{everything}",
+            "DownstreamScheme": "http",
+            "DownstreamHostAndPorts": [
+                { "Host": "localhost", "Port": 5007 }
+            ],
+            "UpstreamPathTemplate": "/api/UserSync/{everything}",
+            "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ]
+        },
+        {
+            "DownstreamPathTemplate": "/api/UserSync",
+            "DownstreamScheme": "http",
+            "DownstreamHostAndPorts": [
+                { "Host": "localhost", "Port": 5007 }
+            ],
+            "UpstreamPathTemplate": "/api/UserSync",
+            "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ]
+        },
+        {
+            "DownstreamPathTemplate": "/api/ChatRoom/admin-chat",
+            "DownstreamScheme": "http",
+            "DownstreamHostAndPorts": [
+                { "Host": "localhost", "Port": 5007 }
+            ],
+            "UpstreamPathTemplate": "/api/ChatRoom/admin-chat",
+            "UpstreamHttpMethod": [ "POST" ],
+            "AuthenticationOptions": {
+                "AuthenticationProviderKey": "Bearer",
+                "AllowedScopes": []
+            },
+            "DownstreamHeaderTransform": {
+                "Authorization": "{Authorization}"
+            }
+
         }
     ],
   "GlobalConfiguration": {
