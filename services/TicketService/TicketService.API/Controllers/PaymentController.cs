@@ -144,8 +144,8 @@ public class PaymentController : ControllerBase
             return await ProcessFreeOrder(orderId);
         }
 
-        // Normal payment flow for paid tickets
-        var url = _vnPayService.CreatePaymentVnPayAsync(orderId, HttpContext);
+        // Normal payment flow for paid tickets - ✅ EXTENDED HOLDUNTIL SOLUTION
+        var url = await _vnPayService.CreatePaymentVnPayAsync(orderId, HttpContext);
         return Ok(new { paymentUrl = url });
     }
 

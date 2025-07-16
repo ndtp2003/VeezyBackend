@@ -351,8 +351,8 @@ public class OrderService : IOrderService
                 {
                     var ticket = await _ticketRepository.GetByIdAsync(ticketId.ToString());
                     failedTicketNames.Add(ticket?.TicketName ?? ticketId.ToString());
-                }
-                
+            }
+
                 return ApiResponse<OrderResponse>.Fail($"Not enough tickets available for: {string.Join(", ", failedTicketNames)}. Please try again.");
             }
 
