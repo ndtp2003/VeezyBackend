@@ -43,7 +43,7 @@ public class FaceLogRequest
 
     [Required]
     public Guid UserId { get; set; }
-    public Guid OrderId { get; set; }
+    public string? OrderId { get; set; }
     public float[]? FaceEmbedding { get; set; }
 }
 

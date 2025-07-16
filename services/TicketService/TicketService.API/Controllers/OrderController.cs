@@ -135,7 +135,7 @@ public class OrderController : ControllerBase
             {
                 UserId = Guid.Parse(request.CustomerId),
                 EventId = Guid.Parse(request.EventId),
-                OrderId = Guid.Parse(createOrder.Data.OrderId),
+                OrderId = createOrder.Data.OrderId,
                 FaceEmbedding = request.FaceEmbedding
             };
             var createFaceLog = await _orderService.CreateFaceLogAsync(faceLog);

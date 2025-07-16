@@ -20,8 +20,7 @@ namespace Data.Mongo.Entities
         public Guid EventId { get; set; }
 
         [BsonElement("orderId")]
-        [BsonRepresentation(BsonType.String)]
-        public Guid OrderId { get; set; }
+        public string? OrderId { get; set; }
 
         [BsonElement("faceEmbedding")]
         [BsonIgnoreIfNull]
