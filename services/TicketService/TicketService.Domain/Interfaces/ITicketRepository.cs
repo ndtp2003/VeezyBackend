@@ -25,5 +25,11 @@ namespace TicketService.Domain.Interfaces
         Task<int> GetTotalCountAsync();
         Task<int> GetTotalCountByEventIdAsync(string eventId);
         Task<Event?> GetEventByIdAsync(string eventId);
+
+        // ✅ NEW: Atomic operations to prevent race conditions
+        Task<bool> ReserveTicketsAsync(Guid ticketId, int quantity);
+        Task<bool> RestoreTicketsAsync(Guid ticketId, int quantity);
+        Task<List<Ticket>> GetTicketsByIdsAsync(List<Guid> ticketIds);
+        Task<Dictionary<Guid, bool>> BulkReserveTicketsAsync(Dictionary<Guid, int> reservations);
     }
 } 

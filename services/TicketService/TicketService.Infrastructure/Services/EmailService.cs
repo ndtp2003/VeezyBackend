@@ -220,7 +220,115 @@ public class EmailService : IEmailService
         await SendEmailAsync(customerEmail, subject, GetEmailTemplate(content, headerText));
     }
 
+    public async Task SendWithdrawalApprovedEmailAsync(string eventManagerEmail, string eventManagerName, string eventName, decimal amount, string bankAccount, string bankAccountName, string bankName)
+    {
+        var content = $@"<div style=""text-align: center;"">
+    <h1 style=""margin-bottom: 16px; font-size: 24px; font-weight: 600; color: #059669;"">
+        Withdrawal Request Approved! ✅
+    </h1>
+    <p style=""margin: 0; margin-bottom: 24px; color: #374151;"">
+        Hi {eventManagerName},
+    </p>
+    <p style=""margin: 0; margin-bottom: 24px; color: #374151;"">
+        Great news! Your withdrawal request for event ""{eventName}"" has been approved and processed.
+    </p>
+</div>
 
+<div style=""margin: 32px 0; padding: 24px; background-color: #f0fdf4; border-radius: 4px; border-left: 4px solid #059669;"">
+    <h2 style=""margin: 0; margin-bottom: 16px; font-size: 18px; font-weight: 600; color: #059669;"">
+        Withdrawal Details:
+    </h2>
+    <p style=""margin: 0; margin-bottom: 8px; color: #4b5563;"">
+        <strong>Event:</strong> {eventName}
+    </p>
+    <p style=""margin: 0; margin-bottom: 8px; color: #4b5563;"">
+        <strong>Amount:</strong> ${amount:F2}
+    </p>
+    <p style=""margin: 0; margin-bottom: 8px; color: #4b5563;"">
+        <strong>Bank Name:</strong> {bankName}
+    </p>
+    <p style=""margin: 0; margin-bottom: 8px; color: #4b5563;"">
+        <strong>Account Name:</strong> {bankAccountName}
+    </p>
+    <p style=""margin: 0; margin-bottom: 8px; color: #4b5563;"">
+        <strong>Account Number:</strong> {bankAccount}
+    </p>
+</div>
+
+<div style=""margin: 32px 0; padding: 16px; background-color: #dbeafe; border-radius: 4px; border-left: 4px solid #3b82f6;"">
+    <p style=""margin: 0; font-size: 14px; color: #1e40af;"">
+        💡 The transfer has been processed to your bank account. It may take 1-3 business days to appear in your account.
+    </p>
+</div>
+
+<div style=""margin-top: 32px; padding-top: 32px; border-top: 1px solid #e5e7eb;"">
+    <p style=""margin: 0; font-size: 14px; color: #6b7280;"">
+        If you have any questions about your withdrawal or don't receive the payment within 3 business days, please contact our support team.
+    </p>
+    <p style=""margin: 0; margin-top: 16px; font-size: 14px; color: #6b7280;"">
+        Best regards,<br>The Veezy Team
+    </p>
+</div>";
+
+        var subject = "Veezy - Withdrawal Request Approved ✅";
+        var headerText = "Your withdrawal request has been approved";
+        await SendEmailAsync(eventManagerEmail, subject, GetEmailTemplate(content, headerText));
+    }
+
+    public async Task SendWithdrawalRejectedEmailAsync(string eventManagerEmail, string eventManagerName, string eventName, decimal amount, string rejectionReason)
+    {
+        var content = $@"<div style=""text-align: center;"">
+    <h1 style=""margin-bottom: 16px; font-size: 24px; font-weight: 600; color: #dc2626;"">
+        Withdrawal Request Rejected ❌
+    </h1>
+    <p style=""margin: 0; margin-bottom: 24px; color: #374151;"">
+        Hi {eventManagerName},
+    </p>
+    <p style=""margin: 0; margin-bottom: 24px; color: #374151;"">
+        We regret to inform you that your withdrawal request for event ""{eventName}"" has been rejected.
+    </p>
+</div>
+
+<div style=""margin: 32px 0; padding: 24px; background-color: #fef2f2; border-radius: 4px; border-left: 4px solid #dc2626;"">
+    <h2 style=""margin: 0; margin-bottom: 16px; font-size: 18px; font-weight: 600; color: #dc2626;"">
+        Withdrawal Details:
+    </h2>
+    <p style=""margin: 0; margin-bottom: 8px; color: #4b5563;"">
+        <strong>Event:</strong> {eventName}
+    </p>
+    <p style=""margin: 0; margin-bottom: 8px; color: #4b5563;"">
+        <strong>Requested Amount:</strong> ${amount:F2}
+    </p>
+</div>
+
+<div style=""margin: 32px 0; padding: 24px; background-color: #fffbeb; border-radius: 4px; border-left: 4px solid #f59e0b;"">
+    <h2 style=""margin: 0; margin-bottom: 16px; font-size: 18px; font-weight: 600; color: #f59e0b;"">
+        Reason for Rejection:
+    </h2>
+    <p style=""margin: 0; color: #78716c; font-style: italic;"">
+        {rejectionReason}
+    </p>
+</div>
+
+<div style=""margin: 32px 0; padding: 16px; background-color: #dbeafe; border-radius: 4px; border-left: 4px solid #3b82f6;"">
+    <p style=""margin: 0; font-size: 14px; color: #1e40af;"">
+        💡 Please review the rejection reason above and address any issues before submitting a new withdrawal request.
+    </p>
+</div>
+
+<div style=""margin-top: 32px; padding-top: 32px; border-top: 1px solid #e5e7eb;"">
+    <p style=""margin: 0; font-size: 14px; color: #6b7280;"">
+        If you have any questions about this rejection or need assistance, please contact our support team.
+    </p>
+    <p style=""margin: 0; margin-top: 16px; font-size: 14px; color: #6b7280;"">
+        Best regards,<br>The Veezy Team
+    </p>
+</div>";
+
+        var subject = "Veezy - Withdrawal Request Rejected ❌";
+        var headerText = "Your withdrawal request has been rejected";
+        await SendEmailAsync(eventManagerEmail, subject, GetEmailTemplate(content, headerText));
+    }
 
 }
 

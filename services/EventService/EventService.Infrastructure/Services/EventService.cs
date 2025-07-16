@@ -124,7 +124,9 @@ namespace EventService.Infrastructure.Services
                     IsCancelled = false,
                     CreatedBy = createdBy,
                     CreatedAt = DateTime.UtcNow,
-                    BankAccount = createEventDto.BankAccount
+                    BankAccount = createEventDto.BankAccount,
+                    BankAccountName = createEventDto.BankAccountName,
+                    BankName = createEventDto.BankName
                 };
 
                 _logger.LogInformation("Created event entity. EventId: {EventId}", @event.EventId);
@@ -867,6 +869,8 @@ namespace EventService.Infrastructure.Services
                 existingEvent.CategoryIds = updateEventDto.CategoryIds;
                 existingEvent.Tags = updateEventDto.Tags?.Select(t => t.ToLower()).ToList() ?? existingEvent.Tags;
                 existingEvent.BankAccount = updateEventDto.BankAccount;
+                existingEvent.BankAccountName = updateEventDto.BankAccountName;
+                existingEvent.BankName = updateEventDto.BankName;
 
                 // Handle contents update if provided
                 if (updateEventDto.Contents != null)

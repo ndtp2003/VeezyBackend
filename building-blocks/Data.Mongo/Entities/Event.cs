@@ -73,6 +73,14 @@ namespace Data.Mongo.Entities
         [BsonIgnoreIfNull] // Nếu null thì sẽ không lưu vào MongoDB
         public string? BankAccount { get; set; }
 
+        [BsonElement("bankAccountName")]
+        [BsonIgnoreIfNull] // Nếu null thì sẽ không lưu vào MongoDB  
+        public string? BankAccountName { get; set; }
+
+        [BsonElement("bankName")]
+        [BsonIgnoreIfNull] // Nếu null thì sẽ không lưu vào MongoDB
+        public string? BankName { get; set; }
+
         [BsonElement("soldTicketsCount")]
         public int SoldTicketsCount { get; set; } = 0;
 
@@ -115,6 +123,38 @@ namespace Data.Mongo.Entities
         {
             // EndAt phải >= StartAt và >= thời điểm hiện tại
             return EndAt >= StartAt && EndAt >= DateTime.UtcNow;
+        }
+
+        // Method to check if event has complete bank account information
+        public bool HasCompleteBankInfo()
+        {
+            return !string.IsNullOrWhiteSpace(BankAccount) && 
+                   !string.IsNullOrWhiteSpace(BankAccountName) && 
+                   !string.IsNullOrWhiteSpace(BankName);
+        }
+
+        // Method to check if event has any bank info (for backward compatibility)
+        public bool HasAnyBankInfo()
+        {
+            return !string.IsNullOrWhiteSpace(BankAccount) || 
+                   !string.IsNullOrWhiteSpace(BankAccountName) || 
+                   !string.IsNullOrWhiteSpace(BankName);
+        }
+
+        // Method to check if event can sell paid tickets
+        public bool CanSellPaidTickets()
+        {
+            return HasCompleteBankInfo();
+        }
+
+        // Method to get missing bank info fields
+        public List<string> GetMissingBankInfoFields()
+        {
+            var missingFields = new List<string>();
+            if (string.IsNullOrWhiteSpace(BankAccount)) missingFields.Add("Bank Account Number");
+            if (string.IsNullOrWhiteSpace(BankAccountName)) missingFields.Add("Bank Account Name");
+            if (string.IsNullOrWhiteSpace(BankName)) missingFields.Add("Bank Name");
+            return missingFields;
         }
 
     }

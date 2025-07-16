@@ -14,10 +14,10 @@ namespace TicketService.Application.Interfaces
 
         // Fund Transaction Operations
         Task<ApiResponse<bool>> AddRevenueAsync(Guid eventId, string orderId, decimal amount, Guid customerId, string description);
-        Task<ApiResponse<bool>> ProcessWithdrawalRequestAsync(Guid eventId, decimal amount, Guid requestedBy, string? notes = null);
-        Task<ApiResponse<bool>> ApproveWithdrawalAsync(Guid transactionId, Guid approvedBy, string? notes = null); // Start processing
-        Task<ApiResponse<bool>> ConfirmPaymentAsync(Guid transactionId, Guid confirmedBy, string? notes = null); // Confirm money transferred
-        Task<ApiResponse<bool>> RejectWithdrawalAsync(Guid transactionId, Guid rejectedBy, string reason);
+        Task<ApiResponse<bool>> ProcessWithdrawalRequestAsync(Guid eventId, decimal amount, Guid requestedByAccountId, string? notes = null);
+        Task<ApiResponse<bool>> ApproveWithdrawalAsync(Guid transactionId, Guid approvedByAccountId, string? notes = null); // Start processing
+        Task<ApiResponse<bool>> ConfirmPaymentAsync(Guid transactionId, Guid confirmedByAccountId, string? notes = null); // Confirm money transferred
+        Task<ApiResponse<bool>> RejectWithdrawalAsync(Guid transactionId, Guid rejectedByAccountId, string reason);
 
         // Fund Balance & Statistics
         Task<ApiResponse<decimal>> GetAvailableBalanceAsync(Guid eventId);

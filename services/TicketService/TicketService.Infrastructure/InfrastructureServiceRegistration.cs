@@ -29,6 +29,22 @@ namespace TicketService.Infrastructure
             services.AddScoped<IPaymentService, PaymentService>();
             services.AddScoped<ITicketIssuedService, TicketIssuedService>();
             services.AddScoped<IFundService, FundService>();
+            
+            // ✅ NEW: Register cleanup service
+            services.AddScoped<IOrderCleanupService, OrderCleanupService>();
+            
+            // ✅ NEW: Register background job service
+            services.AddScoped<IBackgroundJobService, BackgroundJobService>();
+            
+            // ✅ NEW: Register payment rollback service
+            services.AddScoped<IPaymentRollbackService, PaymentRollbackService>();
+            
+            // ✅ NEW: Register hosted service for production (conditional)
+            // Note: Chỉ enable trong production hoặc khi có config EnableScheduledCleanup = true
+            if (configuration.GetValue<bool>("EnableScheduledCleanup", false))
+            {
+                services.AddHostedService<OrderCleanupHostedService>();
+            }
 
             // Register VnPay services
             services.AddScoped<IVnPayRepository, VnPayRepository>();

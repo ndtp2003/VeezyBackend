@@ -1,5 +1,6 @@
 using Data.Mongo;
 using Data.Postgre;
+using IdentityService.API.Middleware;
 using IdentityService.Application.Interfaces;
 using IdentityService.Infrastructure;
 using IdentityService.Infrastructure.Repositories;
@@ -125,6 +126,10 @@ if (app.Environment.IsDevelopment())
 app.UseRouting();
 app.UseCors("AllowFrontend");
 app.UseAuthentication();
+
+// ✅ NEW: Add OnlineStatus middleware to track user activity
+app.UseMiddleware<OnlineStatusMiddleware>();
+
 app.UseAuthorization();
 app.MapControllers();
 

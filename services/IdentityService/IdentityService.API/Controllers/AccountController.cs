@@ -932,6 +932,62 @@ namespace IdentityService.API.Controllers
             return Ok(result);
         }
 
+        // ✅ NEW: Manual cleanup endpoint for testing
+        [HttpPost("cleanup-offline-users")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<int>>> CleanupOfflineUsers([FromServices] IOnlineStatusService onlineStatusService)
+        {
+            try
+            {
+                var cleanedCount = await onlineStatusService.CleanupOfflineUsersAsync();
+                return Ok(new ApiResponse<int>
+                {
+                    Flag = true,
+                    Code = 200,
+                    Message = $"Successfully cleaned up {cleanedCount} offline users (inactive > 5 minutes)",
+                    Data = cleanedCount
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new ApiResponse<int>
+                {
+                    Flag = false,
+                    Code = 500,
+                    Message = "An error occurred while cleaning up offline users",
+                    Data = 0
+                });
+            }
+        }
+
+        // ✅ NEW: Get online users count for monitoring
+        [HttpGet("online-count")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<int>>> GetOnlineUsersCount([FromServices] IOnlineStatusService onlineStatusService)
+        {
+            try
+            {
+                var count = await onlineStatusService.GetOnlineUsersCountAsync();
+                return Ok(new ApiResponse<int>
+                {
+                    Flag = true,
+                    Code = 200,
+                    Message = $"Current online users count: {count}",
+                    Data = count
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new ApiResponse<int>
+                {
+                    Flag = false,
+                    Code = 500,
+                    Message = "An error occurred while getting online users count",
+                    Data = 0
+                });
+            }
+        }
+
         [HttpPost("resend-verification")]
         public async Task<ActionResult<ApiResponse<bool>>> ResendVerification(ResendVerificationDto resendDto)
         {

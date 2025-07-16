@@ -1,6 +1,7 @@
 using Data.Mongo;
 using Data.Mongo.Entities;
 using MongoDB.Driver;
+using SharedPref.Enums;
 using TicketService.Application.DTOs.Responses;
 using TicketService.Domain.Interfaces;
 using TicketService.Domain.Models;
@@ -35,6 +36,14 @@ public class OrderRepository : IOrderRepository
     {
         return await _discountCodes
             .Find(d => d.Code == code && d.EventId == eventId)
+            .FirstOrDefaultAsync();
+    }
+
+    // ✅ NEW: Overload for rollback service - get discount by code only
+    public async Task<DiscountCode?> GetDiscountByCodeAsync(string code)
+    {
+        return await _discountCodes
+            .Find(d => d.Code == code)
             .FirstOrDefaultAsync();
     }
 
@@ -150,5 +159,83 @@ public class OrderRepository : IOrderRepository
         {
             return false;
         }
+    }
+
+    // ✅ NEW: Methods for expired orders cleanup
+    public async Task<List<TicketOrder>> GetExpiredPendingOrdersAsync()
+    {
+        var now = DateTime.UtcNow;
+        var filter = Builders<TicketOrder>.Filter.And(
+            Builders<TicketOrder>.Filter.Eq(o => o.OrderStatus, TicketOrderStatus.Pending),
+            Builders<TicketOrder>.Filter.Lt(o => o.HoldUntil, now)
+        );
+        
+        return await _orders.Find(filter).ToListAsync();
+    }
+
+    public async Task<List<TicketOrder>> GetExpiredPendingOrdersByEventAsync(string eventId)
+    {
+        var now = DateTime.UtcNow;
+        var filter = Builders<TicketOrder>.Filter.And(
+            Builders<TicketOrder>.Filter.Eq(o => o.EventId, eventId),
+            Builders<TicketOrder>.Filter.Eq(o => o.OrderStatus, TicketOrderStatus.Pending),
+            Builders<TicketOrder>.Filter.Lt(o => o.HoldUntil, now)
+        );
+        
+        return await _orders.Find(filter).ToListAsync();
+    }
+
+    public async Task<bool> UpdateOrderStatusAsync(string orderId, string status)
+    {
+        if (!Enum.TryParse<TicketOrderStatus>(status, out var orderStatus))
+            return false;
+
+        var filter = Builders<TicketOrder>.Filter.Eq(o => o.OrderId, orderId);
+        var update = Builders<TicketOrder>.Update.Set(o => o.OrderStatus, orderStatus);
+        
+        var result = await _orders.UpdateOneAsync(filter, update);
+        return result.ModifiedCount > 0;
+    }
+
+    // ✅ NEW: Bulk loading methods to prevent N+1 queries
+    public async Task<List<User>> GetUsersByIdsAsync(List<string> userIds)
+    {
+        if (userIds == null || !userIds.Any())
+            return new List<User>();
+
+        var filter = Builders<User>.Filter.In(u => u.UserId.ToString(), userIds);
+        return await _users.Find(filter).ToListAsync();
+    }
+
+    public async Task<List<Event>> GetEventsByIdsAsync(List<string> eventIds)
+    {
+        if (eventIds == null || !eventIds.Any())
+            return new List<Event>();
+
+        var filter = Builders<Event>.Filter.In(e => e.EventId.ToString(), eventIds);
+        return await _events.Find(filter).ToListAsync();
+    }
+
+    // ✅ NEW: Business validation methods
+    public async Task<List<TicketOrder>> GetPaidOrdersByUserAndEventAsync(string userId, string eventId)
+    {
+        var filter = Builders<TicketOrder>.Filter.And(
+            Builders<TicketOrder>.Filter.Eq(o => o.CustomerId, userId),
+            Builders<TicketOrder>.Filter.Eq(o => o.EventId, eventId),
+            Builders<TicketOrder>.Filter.Eq(o => o.OrderStatus, TicketOrderStatus.Paid)
+        );
+        
+        return await _orders.Find(filter).ToListAsync();
+    }
+
+    public async Task<TicketOrder?> GetPaidOrderByUserAndDiscountAsync(string userId, string discountCode)
+    {
+        var filter = Builders<TicketOrder>.Filter.And(
+            Builders<TicketOrder>.Filter.Eq(o => o.CustomerId, userId),
+            Builders<TicketOrder>.Filter.Eq(o => o.DiscountCode, discountCode),
+            Builders<TicketOrder>.Filter.Eq(o => o.OrderStatus, TicketOrderStatus.Paid)
+        );
+        
+        return await _orders.Find(filter).FirstOrDefaultAsync();
     }
 } 
