@@ -14,5 +14,7 @@ namespace EventService.Application.DTOs.Requests
         public List<string> CategoryIds { get; set; } = new();
         public List<EventContentDto> Contents { get; set; } = new();
         public string? BankAccount { get; set; }
+        public string? BankAccountName { get; set; }
+        public string? BankName { get; set; }
     }
 } 

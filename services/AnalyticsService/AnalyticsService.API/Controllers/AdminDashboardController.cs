@@ -146,6 +146,20 @@ namespace AnalyticsService.API.Controllers
         }
 
         /// <summary>
+        /// Get comprehensive news analytics including approval metrics, growth trends, and top news
+        /// </summary>
+        [HttpGet("news/analytics")]
+        public async Task<IActionResult> GetNewsAnalytics([FromQuery] AnalyticsFilterDto filter)
+        {
+            var result = await _analyticsService.GetNewsAnalyticsAsync(filter);
+            
+            if (result.IsSuccess)
+                return Ok(result);
+            
+            return StatusCode(result.StatusCode, result);
+        }
+
+        /// <summary>
         /// Get real-time system overview for live monitoring
         /// </summary>
         [HttpGet("realtime/overview")]
@@ -175,32 +189,123 @@ namespace AnalyticsService.API.Controllers
             return StatusCode(result.StatusCode, result);
         }
 
+
+
         /// <summary>
-        /// Export admin dashboard data to PDF
+        /// Quick export analytics to CSV with filter only (no need to provide data)
         /// </summary>
-        [HttpPost("dashboard/export/pdf")]
-        public async Task<IActionResult> ExportDashboardToPdf([FromBody] ExportDashboardRequest request)
+        [HttpGet("analytics/export/excel")]
+        public async Task<IActionResult> QuickExportAnalyticsToExcel([FromQuery] string analyticsType, [FromQuery] AnalyticsFilterDto filter, [FromQuery] Language language = Language.Default)
         {
-            var result = await _analyticsService.ExportDashboardToPdfAsync("admin", request.DashboardData);
-            if (result.IsSuccess)
+
+            object analyticsData;
+            
+            switch (analyticsType.ToLower())
             {
-                await _analyticsHubContext.Clients.All.SendAsync("OnDashboardExported", result.Data);
-                return File(result.Data!, "application/pdf", $"admin-dashboard-{DateTime.Now:yyyyMMdd}.pdf");
+                case "users":
+                    var userResult = await _analyticsService.GetUserAnalyticsAsync(filter);
+                    if (!userResult.IsSuccess)
+                        return StatusCode(userResult.StatusCode, userResult);
+                    analyticsData = userResult.Data!;
+                    break;
+                    
+                case "events":
+                    var eventsFilter = new EventAnalyticsFilterDto
+                    {
+                        Period = filter.Period,
+                        CustomStartDate = filter.CustomStartDate,
+                        CustomEndDate = filter.CustomEndDate,
+                        GroupBy = filter.GroupBy
+                    };
+                    var eventResult = await _analyticsService.GetEventAnalyticsAsync(eventsFilter);
+                    if (!eventResult.IsSuccess)
+                        return StatusCode(eventResult.StatusCode, eventResult);
+                    analyticsData = eventResult.Data!;
+                    break;
+                    
+                case "financial":
+                    var financialFilter = new RevenueFilterDto
+                    {
+                        Period = filter.Period,
+                        CustomStartDate = filter.CustomStartDate,
+                        CustomEndDate = filter.CustomEndDate,
+                        GroupBy = filter.GroupBy
+                    };
+                    var financialResult = await _analyticsService.GetFinancialAnalyticsAsync(financialFilter);
+                    if (!financialResult.IsSuccess)
+                        return StatusCode(financialResult.StatusCode, financialResult);
+                    analyticsData = financialResult.Data!;
+                    break;
+                    
+                default:
+                    return BadRequest(new { Error = $"Unsupported analytics type: {analyticsType}" });
             }
+            
+            var result = await _analyticsService.ExportAnalyticsToExcelAsync(analyticsType, analyticsData, language);
+            
+            if (result.IsSuccess)
+                return File(result.Data!, "text/csv", 
+                    $"admin-analytics-{analyticsType}-{DateTime.Now:yyyyMMdd}.csv");
+            
+
             return StatusCode(result.StatusCode, result);
         }
 
         /// <summary>
-        /// Export analytics data to Excel
+        /// Export analytics data to CSV
         /// </summary>
         [HttpPost("analytics/export/excel")]
         public async Task<IActionResult> ExportAnalyticsToExcel([FromBody] ExportAnalyticsRequest request)
         {
-            var result = await _analyticsService.ExportAnalyticsToExcelAsync(request.AnalyticsType, request.AnalyticsData);
+            // If no analytics data provided, fetch fresh data based on type
+            if (request.AnalyticsData == null)
+            {
+                var filter = request.Filter ?? new AnalyticsFilterDto();
+                
+                switch (request.AnalyticsType.ToLower())
+                {
+                    case "users":
+                        var userResult = await _analyticsService.GetUserAnalyticsAsync(filter);
+                        if (userResult.IsSuccess)
+                            request.AnalyticsData = userResult.Data;
+                        break;
+                        
+                    case "events":
+                        var eventsFilter = new EventAnalyticsFilterDto
+                        {
+                            Period = filter.Period,
+                            CustomStartDate = filter.CustomStartDate,
+                            CustomEndDate = filter.CustomEndDate,
+                            GroupBy = filter.GroupBy
+                        };
+                        var eventResult = await _analyticsService.GetEventAnalyticsAsync(eventsFilter);
+                        if (eventResult.IsSuccess)
+                            request.AnalyticsData = eventResult.Data;
+                        break;
+                        
+                    case "financial":
+                        var financialFilter = new RevenueFilterDto
+                        {
+                            Period = filter.Period,
+                            CustomStartDate = filter.CustomStartDate,
+                            CustomEndDate = filter.CustomEndDate,
+                            GroupBy = filter.GroupBy
+                        };
+                        var financialResult = await _analyticsService.GetFinancialAnalyticsAsync(financialFilter);
+                        if (financialResult.IsSuccess)
+                            request.AnalyticsData = financialResult.Data;
+                        break;
+                        
+                    default:
+                        return BadRequest(new { Error = $"Unsupported analytics type: {request.AnalyticsType}" });
+                }
+            }
+            
+            var result = await _analyticsService.ExportAnalyticsToExcelAsync(request.AnalyticsType, request.AnalyticsData!, request.Language);
             
             if (result.IsSuccess)
-                return File(result.Data!, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", 
-                    $"analytics-{request.AnalyticsType}-{DateTime.Now:yyyyMMdd}.xlsx");
+                return File(result.Data!, "text/csv", 
+                    $"admin-analytics-{request.AnalyticsType}-{DateTime.Now:yyyyMMdd}.csv");
             
             return StatusCode(result.StatusCode, result);
         }
@@ -213,16 +318,13 @@ namespace AnalyticsService.API.Controllers
         public RevenueFilterDto ComparisonFilter { get; set; } = new();
     }
 
-    public class ExportDashboardRequest
-    {
-        public object DashboardData { get; set; } = new();
-        public string ExportFormat { get; set; } = "pdf";
-    }
+
 
     public class ExportAnalyticsRequest
     {
         public string AnalyticsType { get; set; } = string.Empty;
-        public object AnalyticsData { get; set; } = new();
-        public string ExportFormat { get; set; } = "excel";
+        public object? AnalyticsData { get; set; }
+        public AnalyticsFilterDto? Filter { get; set; }
+        public SharedPref.Enums.Language Language { get; set; } = SharedPref.Enums.Language.Default;
     }
 } 

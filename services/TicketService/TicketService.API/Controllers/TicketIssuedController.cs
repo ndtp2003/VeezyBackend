@@ -2,12 +2,15 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TicketService.Application.Common;
 using TicketService.Application.DTOs.Responses;
+using TicketService.Application.DTOs.Requests;
 using TicketService.Application.Interfaces;
 //using ZXing;
 using System.Drawing;
 using ZXing.Windows.Compatibility;
-using IdentityService.Application.DTOs.Responses;
 using System.Security.Claims;
+using System.Text.Json;
+using System.Net.Http.Headers;
+//using static TicketService.Application.DTOs.Responses.AIResponseHelper;
 
 namespace TicketService.API.Controllers;
 
@@ -241,6 +244,173 @@ public class TicketIssuedController : ControllerBase
         catch (Exception ex)
         {
             return ApiResponse<QrCodeDetailResponseDto>.Fail("An error occurred while retrieving ticket details");
+        }
+    }
+
+    [HttpPost("checkinbyface")]
+    [Authorize(Roles = "Admin,EventManager,Collaborator")]
+    public async Task<ApiResponse<CheckInByFaceResponse>> CheckInByFace([FromForm] CheckInByFaceRequest request)
+    {
+        try
+        {
+            var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(subClaim))
+            {
+                return ApiResponse<CheckInByFaceResponse>.Fail("Invalid token: missing user id");
+            }
+
+            if (!Guid.TryParse(subClaim, out Guid accountId))
+            {
+                return ApiResponse<CheckInByFaceResponse>.Fail("Invalid token: account id is not a valid GUID");
+            }
+
+            if (!ModelState.IsValid)
+            {
+                return ApiResponse<CheckInByFaceResponse>.Fail("Invalid request");
+            }
+
+            if (request.FaceImage != null && request.FaceImage.Length > 0)
+            {
+                var allowedTypes = new[] { "image/jpeg", "image/jpg", "image/png" };
+                if (!allowedTypes.Contains(request.FaceImage.ContentType?.ToLower()))
+                {
+                    return ApiResponse<CheckInByFaceResponse>.Fail("Only accept JPG, JPEG or PNG");
+                }
+
+                if (request.FaceImage.Length > 5 * 1024 * 1024)
+                {
+                    return ApiResponse<CheckInByFaceResponse>.Fail("Must smaller than 5MB");
+                }
+
+                try
+                {
+                    var faceCheckInResult = await CheckInFaceImageAsync(request.FaceImage, request.EventId);
+
+                    if (faceCheckInResult.Flag && !string.IsNullOrEmpty(faceCheckInResult.Data))
+                    {
+                        var orderId = faceCheckInResult.Data;
+
+                        // Perform face check-in using the identified order ID
+                        var checkInResult = await _ticketIssuedService.CheckInByFaceAsync(accountId, request.EventId, orderId);
+
+                        if (!checkInResult.Success)
+                        {
+                            return ApiResponse<CheckInByFaceResponse>.Fail(checkInResult.Message);
+                        }
+
+                        return ApiResponse<CheckInByFaceResponse>.Succeed(checkInResult.Data, "Face check-in completed successfully");
+                    }
+                    else
+                    {
+                        return ApiResponse<CheckInByFaceResponse>.Fail(faceCheckInResult.Message ?? "Face not recognized for this event");
+                    }
+                }
+                catch (HttpRequestException httpEx)
+                {
+                    return ApiResponse<CheckInByFaceResponse>.Fail("AI service not responding");
+                }
+                catch (Exception ex)
+                {
+                    return ApiResponse<CheckInByFaceResponse>.Fail("An error occurred while processing the face image");
+                }
+            }
+            else
+            {
+                return ApiResponse<CheckInByFaceResponse>.Fail("Face image is required");
+            }
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<CheckInByFaceResponse>.Fail("An error occurred during face check-in");
+        }
+    }
+
+    private async Task<FaceCheckInDto> CheckInFaceImageAsync(IFormFile imageFile, string eventId)
+    {
+        const string aiServiceUrl = "https://lovely-integral-buck.ngrok-free.app/ai/check_in_face"; // ✅ AI Service URL for face check-in identification
+
+        var defaultResponse = new FaceCheckInDto
+        {
+            Flag = false,
+            Code = 500,
+            Message = "An error occurred while processing the face image",
+            Data = null
+        };
+
+        try
+        {
+            using var multipartFormContent = new MultipartFormDataContent();
+            using var memoryStream = new MemoryStream();
+
+            await imageFile.CopyToAsync(memoryStream);
+            memoryStream.Position = 0;
+
+            var streamContent = new StreamContent(memoryStream);
+            streamContent.Headers.ContentDisposition = new ContentDispositionHeaderValue("form-data")
+            {
+                Name = "file",
+                FileName = imageFile.FileName
+            };
+            streamContent.Headers.ContentType = new MediaTypeHeaderValue(imageFile.ContentType ?? "application/octet-stream");
+
+            multipartFormContent.Add(streamContent, "file", imageFile.FileName);
+            multipartFormContent.Add(new StringContent(eventId), "eventId");
+
+            using var httpClient = new HttpClient();
+            httpClient.Timeout = TimeSpan.FromSeconds(30);
+
+            var response = await httpClient.PostAsync(aiServiceUrl, multipartFormContent);
+
+            var jsonResponse = await response.Content.ReadAsStringAsync();
+            var aiResponse = JsonSerializer.Deserialize<AICheckInResponse>(jsonResponse,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            if (response.IsSuccessStatusCode && AIResponseHelper.IsSuccess(aiResponse))
+            {
+                // ✅ SUCCESS: AI found matching face and returned orderId
+                var checkInDto = new FaceCheckInDto
+                {
+                    Flag = true,
+                    Code = 200,
+                    Message = aiResponse?.Message ?? "Face check-in successful",
+                    Data = aiResponse?.OrderId  // This should match the orderId from AI
+                };
+                return checkInDto;
+            }
+            else
+            {
+                // ❌ ERROR: Either HTTP error or AI service error
+                string errorMessage;
+                
+                if (aiResponse != null && !string.IsNullOrEmpty(aiResponse.Error))
+                {
+                    // AI service returned structured error
+                    errorMessage = aiResponse.Error;
+                }
+                else if (!response.IsSuccessStatusCode)
+                {
+                    // HTTP error
+                    errorMessage = $"AI service error: {response.StatusCode} - {jsonResponse}";
+                }
+                else
+                {
+                    // Unknown error format
+                    errorMessage = $"Unexpected AI service response: {jsonResponse}";
+                }
+
+                var checkInDto = new FaceCheckInDto
+                {
+                    Flag = false,
+                    Code = (int)response.StatusCode,
+                    Message = errorMessage,
+                    Data = null
+                };
+                return checkInDto;
+            }
+        }
+        catch (Exception ex)
+        {
+            throw ex;
         }
     }
 

@@ -5,6 +5,7 @@ using Data.Mongo;
 using Data.Mongo.Entities;
 using MongoDB.Driver;
 using TicketService.Domain.Interfaces;
+using System.Linq;
 
 namespace TicketService.Infrastructure.Repositories
 {
@@ -123,6 +124,95 @@ namespace TicketService.Infrastructure.Repositories
         public async Task<Event?> GetEventByIdAsync(string eventId)
         {
             return await _events.Find(e => e.EventId.ToString() == eventId).FirstOrDefaultAsync();
+        }
+
+        // ✅ NEW: Atomic operations to prevent race conditions
+
+        /// <summary>
+        /// Atomically reserve tickets - decreases QuantityAvailable and increases QuantitySold
+        /// Returns true if successful, false if not enough tickets available
+        /// </summary>
+        public async Task<bool> ReserveTicketsAsync(Guid ticketId, int quantity)
+        {
+            var filter = Builders<Ticket>.Filter.And(
+                Builders<Ticket>.Filter.Eq(x => x.TicketId, ticketId),
+                Builders<Ticket>.Filter.Gte(x => x.QuantityAvailable, quantity),
+                Builders<Ticket>.Filter.Eq(x => x.Status, true) // Only active tickets
+            );
+
+            var update = Builders<Ticket>.Update
+                .Inc(x => x.QuantityAvailable, -quantity)
+                .Inc(x => x.QuantitySold, quantity)
+                .Set(x => x.UpdatedAt, DateTime.UtcNow);
+
+            var result = await _tickets.FindOneAndUpdateAsync(filter, update);
+            return result != null; // Success if found and updated
+        }
+
+        /// <summary>
+        /// Atomically restore tickets - increases QuantityAvailable and decreases QuantitySold
+        /// Used for expired orders or failed payments
+        /// </summary>
+        public async Task<bool> RestoreTicketsAsync(Guid ticketId, int quantity)
+        {
+            var filter = Builders<Ticket>.Filter.And(
+                Builders<Ticket>.Filter.Eq(x => x.TicketId, ticketId),
+                Builders<Ticket>.Filter.Gte(x => x.QuantitySold, quantity) // Ensure we don't go negative
+            );
+
+            var update = Builders<Ticket>.Update
+                .Inc(x => x.QuantityAvailable, quantity)
+                .Inc(x => x.QuantitySold, -quantity)
+                .Set(x => x.UpdatedAt, DateTime.UtcNow);
+
+            var result = await _tickets.FindOneAndUpdateAsync(filter, update);
+            return result != null;
+        }
+
+        /// <summary>
+        /// Bulk load tickets by IDs for efficient processing
+        /// </summary>
+        public async Task<List<Ticket>> GetTicketsByIdsAsync(List<Guid> ticketIds)
+        {
+            if (ticketIds == null || !ticketIds.Any())
+                return new List<Ticket>();
+
+            var filter = Builders<Ticket>.Filter.In(t => t.TicketId, ticketIds);
+            return await _tickets.Find(filter).ToListAsync();
+        }
+
+        /// <summary>
+        /// Bulk reserve multiple ticket types atomically
+        /// Returns dictionary with success status for each ticket
+        /// </summary>
+        public async Task<Dictionary<Guid, bool>> BulkReserveTicketsAsync(Dictionary<Guid, int> reservations)
+        {
+            var results = new Dictionary<Guid, bool>();
+
+            foreach (var reservation in reservations)
+            {
+                var success = await ReserveTicketsAsync(reservation.Key, reservation.Value);
+                results[reservation.Key] = success;
+
+                // If any reservation fails, we need to rollback previous ones
+                if (!success)
+                {
+                    // Rollback all successful reservations
+                    foreach (var completed in results.Where(r => r.Value))
+                    {
+                        await RestoreTicketsAsync(completed.Key, reservations[completed.Key]);
+                    }
+                    
+                    // Mark all as failed
+                    foreach (var key in reservations.Keys)
+                    {
+                        results[key] = false;
+                    }
+                    break;
+                }
+            }
+
+            return results;
         }
     }
 } 

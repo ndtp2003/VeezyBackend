@@ -22,6 +22,12 @@ namespace IdentityService.Infrastructure
             services.AddScoped<IJwtService, JwtService>();
             services.AddScoped<IFollowService, FollowService>();
 
+            // ✅ NEW: Register OnlineStatusService
+            services.AddScoped<IOnlineStatusService, OnlineStatusService>();
+
+            // ✅ NEW: Register OnlineStatus Cleanup HostedService
+            services.AddHostedService<OnlineStatusCleanupService>();
+
             return services;
         }
     }

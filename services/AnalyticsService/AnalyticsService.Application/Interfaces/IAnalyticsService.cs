@@ -12,6 +12,7 @@ namespace AnalyticsService.Application.Interfaces
         Task<ApiResponse<UserStatisticsDto>> GetUserAnalyticsAsync(AnalyticsFilterDto filter);
         Task<ApiResponse<EventStatisticsDto>> GetEventAnalyticsAsync(EventAnalyticsFilterDto filter);
         Task<ApiResponse<FinancialOverviewDto>> GetFinancialAnalyticsAsync(RevenueFilterDto filter);
+        Task<ApiResponse<NewsStatisticsDto>> GetNewsAnalyticsAsync(AnalyticsFilterDto filter);
         
         // Event Manager Dashboard Methods
         Task<ApiResponse<EventManagerDashboardDto>> GetEventManagerDashboardAsync(string eventManagerId, DashboardFilterDto filter);
@@ -33,10 +34,14 @@ namespace AnalyticsService.Application.Interfaces
         Task<ApiResponse<PerformanceComparisonDto>> CompareEventManagerPerformanceAsync(string eventManagerId, TimePeriod currentPeriod, TimePeriod comparisonPeriod);
         
         // Export and Reporting
-        Task<ApiResponse<byte[]>> ExportDashboardToPdfAsync(string dashboardType, object dashboardData);
-        Task<ApiResponse<byte[]>> ExportAnalyticsToExcelAsync(string analyticsType, object analyticsData);
+        Task<ApiResponse<byte[]>> ExportDashboardToPdfAsync(string dashboardType, object dashboardData); // Deprecated
+        Task<ApiResponse<byte[]>> ExportAnalyticsToExcelAsync(string analyticsType, object analyticsData, SharedPref.Enums.Language language = SharedPref.Enums.Language.Default);
+        
+        // EventManager-specific Export
+        Task<ApiResponse<byte[]>> ExportEventManagerAnalyticsToExcelAsync(string eventManagerId, string analyticsType, object analyticsData, SharedPref.Enums.Language language = SharedPref.Enums.Language.Default);
         
         // Authorization
         Task<bool> IsEventManagerAuthorizedForEventAsync(string eventManagerId, Guid eventId);
+        Task<string> GetUserIdAsync(string eventManagerId);
     }
 } 

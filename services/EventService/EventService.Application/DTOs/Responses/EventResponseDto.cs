@@ -25,5 +25,7 @@ namespace EventService.Application.DTOs.Responses
         public string CreatedBy { get; set; } = null!;
         public DateTime CreatedAt { get; set; }
         public string? BankAccount { get; set; }
+        public string? BankAccountName { get; set; }
+        public string? BankName { get; set; }
     }
 } 

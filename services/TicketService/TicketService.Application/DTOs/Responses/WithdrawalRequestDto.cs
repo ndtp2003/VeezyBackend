@@ -8,6 +8,8 @@ namespace TicketService.Application.DTOs.Responses
         public Guid EventId { get; set; }
         public string EventName { get; set; } = null!;
         public string BankAccount { get; set; } = null!; // Bank account from Event entity
+        public string BankAccountName { get; set; } = null!; // Bank account name from Event entity
+        public string BankName { get; set; } = null!; // Bank name from Event entity
         public decimal Amount { get; set; }
         public string TransactionDescription { get; set; } = null!;
         public string TransactionStatus { get; set; } = null!; // Pending, Processing, Paid, Rejected
@@ -33,6 +35,8 @@ namespace TicketService.Application.DTOs.Responses
         public Guid EventId { get; set; }
         public string EventName { get; set; } = null!;
         public string BankAccount { get; set; } = null!;
+        public string BankAccountName { get; set; } = null!;
+        public string BankName { get; set; } = null!;
         public Guid EventManagerId { get; set; }
         public string EventManagerName { get; set; } = null!;
         public decimal TotalRevenue { get; set; }

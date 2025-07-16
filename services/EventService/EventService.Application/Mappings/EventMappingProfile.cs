@@ -35,7 +35,9 @@ namespace EventService.Application.Mappings
                 IsCancelled = @event.IsCancelled,
                 CreatedBy = @event.CreatedBy,
                 CreatedAt = @event.GetCreatedAtInVietnamTime(),
-                BankAccount = @event.BankAccount
+                BankAccount = @event.BankAccount,
+                BankAccountName = @event.BankAccountName,
+                BankName = @event.BankName
             };
         }
 

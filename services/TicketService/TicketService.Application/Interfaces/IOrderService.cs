@@ -13,4 +13,6 @@ public interface IOrderService
     Task<ApiResponse<OrderResponse>> CreateAsync(CreateOrderRequest request);
     Task<ApiResponse<OrderResponse>> UpdateStatusAsync(string id, string status);
     Task<ApiResponse<bool>> DeleteAsync(string id);
+    Task<ApiResponse<bool>> CreateFaceLogAsync(FaceLogRequest request);
+    Task<ApiResponse<string>> GetUserIdByAccountIdAsync(Guid accountId);
 } 

@@ -9,7 +9,7 @@ namespace AnalyticsService.Application.Interfaces
         // System Overview Data
         Task<SystemOverviewDto> GetSystemOverviewAsync(DateTime startDate, DateTime endDate);
         Task<List<RevenueByPeriodDto>> GetRevenueTimelineAsync(DateTime startDate, DateTime endDate, GroupBy groupBy);
-        Task<List<TopEventRevenueDto>> GetTopEventsByRevenueAsync(DateTime startDate, DateTime endDate, int limit = 10);
+        Task<List<TopEventRevenueDto>> GetTopEventsByRevenueAsync(DateTime startDate, DateTime endDate, int limit = 3);
         
         // User Analytics
         Task<UserGrowthDto> GetUserGrowthAsync(DateTime startDate, DateTime endDate, GroupBy groupBy);
@@ -20,7 +20,7 @@ namespace AnalyticsService.Application.Interfaces
         Task<EventOverviewDto> GetEventOverviewAsync(DateTime startDate, DateTime endDate);
         Task<List<EventByStatusDto>> GetEventsByStatusAsync(DateTime startDate, DateTime endDate);
         Task<List<EventByCategoryDto>> GetEventsByCategoryAsync(DateTime startDate, DateTime endDate);
-        Task<List<EventPerformanceDto>> GetTopPerformingEventsAsync(DateTime startDate, DateTime endDate, int limit = 10);
+        Task<List<EventPerformanceDto>> GetTopPerformingEventsAsync(DateTime startDate, DateTime endDate, int limit = 3);
         Task<EventApprovalMetricsDto> GetEventApprovalMetricsAsync(DateTime startDate, DateTime endDate);
         
         // Platform Financial Data
@@ -28,21 +28,30 @@ namespace AnalyticsService.Application.Interfaces
         Task<WithdrawalStatisticsDto> GetWithdrawalStatisticsAsync(DateTime startDate, DateTime endDate);
         Task<PlatformFeeBreakdownDto> GetPlatformFeeBreakdownAsync(DateTime startDate, DateTime endDate);
         
+        // News Analytics
+        Task<NewsOverviewDto> GetNewsOverviewAsync(DateTime startDate, DateTime endDate);
+        Task<List<NewsByStatusDto>> GetNewsByStatusAsync(DateTime startDate, DateTime endDate);
+        Task<List<NewsByEventDto>> GetNewsByEventAsync(DateTime startDate, DateTime endDate, int limit = 5);
+        Task<List<NewsByAuthorDto>> GetNewsByAuthorAsync(DateTime startDate, DateTime endDate, int limit = 5);
+        Task<List<RecentNewsDto>> GetRecentNewsAsync(DateTime startDate, DateTime endDate, int limit = 5);
+        Task<NewsApprovalMetricsDto> GetNewsApprovalMetricsAsync(DateTime startDate, DateTime endDate);
+        Task<List<NewsGrowthByPeriodDto>> GetNewsGrowthAsync(DateTime startDate, DateTime endDate, GroupBy groupBy);
+        
         // Event Manager Specific Data
         Task<EventManagerOverviewDto> GetEventManagerOverviewAsync(string eventManagerId, DateTime startDate, DateTime endDate);
         Task<List<RevenueByEventDto>> GetEventManagerRevenueAsync(string eventManagerId, DateTime startDate, DateTime endDate);
         Task<TicketStatisticsDto> GetEventManagerTicketStatsAsync(string eventManagerId, DateTime startDate, DateTime endDate);
         Task<List<UpcomingEventDto>> GetEventManagerUpcomingEventsAsync(string eventManagerId);
-        Task<List<EventManagerActivityDto>> GetEventManagerActivitiesAsync(string eventManagerId, DateTime startDate, DateTime endDate, int limit = 50);
+        Task<List<EventManagerActivityDto>> GetEventManagerActivitiesAsync(string eventManagerId, DateTime startDate, DateTime endDate, int limit = 20);
         
         // Event-Specific Data
         Task<RevenueByEventDto> GetEventRevenueAsync(Guid eventId, DateTime startDate, DateTime endDate);
         Task<TicketStatisticsDto> GetEventTicketStatsAsync(Guid eventId, DateTime startDate, DateTime endDate);
-        Task<List<EventManagerActivityDto>> GetEventActivitiesAsync(Guid eventId, DateTime startDate, DateTime endDate, int limit = 100);
+        Task<List<EventManagerActivityDto>> GetEventActivitiesAsync(Guid eventId, DateTime startDate, DateTime endDate, int limit = 20);
         
         // Recent Activities
-        Task<List<RecentActivityDto>> GetRecentSystemActivitiesAsync(int limit = 20);
-        Task<List<EventManagerActivityDto>> GetRecentEventManagerActivitiesAsync(string eventManagerId, int limit = 20);
+        Task<List<RecentActivityDto>> GetRecentSystemActivitiesAsync(int limit = 5);
+        Task<List<EventManagerActivityDto>> GetRecentEventManagerActivitiesAsync(string eventManagerId, int limit = 5);
         
         // Helper Methods
         Task<bool> IsEventManagerAuthorizedForEventAsync(string eventManagerId, Guid eventId);
@@ -63,5 +72,7 @@ namespace AnalyticsService.Application.Interfaces
             DateTime startDate, 
             DateTime endDate, 
             Dictionary<string, object>? parameters = null);
+
+        Task<string> GetUserIdAsync(string eventManagerId);
     }
 } 

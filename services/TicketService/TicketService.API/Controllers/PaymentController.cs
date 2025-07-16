@@ -23,6 +23,7 @@ public class PaymentController : ControllerBase
     private readonly IVnPayService _vnPayService;
     private readonly ITicketIssuedService _ticketIssuedService;
     private readonly IFundService _fundService;
+    private readonly IPaymentRollbackService _rollbackService; // ✅ NEW: Rollback service
 
     public PaymentController(
         IPaymentService paymentService, 
@@ -31,7 +32,8 @@ public class PaymentController : ControllerBase
         IConfiguration configuration,
         IVnPayService vnPayService,
         ITicketIssuedService ticketIssuedService,
-        IFundService fundService)
+        IFundService fundService,
+        IPaymentRollbackService rollbackService) // ✅ NEW: Inject rollback service
     {
         _paymentService = paymentService;
         _orderService = orderService;
@@ -40,6 +42,7 @@ public class PaymentController : ControllerBase
         _vnPayService = vnPayService;
         _ticketIssuedService = ticketIssuedService;
         _fundService = fundService;
+        _rollbackService = rollbackService; // ✅ NEW: Assign rollback service
     }
 
     /*    [HttpPost("test-qr")]
@@ -141,8 +144,8 @@ public class PaymentController : ControllerBase
             return await ProcessFreeOrder(orderId);
         }
 
-        // Normal payment flow for paid tickets
-        var url = _vnPayService.CreatePaymentVnPayAsync(orderId, HttpContext);
+        // Normal payment flow for paid tickets - ✅ EXTENDED HOLDUNTIL SOLUTION
+        var url = await _vnPayService.CreatePaymentVnPayAsync(orderId, HttpContext);
         return Ok(new { paymentUrl = url });
     }
 
@@ -259,11 +262,14 @@ public class PaymentController : ControllerBase
         // Check if payment was successful
         if (response.Success != true || response.PaymentId == "0")
         {
-            // Payment failed - update order status and return error
+            // ✅ ENHANCED: Payment failed - use rollback service to restore inventory and discount
             if (!string.IsNullOrEmpty(orderCode))
             {
-                await _orderService.UpdateStatusAsync(orderCode, "Failed");
+                // Use rollback service to handle failed payment comprehensively
+                var rollbackReason = $"VNPay payment failed. VnPayResponseCode: {response.VnPayResponseCode}, TransactionId: {response.TransactionId}";
+                var rollbackSuccess = await _rollbackService.RollbackFailedPaymentAsync(orderCode, rollbackReason);
 
+                // Create failed payment record for tracking
                 var failedPayment = new PaymentFinalResponse
                 {
                     OrderId = orderCode,
@@ -275,6 +281,12 @@ public class PaymentController : ControllerBase
                 };
 
                 await _paymentService.CreatePaymentVnPayAsync(failedPayment);
+
+                // Log rollback result
+                if (!rollbackSuccess)
+                {
+                    Console.WriteLine($"WARNING: Rollback failed for order {orderCode}. Manual intervention may be required.");
+                }
             }
 
             return Content(CreateSimpleCallbackHtml("error", $"Payment failed: {response.OrderDescription}"), "text/html");
@@ -367,7 +379,21 @@ public class PaymentController : ControllerBase
         var generateTickets = await _ticketIssuedService.GenerateTicketsAsync(orderCode);
         if (!generateTickets.Success)
         {
-            return Content(CreateSimpleCallbackHtml("error", $"Payment successful but failed to generate tickets: {generateTickets.Message}"), "text/html");
+            // ✅ CRITICAL: Payment successful but ticket generation failed
+            // This requires special handling as user has already paid
+            var rollbackReason = $"Ticket generation failed after successful payment. Error: {generateTickets.Message}";
+            var rollbackSuccess = await _rollbackService.RollbackTicketGenerationFailureAsync(
+                orderCode, 
+                payment.TransactionCode, 
+                rollbackReason
+            );
+
+            if (!rollbackSuccess)
+            {
+                Console.WriteLine($"CRITICAL ERROR: Failed to handle ticket generation failure rollback for order {orderCode}");
+            }
+
+            return Content(CreateSimpleCallbackHtml("error", $"Payment successful but failed to generate tickets: {generateTickets.Message}. Support team has been notified."), "text/html");
         }
 
         // SUCCESS - Send success message to parent window
@@ -421,10 +447,12 @@ public class PaymentController : ControllerBase
         // Check if payment was successful
         if (response.Success != true || response.PaymentId == "0")
         {
-            // Payment failed - update order status and return error
+            // ✅ ENHANCED: Payment failed - use rollback service to restore inventory and discount
             if (!string.IsNullOrEmpty(orderCode))
             {
-                await _orderService.UpdateStatusAsync(orderCode, "Failed");
+                // Use rollback service to handle failed payment comprehensively
+                var rollbackReason = $"VNPay payment failed. VnPayResponseCode: {response.VnPayResponseCode}, TransactionId: {response.TransactionId}";
+                var rollbackSuccess = await _rollbackService.RollbackFailedPaymentAsync(orderCode, rollbackReason);
                 
                 // Create failed payment record for tracking
                 var failedPayment = new PaymentFinalResponse
@@ -438,6 +466,12 @@ public class PaymentController : ControllerBase
                 };
                 
                 await _paymentService.CreatePaymentVnPayAsync(failedPayment);
+
+                // Log rollback result
+                if (!rollbackSuccess)
+                {
+                    Console.WriteLine($"WARNING: Rollback failed for order {orderCode}. Manual intervention may be required.");
+                }
             }
             
             return ApiResponse<PaymentFinalResponse>.Fail($"Payment failed: {response.OrderDescription}");
@@ -532,7 +566,21 @@ public class PaymentController : ControllerBase
         var generateTickets = await _ticketIssuedService.GenerateTicketsAsync(orderCode);
         if (!generateTickets.Success)
         {
-            return ApiResponse<PaymentFinalResponse>.Fail($"Payment successful but failed to generate tickets: {generateTickets.Message}");
+            // ✅ CRITICAL: Payment successful but ticket generation failed
+            // This requires special handling as user has already paid
+            var rollbackReason = $"Ticket generation failed after successful payment. Error: {generateTickets.Message}";
+            var rollbackSuccess = await _rollbackService.RollbackTicketGenerationFailureAsync(
+                orderCode, 
+                payment.TransactionCode, 
+                rollbackReason
+            );
+
+            if (!rollbackSuccess)
+            {
+                Console.WriteLine($"CRITICAL ERROR: Failed to handle ticket generation failure rollback for order {orderCode}");
+            }
+
+            return ApiResponse<PaymentFinalResponse>.Fail($"Payment successful but failed to generate tickets: {generateTickets.Message}. Support team has been notified.");
         }
 
         return createPayment;
