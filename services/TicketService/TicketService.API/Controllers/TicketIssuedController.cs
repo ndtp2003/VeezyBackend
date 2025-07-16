@@ -10,6 +10,7 @@ using ZXing.Windows.Compatibility;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Net.Http.Headers;
+//using static TicketService.Application.DTOs.Responses.AIResponseHelper;
 
 namespace TicketService.API.Controllers;
 
@@ -326,7 +327,7 @@ public class TicketIssuedController : ControllerBase
 
     private async Task<FaceCheckInDto> CheckInFaceImageAsync(IFormFile imageFile, string eventId)
     {
-        const string aiServiceUrl = ""; // AI service URL for face check-in identification
+        const string aiServiceUrl = "https://lovely-integral-buck.ngrok-free.app/ai/check_in_face"; // ✅ AI Service URL for face check-in identification
 
         var defaultResponse = new FaceCheckInDto
         {
@@ -360,30 +361,48 @@ public class TicketIssuedController : ControllerBase
 
             var response = await httpClient.PostAsync(aiServiceUrl, multipartFormContent);
 
-            if (response.IsSuccessStatusCode)
+            var jsonResponse = await response.Content.ReadAsStringAsync();
+            var aiResponse = JsonSerializer.Deserialize<AICheckInResponse>(jsonResponse,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            if (response.IsSuccessStatusCode && AIResponseHelper.IsSuccess(aiResponse))
             {
-                var jsonResponse = await response.Content.ReadAsStringAsync();
-
-                var aiResponse = JsonSerializer.Deserialize<FaceCheckInFromAIResponse>(jsonResponse,
-                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-
+                // ✅ SUCCESS: AI found matching face and returned orderId
                 var checkInDto = new FaceCheckInDto
                 {
-                    Flag = aiResponse?.CheckInSuccessful ?? false,
-                    Code = aiResponse?.CheckInSuccessful == true ? 200 : 404,
-                    Message = aiResponse?.Message ?? "Face recognition completed",
-                    Data = aiResponse?.OrderId
+                    Flag = true,
+                    Code = 200,
+                    Message = aiResponse?.Message ?? "Face check-in successful",
+                    Data = aiResponse?.OrderId  // This should match the orderId from AI
                 };
                 return checkInDto;
             }
             else
             {
-                var errorContent = await response.Content.ReadAsStringAsync();
+                // ❌ ERROR: Either HTTP error or AI service error
+                string errorMessage;
+                
+                if (aiResponse != null && !string.IsNullOrEmpty(aiResponse.Error))
+                {
+                    // AI service returned structured error
+                    errorMessage = aiResponse.Error;
+                }
+                else if (!response.IsSuccessStatusCode)
+                {
+                    // HTTP error
+                    errorMessage = $"AI service error: {response.StatusCode} - {jsonResponse}";
+                }
+                else
+                {
+                    // Unknown error format
+                    errorMessage = $"Unexpected AI service response: {jsonResponse}";
+                }
+
                 var checkInDto = new FaceCheckInDto
                 {
                     Flag = false,
                     Code = (int)response.StatusCode,
-                    Message = errorContent,
+                    Message = errorMessage,
                     Data = null
                 };
                 return checkInDto;

@@ -66,21 +66,33 @@ public class OrderService : IOrderService
             var customers = await _orderRepository.GetUsersByIdsAsync(customerIds);
             var events = await _orderRepository.GetEventsByIdsAsync(eventIds);
 
-            // ✅ BULK LOADING: Map orders to responses using in-memory data
-            var orderResponses = new List<OrderResponse>();
-            foreach (var order in orders)
+                    // ✅ BULK LOADING: Map orders to responses using in-memory data
+        var orderResponses = new List<OrderResponse>();
+        foreach (var order in orders)
+        {
+            var orderResponse = _mapper.Map<OrderResponse>(order);
+            
+            // ✅ FIX: Parse CustomerId to Guid for direct comparison (avoid .ToString() in LINQ)
+            User? customer = null;
+            if (Guid.TryParse(order.CustomerId, out var customerGuid))
             {
-                var orderResponse = _mapper.Map<OrderResponse>(order);
-                
-                // Find customer and event from bulk-loaded data
-                var customer = customers.FirstOrDefault(x => x.UserId.ToString() == order.CustomerId);
-                orderResponse.CustomerName = customer?.FullName ?? "Unknown Customer";
-                
-                var eventDetail = events.FirstOrDefault(x => x.EventId.ToString() == order.EventId);
-                orderResponse.EventName = eventDetail?.EventName ?? "Unknown Event";
-                
-                orderResponses.Add(orderResponse);
+                customer = customers.FirstOrDefault(x => x.UserId == customerGuid);
             }
+            orderResponse.CustomerName = customer?.FullName ?? "Unknown Customer";
+            
+            // ✅ FIX: Parse EventId to Guid for comparison
+            if (Guid.TryParse(order.EventId, out var eventGuid))
+            {
+                var eventDetail = events.FirstOrDefault(x => x.EventId == eventGuid);
+                orderResponse.EventName = eventDetail?.EventName ?? "Unknown Event";
+            }
+            else
+            {
+                orderResponse.EventName = "Unknown Event";
+            }
+            
+            orderResponses.Add(orderResponse);
+        }
 
             var response = new PaginatedResponseDto<OrderResponse>(
                 orderResponses,
@@ -555,6 +567,21 @@ public class OrderService : IOrderService
         catch (Exception ex)
         {
             return ApiResponse<bool>.Fail(ex.Message);
+        }
+    }
+
+    public async Task<ApiResponse<string>> GetUserIdByAccountIdAsync(Guid accountId)
+    {
+        try
+        {
+            var userId = await _orderRepository.GetUserIdByAccountIdAsync(accountId);
+            if (userId == null)
+                return ApiResponse<string>.Fail("User not found");
+            return ApiResponse<string>.Succeed(userId.ToString());
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<string>.Fail(ex.Message);
         }
     }
 } 

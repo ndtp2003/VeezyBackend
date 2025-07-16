@@ -6,6 +6,8 @@ using TicketService.Application.Interfaces;
 using TicketService.Application.Common;
 using System.Text.Json;
 using System.Net.Http.Headers;
+using System.Security.Claims;
+//using static TicketService.Application.DTOs.Responses.AIResponseHelper;
 
 namespace TicketService.API.Controllers;
 
@@ -57,6 +59,22 @@ public class OrderController : ControllerBase
     {
         try
         {
+            // ✅ SECURITY: Get customerId from JWT token
+            var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(subClaim))
+            {
+                return ApiResponse<OrderResponse>.Fail("Invalid token: missing user id");
+            }
+
+            if (!Guid.TryParse(subClaim, out Guid customerId))
+            {
+                return ApiResponse<OrderResponse>.Fail("Invalid token: user id is not a valid GUID");
+            }
+
+            var userId = await _orderService.GetUserIdByAccountIdAsync(customerId);
+            // Override CustomerId from token for security
+            request.CustomerId = userId.Data;
+
             if (!ModelState.IsValid)
             {
                 return ApiResponse<OrderResponse>.Fail("Invalid Request");
@@ -144,7 +162,7 @@ public class OrderController : ControllerBase
 
     private async Task<FaceDto> GetFaceEmbeddingAsync(IFormFile imageFile, string eventId)
     {
-        const string aiServiceUrl = "";
+        const string aiServiceUrl = "https://lovely-integral-buck.ngrok-free.app/ai/buy_ticket_enroll_face";
         var jsonContent = new FaceDto
         {
             Flag = false,
@@ -172,28 +190,48 @@ public class OrderController : ControllerBase
             using var httpClient = new HttpClient();
             httpClient.Timeout = TimeSpan.FromSeconds(30); // Set timeout
             var response = await httpClient.PostAsync(aiServiceUrl, multipartFormContent);
-            if (response.IsSuccessStatusCode)
+            var jsonResponse = await response.Content.ReadAsStringAsync();
+            var aiResponse = JsonSerializer.Deserialize<AIBuyTicketResponse>(jsonResponse,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            if (response.IsSuccessStatusCode && AIResponseHelper.IsSuccess(aiResponse))
             {
-                var jsonResponse = await response.Content.ReadAsStringAsync();
-                var embeddingResponse = JsonSerializer.Deserialize<EmbeddingResponse>(jsonResponse,
-                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                // ✅ SUCCESS: AI returned embedding
                 var faceDto = new FaceDto
                 {
                     Flag = true,
                     Code = 200,
-                    Message = "Face embedding retrieved successfully",
-                    Data = embeddingResponse?.Embedding
+                    Message = aiResponse?.Message ?? "Face embedding retrieved successfully",
+                    Data = aiResponse?.Embedding
                 };
                 return faceDto;
             }
             else
             {
-                var errorContent = await response.Content.ReadAsStringAsync();
+                // ❌ ERROR: Either HTTP error or AI service error
+                string errorMessage;
+                
+                if (aiResponse != null && !string.IsNullOrEmpty(aiResponse.Error))
+                {
+                    // AI service returned structured error
+                    errorMessage = aiResponse.Error;
+                }
+                else if (!response.IsSuccessStatusCode)
+                {
+                    // HTTP error
+                    errorMessage = $"AI service error: {response.StatusCode} - {jsonResponse}";
+                }
+                else
+                {
+                    // Unknown error format
+                    errorMessage = $"Unexpected AI service response: {jsonResponse}";
+                }
+
                 var faceDto = new FaceDto
                 {
                     Flag = false,
                     Code = (int)response.StatusCode,
-                    Message = $"{errorContent}",
+                    Message = errorMessage,
                     Data = null
                 };
                 return faceDto;

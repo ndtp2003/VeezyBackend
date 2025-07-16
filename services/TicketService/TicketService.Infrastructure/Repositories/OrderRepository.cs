@@ -203,7 +203,20 @@ public class OrderRepository : IOrderRepository
         if (userIds == null || !userIds.Any())
             return new List<User>();
 
-        var filter = Builders<User>.Filter.In(u => u.UserId.ToString(), userIds);
+        // ✅ FIX: Convert string IDs to Guid before filtering
+        var validUserIds = new List<Guid>();
+        foreach (var userIdStr in userIds)
+        {
+            if (Guid.TryParse(userIdStr, out var userGuid))
+            {
+                validUserIds.Add(userGuid);
+            }
+        }
+
+        if (!validUserIds.Any())
+            return new List<User>();
+
+        var filter = Builders<User>.Filter.In(u => u.UserId, validUserIds);
         return await _users.Find(filter).ToListAsync();
     }
 
@@ -212,7 +225,20 @@ public class OrderRepository : IOrderRepository
         if (eventIds == null || !eventIds.Any())
             return new List<Event>();
 
-        var filter = Builders<Event>.Filter.In(e => e.EventId.ToString(), eventIds);
+        // ✅ FIX: Convert string IDs to Guid before filtering
+        var validEventIds = new List<Guid>();
+        foreach (var eventIdStr in eventIds)
+        {
+            if (Guid.TryParse(eventIdStr, out var eventGuid))
+            {
+                validEventIds.Add(eventGuid);
+            }
+        }
+
+        if (!validEventIds.Any())
+            return new List<Event>();
+
+        var filter = Builders<Event>.Filter.In(e => e.EventId, validEventIds);
         return await _events.Find(filter).ToListAsync();
     }
 
@@ -237,5 +263,10 @@ public class OrderRepository : IOrderRepository
         );
         
         return await _orders.Find(filter).FirstOrDefaultAsync();
+    }
+    public async Task<string> GetUserIdByAccountIdAsync(Guid accountId)
+    {
+        var user = await _users.Find(u => u.AccountId == accountId.ToString()).FirstOrDefaultAsync();
+        return user?.UserId.ToString() ?? string.Empty;
     }
 } 
