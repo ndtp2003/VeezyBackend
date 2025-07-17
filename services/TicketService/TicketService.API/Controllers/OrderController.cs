@@ -325,10 +325,10 @@ public class OrderController : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<ApiResponse<OrderResponse>> UpdateStatus(string id, [FromBody] UpdateOrderStatusRequest request)
     {
-        var result = await _orderService.UpdateStatusAsync(id, request.Status);
+        var result = await _orderService.UpdateStatusAsync(id, request.Status.ToString());
         if (result.Success)
         {
-            await _hubContext.Clients.All.SendAsync("OnOrderStatusUpdated", result.Data);
+            await _hubContext.Clients.All.SendAsync("OnOrderStatusUpdated", id.ToString(), request.Status.ToString());
         }
         return result;
     }

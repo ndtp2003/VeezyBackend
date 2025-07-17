@@ -14,6 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="..\ChatService.Application\ChatService.Application.csproj" />
     <ProjectReference Include="..\ChatService.Infrastructure\ChatService.Infrastructure.csproj" />
+    <ProjectReference Include="../../../building-blocks/SharedPref/SharedPref.csproj" />
   </ItemGroup>
 
 </Project>
