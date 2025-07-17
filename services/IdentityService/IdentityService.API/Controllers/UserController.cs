@@ -150,7 +150,7 @@ namespace IdentityService.API.Controllers
 
             var result = await _userService.UpdateUserAsync(userId, updateDto);
             if (result.Flag)
-                await _hubContext.Clients.User(userId.ToString()).SendAsync("UserUpdated", updateDto);
+                await _hubContext.Clients.All.SendAsync("UserUpdated", updateDto);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -198,7 +198,7 @@ namespace IdentityService.API.Controllers
         {
             var result = await _userService.UpdateAvatarUrlAsync(userId, avatarFile);
             if (result.Flag)
-                await _hubContext.Clients.User(userId.ToString()).SendAsync("UserAvatarUpdated", result.Data);
+                await _hubContext.Clients.All.SendAsync("UserAvatarUpdated", result.Data);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
