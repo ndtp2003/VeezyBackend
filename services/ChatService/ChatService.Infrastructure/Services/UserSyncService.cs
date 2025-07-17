@@ -48,32 +48,40 @@ namespace ChatService.Infrastructure.Services
                 }
                 Console.WriteLine($"[UserSync] accountId từ user: {accountId} (type: {accountId?.GetType()})");
 
+                // Convert accountId sang Guid để so sánh đúng kiểu
+                Guid guidAccountId;
+                if (!Guid.TryParse(accountId, out guidAccountId))
+                {
+                    Console.WriteLine($"[UserSync] accountId không hợp lệ: {accountId}");
+                    return null;
+                }
+
                 // Log toàn bộ AccountId của account
                 var allAccounts = await accountsCollection.Find(_ => true).ToListAsync();
                 Console.WriteLine($"[UserSync] Danh sách tất cả AccountId trong Accounts:");
                 foreach (var acc in allAccounts)
                 {
                     var accId = acc.Contains("AccountId") ? acc["AccountId"].ToString() : "null";
-                    Console.WriteLine($"  - AccountId: '{accId}' == '{accountId}' ? {accId == accountId}");
+                    Console.WriteLine($"  - AccountId: '{accId}' == '{guidAccountId}' ? {accId == guidAccountId.ToString()}");
                 }
 
-                // Truy vấn account theo AccountId (chuẩn)
-                var filterAccountId = Builders<BsonDocument>.Filter.Eq("AccountId", accountId);
+                // Truy vấn account theo _id (dùng string)
+                var filterAccountId = Builders<BsonDocument>.Filter.Eq("_id", accountId);
                 var account = await accountsCollection.Find(filterAccountId).FirstOrDefaultAsync();
                 if (account == null)
                 {
                     // Thử truy vấn bằng regex nếu không tìm thấy
-                    var regexFilter = Builders<BsonDocument>.Filter.Regex("AccountId", new BsonRegularExpression(accountId, "i"));
+                    var regexFilter = Builders<BsonDocument>.Filter.Regex("_id", new BsonRegularExpression(accountId, "i"));
                     var accountRegex = await accountsCollection.Find(regexFilter).FirstOrDefaultAsync();
                     if (accountRegex != null)
                     {
                         account = accountRegex;
-                        Console.WriteLine($"[UserSync] Tìm thấy account với AccountId (regex): {accountId}");
+                        Console.WriteLine($"[UserSync] Tìm thấy account với _id (regex): {accountId}");
                     }
                 }
                 if (account == null)
                 {
-                    Console.WriteLine($"[UserSync] Không tìm thấy account với AccountId={accountId} cho user {userId}");
+                    Console.WriteLine($"[UserSync] Không tìm thấy account với _id={accountId} cho user {userId}");
                     return null;
                 }
 

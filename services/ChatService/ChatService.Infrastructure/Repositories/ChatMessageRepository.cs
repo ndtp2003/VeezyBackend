@@ -27,7 +27,7 @@ namespace ChatService.Infrastructure.Repositories
         public async Task<List<ChatMessage>> GetByRoomIdAsync(string roomId, int skip, int take)
         {
             var filter = Builders<ChatMessage>.Filter.And(
-                Builders<ChatMessage>.Filter.Eq(m => m.RoomId.ToString(), roomId),
+                Builders<ChatMessage>.Filter.Eq(m => m.RoomId, roomId),
                 Builders<ChatMessage>.Filter.Eq(m => m.IsDeleted, false)
             );
             return await _messages.Find(filter)
@@ -60,7 +60,7 @@ namespace ChatService.Infrastructure.Repositories
         public async Task<bool> MarkRoomMessagesAsReadAsync(string roomId, string userId)
         {
             var filter = Builders<ChatMessage>.Filter.And(
-                Builders<ChatMessage>.Filter.Eq(m => m.RoomId.ToString(), roomId),
+                Builders<ChatMessage>.Filter.Eq(m => m.RoomId, roomId),
                 Builders<ChatMessage>.Filter.Not(Builders<ChatMessage>.Filter.AnyEq("ReadByUserIds", userId))
             );
             var update = Builders<ChatMessage>.Update.AddToSet(m => m.ReadByUserIds, userId);
@@ -71,7 +71,7 @@ namespace ChatService.Infrastructure.Repositories
         public async Task<List<ChatMessage>> GetUnreadMessagesAsync(string roomId, string userId)
         {
             var filter = Builders<ChatMessage>.Filter.And(
-                Builders<ChatMessage>.Filter.Eq(m => m.RoomId.ToString(), roomId),
+                Builders<ChatMessage>.Filter.Eq(m => m.RoomId, roomId),
                 Builders<ChatMessage>.Filter.Not(Builders<ChatMessage>.Filter.AnyEq("ReadByUserIds", userId)),
                 Builders<ChatMessage>.Filter.Eq(m => m.IsDeleted, false)
             );
@@ -81,7 +81,7 @@ namespace ChatService.Infrastructure.Repositories
         public async Task<int> GetUnreadCountAsync(string roomId, string userId)
         {
             var filter = Builders<ChatMessage>.Filter.And(
-                Builders<ChatMessage>.Filter.Eq(m => m.RoomId.ToString(), roomId),
+                Builders<ChatMessage>.Filter.Eq(m => m.RoomId, roomId),
                 Builders<ChatMessage>.Filter.Ne(m => m.SenderUserId, userId),
                 Builders<ChatMessage>.Filter.Not(Builders<ChatMessage>.Filter.AnyEq("ReadByUserIds", userId)),
                 Builders<ChatMessage>.Filter.Eq(m => m.IsDeleted, false)
@@ -113,7 +113,7 @@ namespace ChatService.Infrastructure.Repositories
         public async Task<ChatMessage?> GetLastMessageAsync(string roomId)
         {
             var filter = Builders<ChatMessage>.Filter.And(
-                Builders<ChatMessage>.Filter.Eq(m => m.RoomId.ToString(), roomId),
+                Builders<ChatMessage>.Filter.Eq(m => m.RoomId, roomId),
                 Builders<ChatMessage>.Filter.Eq(m => m.IsDeleted, false)
             );
             return await _messages.Find(filter)
