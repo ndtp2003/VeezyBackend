@@ -312,6 +312,10 @@ namespace IdentityService.API.Controllers
 
                 var result = await _accountService.UpdateFaceAsync(updateFaceDto);
 
+                if (result.Flag)
+                {
+                    await _hubContext.Clients.User(subClaim).SendAsync("UserFaceUpdated", updateFaceDto);
+                }
                 if (!result.Flag)
                 {
                     return StatusCode(result.Code, result);
@@ -620,6 +624,12 @@ namespace IdentityService.API.Controllers
             }
 
             var result = await _accountService.CreateAdminAsync(registerDto);
+            if (result.Flag)
+            {
+                var accountId = result.Data?.Account?.AccountId;
+                if (accountId != null)
+                    await _hubContext.Clients.All.SendAsync("AdminCreated", accountId);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -637,6 +647,12 @@ namespace IdentityService.API.Controllers
             }
 
             var result = await _accountService.CreateCollaboratorAsync(registerDto);
+            if (result.Flag)
+            {
+                var accountId = result.Data?.AccountId;
+                if (accountId != null)
+                    await _hubContext.Clients.All.SendAsync("CollaboratorCreated", accountId);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -1126,6 +1142,10 @@ namespace IdentityService.API.Controllers
             }
 
             var result = await _userService.UpdateUserConfigAsync(user.UserId, configDto);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.User(subClaim).SendAsync("UserConfigUpdated", configDto);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -1156,6 +1176,10 @@ namespace IdentityService.API.Controllers
             }
 
             var result = await _userService.UpdateAvatarUrlAsync(user.UserId, avatarFile);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.User(subClaim).SendAsync("UserAvatarUpdated", result.Data);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -1174,6 +1198,10 @@ namespace IdentityService.API.Controllers
         public async Task<ActionResult<ApiResponse<string>>> UpdateAvatar(Guid userId, IFormFile avatarFile)
         {
             var result = await _userService.UpdateAvatarUrlAsync(userId, avatarFile);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.User(userId.ToString()).SendAsync("UserAvatarUpdated", result.Data);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
