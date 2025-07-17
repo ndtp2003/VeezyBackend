@@ -354,23 +354,15 @@ namespace EventService.API.Controllers
             return Ok(result);
         }
 
-        [HttpPut("{newsId}/unhide")]
+        [HttpPut("{newsId}/show")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<NewsResponseDto>>> UnhideNews(Guid newsId)
+        public async Task<ActionResult<ApiResponse<NewsResponseDto>>> ShowNews(Guid newsId)
         {
             var result = await _newsService.UpdateNewsStatusAsync(newsId, true);
             if (result.Flag)
             {
                 await _newsHubContext.Clients.All.SendAsync("OnNewsUnhidden", newsId);
             }
-            return Ok(result);
-        }
-
-        [HttpPut("{newsId}/show")]
-        [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<NewsResponseDto>>> ShowNews(Guid newsId)
-        {
-            var result = await _newsService.UpdateNewsStatusAsync(newsId, true);
             return Ok(result);
         }
     }
