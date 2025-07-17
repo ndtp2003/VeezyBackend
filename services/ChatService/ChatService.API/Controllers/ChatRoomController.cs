@@ -4,6 +4,8 @@ using ChatService.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Logging;
 using System.Security.Claims;
+using Microsoft.AspNetCore.SignalR;
+using SharedPref.Hubs;
 
 namespace ChatService.API.Controllers
 {
@@ -13,10 +15,12 @@ namespace ChatService.API.Controllers
     public class ChatRoomController : ControllerBase
     {
         private readonly IChatRoomService _chatRoomService;
+        private readonly IHubContext<NotificationHub> _hubContext;
 
-        public ChatRoomController(IChatRoomService chatRoomService)
+        public ChatRoomController(IChatRoomService chatRoomService, IHubContext<NotificationHub> hubContext)
         {
             _chatRoomService = chatRoomService;
+            _hubContext = hubContext;
         }
 
         // Tạo phòng chat riêng giữa 2 user (customer ↔ admin, customer ↔ event manager)
@@ -24,6 +28,10 @@ namespace ChatService.API.Controllers
         public async Task<ActionResult<ChatRoomResponseDto>> CreatePrivateRoom([FromBody] CreatePrivateRoomDto dto)
         {
             var result = await _chatRoomService.CreatePrivateRoomAsync(dto.UserId1, dto.UserId2);
+            if (result != null)
+            {
+                await _hubContext.Clients.All.SendAsync("OnChatRoomCreated", result);
+            }
             return Ok(result);
         }
 
@@ -32,6 +40,10 @@ namespace ChatService.API.Controllers
         public async Task<ActionResult<ChatRoomResponseDto>> CreateEventRoom([FromBody] CreateEventRoomDto dto)
         {
             var result = await _chatRoomService.CreateEventRoomAsync(dto);
+            if (result != null)
+            {
+                await _hubContext.Clients.All.SendAsync("OnChatRoomCreated", result);
+            }
             return Ok(result);
         }
 
@@ -40,6 +52,10 @@ namespace ChatService.API.Controllers
         public async Task<ActionResult<bool>> DeleteEventRoom(string eventId)
         {
             var result = await _chatRoomService.DeleteEventRoomAsync(eventId);
+            if (result)
+            {
+                await _hubContext.Clients.All.SendAsync("OnChatRoomDeleted", eventId);
+            }
             return Ok(result);
         }
 

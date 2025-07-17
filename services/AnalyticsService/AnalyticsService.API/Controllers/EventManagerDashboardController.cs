@@ -319,7 +319,10 @@ namespace AnalyticsService.API.Controllers
             var result = await _analyticsService.GetEventRevenueAnalyticsAsync(eventId, filter);
             
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnEventRevenueAnalytics", result.Data);
                 return Ok(result);
+            }
             
             return StatusCode(result.StatusCode, result);
         }
@@ -342,7 +345,10 @@ namespace AnalyticsService.API.Controllers
             var result = await _analyticsService.GetEventTicketAnalyticsAsync(eventId, filter);
             
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnEventTicketAnalytics", result.Data);
                 return Ok(result);
+            }
             
             return StatusCode(result.StatusCode, result);
         }
@@ -365,7 +371,10 @@ namespace AnalyticsService.API.Controllers
             var result = await _analyticsService.GetEventActivitiesAsync(eventId, filter);
             
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnEventActivitiesAnalytics", result.Data);
                 return Ok(result);
+            }
             
             return StatusCode(result.StatusCode, result);
         }

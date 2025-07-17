@@ -44,7 +44,6 @@ namespace IdentityService.API.Controllers
             var result = await _accountService.RegisterAsync(registerDto);
             if (result.Flag)
             {
-                // Broadcast user registered
                 var accountId = result.Data?.Account.AccountId;
                 if (accountId != null)
                     await _hubContext.Clients.All.SendAsync("UserRegistered", accountId);
@@ -158,6 +157,12 @@ namespace IdentityService.API.Controllers
 
                 var result = await _accountService.RegisterWithFaceAsync(registerDto);
 
+                if (result.Flag)
+                {
+                    var accountId = result.Data?.Account.AccountId;
+                    if (accountId != null)
+                        await _hubContext.Clients.All.SendAsync("UserRegisteredWithFace", accountId);
+                }
                 if (!result.Flag)
                 {
                     return StatusCode(result.Code, result);
@@ -738,7 +743,10 @@ namespace IdentityService.API.Controllers
                 {
                     var accountId = result.Data?.Account.AccountId;
                     if (accountId != null)
+                    {
                         await _hubContext.Clients.All.SendAsync("UserOnline", accountId);
+                        await _hubContext.Clients.User(accountId.ToString()).SendAsync("UserLoggedIn", accountId);
+                    }
                 }
                 if (!result.Flag)
                 {
@@ -799,6 +807,7 @@ namespace IdentityService.API.Controllers
             if (result.Flag)
             {
                 await _hubContext.Clients.All.SendAsync("UserProfileUpdated", accountId);
+                await _hubContext.Clients.User(subClaim).SendAsync("UserProfileUpdated", updateDto);
             }
             if (!result.Flag)
             {
@@ -824,6 +833,7 @@ namespace IdentityService.API.Controllers
             if (result.Flag)
             {
                 await _hubContext.Clients.All.SendAsync("UserPasswordChanged", accountId);
+                await _hubContext.Clients.User(subClaim).SendAsync("UserPasswordChanged", null);
             }
             if (!result.Flag)
             {
@@ -849,6 +859,7 @@ namespace IdentityService.API.Controllers
             if (result.Flag)
             {
                 await _hubContext.Clients.All.SendAsync("UserOffline", accountId);
+                await _hubContext.Clients.User(subClaim).SendAsync("UserLoggedOut", subClaim);
             }
             if (!result.Flag)
             {
@@ -865,7 +876,10 @@ namespace IdentityService.API.Controllers
             {
                 var accountId = result.Data?.Account.AccountId;
                 if (accountId != null)
+                {
                     await _hubContext.Clients.All.SendAsync("UserRefreshedToken", accountId);
+                    await _hubContext.Clients.User(accountId.ToString()).SendAsync("TokenRefreshed", null);
+                }
             }
             if (!result.Flag)
             {
@@ -1064,6 +1078,7 @@ namespace IdentityService.API.Controllers
             if (result.Flag)
             {
                 await _hubContext.Clients.All.SendAsync("UserForgotPassword", forgotPasswordDto.Email);
+                await _hubContext.Clients.All.SendAsync("ForgotPasswordRequested", forgotPasswordDto.Email);
             }
             if (!result.Flag)
             {
@@ -1079,6 +1094,7 @@ namespace IdentityService.API.Controllers
             if (result.Flag)
             {
                 await _hubContext.Clients.All.SendAsync("UserResetPassword", resetPasswordDto.Email);
+                await _hubContext.Clients.All.SendAsync("PasswordReset", resetPasswordDto.Email);
             }
             if (!result.Flag)
             {

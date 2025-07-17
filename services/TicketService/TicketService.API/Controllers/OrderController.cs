@@ -7,6 +7,8 @@ using TicketService.Application.Common;
 using System.Text.Json;
 using System.Net.Http.Headers;
 using System.Security.Claims;
+using Microsoft.AspNetCore.SignalR;
+using SharedPref.Hubs;
 //using static TicketService.Application.DTOs.Responses.AIResponseHelper;
 
 namespace TicketService.API.Controllers;
@@ -16,10 +18,12 @@ namespace TicketService.API.Controllers;
 public class OrderController : ControllerBase
 {
     private readonly IOrderService _orderService;
+    private readonly IHubContext<NotificationHub> _hubContext;
 
-    public OrderController(IOrderService orderService)
+    public OrderController(IOrderService orderService, IHubContext<NotificationHub> hubContext)
     {
         _orderService = orderService;
+        _hubContext = hubContext;
     }
 
     [HttpGet("{id}")]
@@ -50,7 +54,12 @@ public class OrderController : ControllerBase
     [Authorize]
     public async Task<ApiResponse<OrderResponse>> Create([FromBody] CreateOrderRequest request)
     {
-        return await _orderService.CreateAsync(request);
+        var result = await _orderService.CreateAsync(request);
+        if (result.Success)
+        {
+            await _hubContext.Clients.All.SendAsync("OnOrderCreated", result.Data);
+        }
+        return result;
     }
 
     [HttpPost("createOrderWithFace")]
@@ -316,14 +325,24 @@ public class OrderController : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<ApiResponse<OrderResponse>> UpdateStatus(string id, [FromBody] UpdateOrderStatusRequest request)
     {
-        return await _orderService.UpdateStatusAsync(id, request.Status.ToString());
+        var result = await _orderService.UpdateStatusAsync(id, request.Status);
+        if (result.Success)
+        {
+            await _hubContext.Clients.All.SendAsync("OnOrderStatusUpdated", result.Data);
+        }
+        return result;
     }
 
     [HttpDelete("{id}")]
     [Authorize(Roles = "Admin")]
     public async Task<ApiResponse<bool>> Delete(string id)
     {
-        return await _orderService.DeleteAsync(id);
+        var result = await _orderService.DeleteAsync(id);
+        if (result.Success)
+        {
+            await _hubContext.Clients.All.SendAsync("OnOrderDeleted", id);
+        }
+        return result;
     }
 
     // ✅ NEW: Manual cleanup endpoint cho Admin
