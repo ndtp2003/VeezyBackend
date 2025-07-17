@@ -566,14 +566,22 @@
                 "AuthenticationProviderKey": "",
                 "AllowedScopes": []
             }
-
-          ],
-          "UpstreamPathTemplate": "/api/analytics",
-          "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
-          "AuthenticationOptions": {
-            "AuthenticationProviderKey": "",
-            "AllowedScopes": []
-          }
+        },
+        {
+            "DownstreamPathTemplate": "/api/Fund/TicketIssued/",
+            "DownstreamScheme": "http",
+            "DownstreamHostAndPorts": [
+                {
+                    "Host": "localhost",
+                    "Port": 5005
+                }
+            ],
+            "UpstreamPathTemplate": "/api/Fund/TicketIssued/",
+            "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
+            "AuthenticationOptions": {
+                "AuthenticationProviderKey": "",
+                "AllowedScopes": []
+            }
         },
         {
           "DownstreamPathTemplate": "/api/ChatRoom",
