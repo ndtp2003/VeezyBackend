@@ -24,9 +24,10 @@ namespace AnalyticsService.Application.Interfaces
         Task<ApiResponse<RevenueByEventDto>> GetEventRevenueAnalyticsAsync(Guid eventId, AnalyticsFilterDto filter);
         Task<ApiResponse<TicketStatisticsDto>> GetEventTicketAnalyticsAsync(Guid eventId, AnalyticsFilterDto filter);
         Task<ApiResponse<List<EventManagerActivityDto>>> GetEventActivitiesAsync(Guid eventId, AnalyticsFilterDto filter);
-        
+
         // Real-time Analytics
-        Task<ApiResponse<SystemOverviewDto>> GetRealTimeSystemOverviewAsync();
+        //Task<ApiResponse<SystemOverviewDto>> GetRealTimeSystemOverviewAsync();
+        Task<ApiResponse<SystemOverviewDto>> GetRealTimeSystemOverviewAsync(OverViewAnalyticsFilterDto filter);
         Task<ApiResponse<EventManagerOverviewDto>> GetRealTimeEventManagerOverviewAsync(string eventManagerId);
         
         // Comparison Analytics

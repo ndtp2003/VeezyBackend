@@ -162,10 +162,22 @@ namespace AnalyticsService.API.Controllers
         /// <summary>
         /// Get real-time system overview for live monitoring
         /// </summary>
+        //[HttpGet("realtime/overview")]
+        //public async Task<IActionResult> GetRealTimeSystemOverview()
+        //{
+        //    var result = await _analyticsService.GetRealTimeSystemOverviewAsync();
+        //    if (result.IsSuccess)
+        //    {
+        //        await _analyticsHubContext.Clients.All.SendAsync("OnAdminRealtimeOverview", result.Data);
+        //        return Ok(result);
+        //    }
+        //    return StatusCode(result.StatusCode, result);
+        //}
+
         [HttpGet("realtime/overview")]
-        public async Task<IActionResult> GetRealTimeSystemOverview()
+        public async Task<IActionResult> GetRealTimeSystemOverview([FromQuery] OverViewAnalyticsFilterDto filter)
         {
-            var result = await _analyticsService.GetRealTimeSystemOverviewAsync();
+            var result = await _analyticsService.GetRealTimeSystemOverviewAsync(filter);
             if (result.IsSuccess)
             {
                 await _analyticsHubContext.Clients.All.SendAsync("OnAdminRealtimeOverview", result.Data);

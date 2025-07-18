@@ -18,14 +18,21 @@ namespace AnalyticsService.Application.DTOs.Responses
     {
         public int TotalUsers { get; set; }
         public int TotalEvents { get; set; }
+        public int TotalNews { get; set; }
         public int TotalTicketsSold { get; set; }
+        public int TotalTickets { get; set; }
         public decimal TotalRevenue { get; set; }
-        public decimal PlatformRevenue { get; set; } // 1% platform fee
+        public decimal PlatformRevenue { get; set; }
         public int PendingWithdrawals { get; set; }
         public int PendingEventApprovals { get; set; }
+        public int PendingNewsApprovals { get; set; }
         public int ActiveEvents { get; set; }
+        public int ActiveNews { get; set; }
+        public int ActiveUsers { get; set; }
         public int CompletedEvents { get; set; }
-        
+        public int PendingReports { get; set; } // Reports that need admin attention
+       
+
         // Growth percentages compared to previous period
         public GrowthMetricsDto Growth { get; set; } = new();
     }

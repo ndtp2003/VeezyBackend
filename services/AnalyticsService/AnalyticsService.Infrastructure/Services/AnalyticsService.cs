@@ -374,21 +374,82 @@ namespace AnalyticsService.Infrastructure.Services
             return ApiResponse<List<EventManagerActivityDto>>.Success(new List<EventManagerActivityDto>());
         }
 
-        public async Task<ApiResponse<SystemOverviewDto>> GetRealTimeSystemOverviewAsync()
+        public async Task<ApiResponse<SystemOverviewDto>> GetRealTimeSystemOverviewAsync(OverViewAnalyticsFilterDto filter)
         {
             try
             {
-                // Get all-time data for real-time overview (current)
-                var endDate = DateTime.UtcNow;
-                var startDate = new DateTime(2020, 1, 1); // Start from system inception
+                if (filter == null)
+                {
+                    filter = new OverViewAnalyticsFilterDto
+                    {
+                        Period = TimePeriodDashboard.AllTime,
+                        CustomStartDate = null,
+                        CustomEndDate = null
+                    };
+                }
+
+                else if (filter.Period == TimePeriodDashboard.AllTime)
+                {
+                    filter.CustomStartDate = new DateTime(2020, 1, 1);
+                    filter.CustomEndDate = DateTime.UtcNow;
+                }
+                else if (filter.Period == TimePeriodDashboard.Year) {
+                    filter.CustomStartDate = new DateTime(DateTime.UtcNow.Year, 1, 1);
+                    filter.CustomEndDate = DateTime.UtcNow;
+                }
+                else if (filter.Period == TimePeriodDashboard.Month)
+                {
+                    filter.CustomStartDate = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1);
+                    filter.CustomEndDate = DateTime.UtcNow;
+                }
+                else if (filter.Period == TimePeriodDashboard.Week)
+                {
+                    var startOfWeek = DateTime.UtcNow.Date.AddDays(-(int)DateTime.UtcNow.DayOfWeek);
+                    filter.CustomStartDate = startOfWeek;
+                    filter.CustomEndDate = DateTime.UtcNow;
+                }
+                else if (filter.Period == TimePeriodDashboard.Day)
+                {
+                    filter.CustomStartDate = DateTime.UtcNow.Date;
+                    filter.CustomEndDate = DateTime.UtcNow;
+                }
+                else if (filter.Period == TimePeriodDashboard.Custom)
+                {
+                    if (filter.CustomStartDate == null || filter.CustomEndDate == null)
+                    {
+                        return ApiResponse<SystemOverviewDto>.Fail(400, "Custom date range must be specified for custom period.");
+                    }
+                    else if (filter.CustomStartDate > filter.CustomEndDate)
+                    {
+                        return ApiResponse<SystemOverviewDto>.Fail(400, "Custom start date cannot be after end date.");
+                    }
+                    else if (filter.CustomStartDate < new DateTime(2020, 1, 1))
+                    {
+                        return ApiResponse<SystemOverviewDto>.Fail(400, "Custom start date cannot be before system inception (2020-01-01).");
+                    }
+                    else if (filter.CustomEndDate > DateTime.UtcNow)
+                    {
+                        filter.CustomEndDate = DateTime.UtcNow;
+                    }
+                    else if (filter.CustomStartDate == filter.CustomEndDate)
+                    {
+                        filter.CustomEndDate = filter.CustomStartDate.Value.AddDays(1);
+                    }
+                    else {
+                        filter.CustomEndDate = filter.CustomEndDate.Value.AddSeconds(-1);
+                    }
+                }
+                else
+                {
+                    return ApiResponse<SystemOverviewDto>.Fail(400, "Invalid period specified for real-time overview.");
+                }
+                var startDate = filter.CustomStartDate ?? new DateTime(2020, 1, 1); // Default to system inception
+                var endDate = filter.CustomEndDate ?? DateTime.UtcNow; // Default to current time
+                if (startDate > endDate)
+                {
+                    return ApiResponse<SystemOverviewDto>.Fail(400, "Start date cannot be after end date.");
+                }
                 var overview = await _repository.GetSystemOverviewAsync(startDate, endDate);
-                
-                // Get all-time data up to end of last month (previous)
-                var lastMonthEnd = new DateTime(endDate.Year, endDate.Month, 1).AddDays(-1); // Last day of previous month
-                var prevOverview = await _repository.GetSystemOverviewAsync(startDate, lastMonthEnd);
-                
-                // Calculate growth metrics (comparing current all-time vs previous all-time)
-                overview.Growth = CalculateGrowthMetrics(overview, prevOverview);
                 
                 return ApiResponse<SystemOverviewDto>.Success(overview);
             }

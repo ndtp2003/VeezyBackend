@@ -23,62 +23,75 @@ namespace AnalyticsService.Infrastructure.Repositories
 
         public async Task<SystemOverviewDto> GetSystemOverviewAsync(DateTime startDate, DateTime endDate)
         {
-            // Filter users and events by creation date up to endDate
-            var totalUsers = await _context.Users.CountDocumentsAsync(
+            var totalUsers = Builders<User>.Filter.And(
+                Builders<User>.Filter.Gte(u => u.CreatedAt, startDate),
                 Builders<User>.Filter.Lte(u => u.CreatedAt, endDate));
+
+            var accountIds = await _context.Users.Find(totalUsers).Project(u => u.AccountId).ToListAsync();
+            var accountGuid = accountIds.Select(Guid.Parse).ToList();
+
+            var totalActiveAccounts = await _context.Accounts.CountDocumentsAsync(
+                Builders<Account>.Filter.And(
+                    Builders<Account>.Filter.In(a => a.AccountId, accountGuid),
+                    Builders<Account>.Filter.Eq(a => a.IsActive, true)
+                ));
+
+            var totalUsersCount = await _context.Users.CountDocumentsAsync(totalUsers);
+
             var totalEvents = await _context.Events.CountDocumentsAsync(
                 Builders<Event>.Filter.Lte(e => e.CreatedAt, endDate));
             
-            // Get active events (not cancelled, not rejected)
-            var activeEventsFilter = Builders<Event>.Filter.And(
+            var activeEvents = await _context.Events.CountDocumentsAsync(Builders<Event>.Filter.And(
                 Builders<Event>.Filter.Eq(e => e.IsActive, true),
                 Builders<Event>.Filter.Eq(e => e.IsCancelled, false),
                 Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Approved),
-                Builders<Event>.Filter.Gte(e => e.EndAt, DateTime.UtcNow)
-            );
-            var activeEvents = await _context.Events.CountDocumentsAsync(activeEventsFilter);
-            
-            // Get completed events
-            var completedEventsFilter = Builders<Event>.Filter.And(
+                Builders<Event>.Filter.Lte(e => e.ApprovedAt, endDate)));
+
+            var completedEvents = await _context.Events.CountDocumentsAsync(Builders<Event>.Filter.And(
                 Builders<Event>.Filter.Eq(e => e.IsCancelled, false),
                 Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Approved),
-                Builders<Event>.Filter.Lt(e => e.EndAt, DateTime.UtcNow)
-            );
-            var completedEvents = await _context.Events.CountDocumentsAsync(completedEventsFilter);
+                Builders<Event>.Filter.Lt(e => e.EndAt, endDate)));
             
-            // Get pending event approvals
-            var pendingApprovalsFilter = Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Pending);
-            var pendingEventApprovals = await _context.Events.CountDocumentsAsync(pendingApprovalsFilter);
+            var pendingEventApprovals = await _context.Events.CountDocumentsAsync(
+                Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Pending));
             
-            // Get revenue from successful payments in the date range
-            var paymentFilter = Builders<Payment>.Filter.And(
+            var payments = await _context.Payments.Find(Builders<Payment>.Filter.And(
                 Builders<Payment>.Filter.Gte(p => p.PaidAt, startDate),
                 Builders<Payment>.Filter.Lte(p => p.PaidAt, endDate),
                 Builders<Payment>.Filter.Eq(p => p.PaymentStatus, PaymentStatus.Success)
-            );
-            
-            var payments = await _context.Payments.Find(paymentFilter).ToListAsync();
+            )).ToListAsync();
             var totalRevenue = payments.Sum(p => p.Amount);
             
-            // Get ticket count from orders that have successful payments
             var orderIds = payments.Select(p => p.OrderId).ToList();
-            var orderFilter = Builders<TicketOrder>.Filter.In(o => o.OrderId, orderIds);
-            var ticketOrders = await _context.TicketOrders.Find(orderFilter).ToListAsync();
+            var ticketOrders = await _context.TicketOrders.Find(Builders<TicketOrder>.Filter.In(o => o.OrderId, orderIds)).ToListAsync();
             var totalTickets = ticketOrders.Sum(t => t.Items.Sum(i => i.Quantity));
             
-            // Calculate platform revenue (1% of total revenue)
             var platformRevenue = totalRevenue * 0.01m;
             
-            // Get pending withdrawals from FundTransactions
-            var pendingWithdrawalsFilter = Builders<FundTransaction>.Filter.And(
+            var pendingWithdrawals = await _context.FundTransactions.CountDocumentsAsync(Builders<FundTransaction>.Filter.And(
                 Builders<FundTransaction>.Filter.Eq(ft => ft.TransactionType, TransactionType.Payout),
                 Builders<FundTransaction>.Filter.Eq(ft => ft.TransactionStatus, TransactionStatus.Pending)
-            );
-            var pendingWithdrawals = await _context.FundTransactions.CountDocumentsAsync(pendingWithdrawalsFilter);
+            ));
+
+            var totalNews = await _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.Lte(n => n.CreatedAt, endDate));
+
+            var totalTicketsOfAllEvent = await _context.Tickets.CountDocumentsAsync(
+                Builders<Ticket>.Filter.Lte(t => t.CreatedAt, endDate));
+
+            var pendingNewsApprovals = await _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.Eq(n => n.IsApprove, NewsStatus.Pending));
+
+            var activeNews = await _context.News.CountDocumentsAsync(Builders<News>.Filter.And(
+                Builders<News>.Filter.Eq(n => n.Status, true),
+                Builders<News>.Filter.Lte(n => n.UpdatedAt, endDate)));
+
+            var pendingReportApprovals = await _context.Reports.CountDocumentsAsync(
+                Builders<Report>.Filter.Eq(r => r.Status, Data.Mongo.Entities.ReportStatus.Pending));
 
             return new SystemOverviewDto
             {
-                TotalUsers = (int)totalUsers,
+                TotalUsers = (int)totalUsersCount,
                 TotalEvents = (int)totalEvents,
                 TotalTicketsSold = totalTickets,
                 TotalRevenue = totalRevenue,
@@ -86,7 +99,14 @@ namespace AnalyticsService.Infrastructure.Repositories
                 PendingWithdrawals = (int)pendingWithdrawals,
                 PendingEventApprovals = (int)pendingEventApprovals,
                 ActiveEvents = (int)activeEvents,
-                CompletedEvents = (int)completedEvents
+                CompletedEvents = (int)completedEvents,
+                PendingNewsApprovals = (int)pendingNewsApprovals,
+                ActiveNews = (int)activeNews,
+                ActiveUsers = (int)totalActiveAccounts,
+                TotalNews = (int)totalNews,
+                TotalTickets = (int)totalTicketsOfAllEvent,
+                PendingReports = (int)pendingReportApprovals,
+
             };
         }
 

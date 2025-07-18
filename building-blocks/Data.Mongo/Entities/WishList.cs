@@ -12,9 +12,11 @@ namespace Data.Mongo.Entities
         public Guid WishListId { get; set; }
 
         [BsonElement("userId")]
+        [BsonRepresentation(BsonType.String)]
         public Guid UserId { get; set; }
 
         [BsonElement("eventId")]
+        [BsonRepresentation(BsonType.String)]
         public Guid EventId { get; set; }
 
         [BsonElement("createAt")]
