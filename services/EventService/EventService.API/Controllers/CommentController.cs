@@ -7,6 +7,8 @@ using System.Text.Json;
 using System.Net.Http;
 using Microsoft.AspNetCore.SignalR;
 using SharedPref.Hubs;
+using EventService.Application.Common;
+using EventService.Application.DTOs.Responses;
 
 namespace EventService.API.Controllers
 {
@@ -208,6 +210,54 @@ namespace EventService.API.Controllers
             {
                 _logger.LogError(ex, "[GetAllComments] Error occurred while getting all comments");
                 return StatusCode(500, "An error occurred while retrieving all comments");
+            }
+        }
+
+        // NEW: Analyze sentiment for event comments (AI service)
+        [HttpGet("analyze-sentiment")]
+        [Authorize]
+        public async Task<ActionResult<ApiResponse<object>>> AnalyzeSentiment(string eventId)
+        {
+            try
+            {
+                var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(subClaim))
+                {
+                    return ApiResponse<object>.Fail(401, "Unauthorized: Missing user id in token");
+                }
+                if (eventId == null)
+                {
+                    return ApiResponse<object>.Fail(400, "EventId is required");
+                }
+                var aiServiceUrl = "https://lovely-integral-buck.ngrok-free.app/ai/analyze_sentiment";
+                using var httpClient = new HttpClient();
+                httpClient.Timeout = TimeSpan.FromSeconds(30);
+                var aiRequest = new { event_id = eventId };
+                var content = new StringContent(JsonSerializer.Serialize(aiRequest), System.Text.Encoding.UTF8, "application/json");
+                var response = await httpClient.PostAsync(aiServiceUrl, content);
+                var jsonResponse = await response.Content.ReadAsStringAsync();
+                if (response.IsSuccessStatusCode)
+                {
+                    // Có thể parse về DTO cụ thể nếu biết cấu trúc
+                    var resultObj = JsonSerializer.Deserialize<object>(jsonResponse, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    return Ok(ApiResponse<object>.Success(resultObj));
+                }
+                else
+                {
+                    return StatusCode((int)response.StatusCode, ApiResponse<object>.Fail((int)response.StatusCode, $"AI service error: {jsonResponse}"));
+                }
+            }
+            catch (HttpRequestException httpEx)
+            {
+                return StatusCode(503, ApiResponse<object>.Fail(503, "AI service not responding"));
+            }
+            catch (JsonException jsonEx)
+            {
+                return StatusCode(500, ApiResponse<object>.Fail(500, "Error parsing AI service response"));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<object>.Fail(500, "An error occurred while analyzing sentiment"));
             }
         }
     }

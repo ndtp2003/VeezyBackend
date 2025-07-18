@@ -20,6 +20,8 @@ public interface ITicketIssuedRepository
     Task<(List<TicketIssued> tickets, int totalCount)> GetCheckedInTicketsByEventAsync(string eventId, int pageNumber, int pageSize);
     Task<CheckInLog?> GetCheckInLogByTicketIssuedIdAsync(string ticketIssuedId);
     Task<User?> GetUserByIdAsync(string userId);
+    Task<Account?>GetAccountByAccountIdAsync(Guid accountId);
     Task<Ticket?> GetTicketByIdAsync(string ticketId);
     Task<Event?> GetEventByIdAsync(string eventId);
+    Task<List<Attendance>> GetAttendancesByAccountIdAsync(Guid accountId);
 } 

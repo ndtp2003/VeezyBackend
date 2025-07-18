@@ -1,0 +1,173 @@
+/ai/recommend
+/ai/analyze_sentiment
+
+@app.route('/ai/recommend', methods=['POST'])
+def recommend_for_user_api():
+    """API endpoint chính để nhận yêu cầu và trả về gợi ý."""
+
+    # BƯỚC 1: Đảm bảo mô hình đã được tải trong worker này.
+    hybrid.ensure_models_are_loaded()
+
+    # BƯỚC 2: Kiểm tra lại xem quá trình tải có thành công không.
+    # SỬA LỖI: Truy cập các biến thông qua module 'hybrid'
+    if hybrid.EVENTS_DF is None or hybrid.INTERACTION_DF is None:
+        logger.error("Tải mô hình/dữ liệu thất bại. Dịch vụ chưa sẵn sàng.")
+        return jsonify({"error": "Service is not ready, please try again later."}), 503
+
+    # BƯỚC 3: Xử lý request JSON từ client
+    try:
+        request_data = request.get_json()
+        if not request_data or 'user_id' not in request_data:
+            return jsonify({"error": "Missing 'user_id' in JSON body."}), 400
+        user_id = request_data.get('user_id')
+        top_k = 10
+    except Exception:
+            return jsonify({"error": "Invalid JSON request."}), 400
+
+    logger.info(f"Nhận được yêu cầu gợi ý cho người dùng: {user_id} với top_k={top_k}")
+
+    # SỬA LỖI: Xóa bỏ đoạn kiểm tra không cần thiết gây ra KeyError.
+    # Logic xử lý người dùng mới (cold start) đã có trong hàm get_recommendations_for_user.
+
+    # BƯỚC 4: Gọi hàm logic để lấy gợi ý và trả về kết quả
+    try:
+        recommendations_ids = hybrid.get_recommendations_for_user(user_id, top_k=top_k)
+        if not recommendations_ids:
+            return jsonify({"user_id": user_id, "recommendations": []})
+
+        # Lấy chi tiết sự kiện từ EVENTS_DF toàn cục
+        # SỬA LỖI: Truy cập biến thông qua module 'hybrid'
+        recommended_events_details = hybrid.EVENTS_DF[hybrid.EVENTS_DF['eventId'].isin(recommendations_ids)].to_dict(
+            orient='records')
+
+        # Sắp xếp kết quả theo đúng thứ tự đã gợi ý
+        ordered_results = sorted(recommended_events_details, key=lambda x: recommendations_ids.index(x['eventId']))
+
+        return jsonify({"user_id": user_id, "recommendations": ordered_results})
+    except Exception as e:
+        logger.exception(f"Lỗi khi tạo gợi ý cho người dùng {user_id}: {e}")
+        return jsonify({"error": "An internal error occurred while generating the suggestion."}), 500
+
+
+@app.route('/ai/analyze_sentiment', methods=['POST'])
+def analyze_sentiment_endpoint():
+    if not sentiment_analyzer or not sentiment_analyzer.sentiment_pipeline:
+        return jsonify({"error": "Service is not ready, please try again later."}), 503
+
+    try:
+        request_data = request.get_json()
+        if not request_data or 'event_id' not in request_data:
+            return jsonify({"error": "Missing 'event_id' in JSON body."}), 400
+        event_id = request_data['event_id']
+    except Exception:
+        return jsonify({"error": "Invalid JSON request."}), 400
+
+    logger.info(f"Nhận được yêu cầu phân tích cảm xúc cho EventId: {event_id}")
+
+    reviews = data_loader.get_reviews_for_event(event_id)
+    if not reviews:
+        return jsonify({"error": f"No comments found for EventId: {event_id}."}), 404
+
+    sentiment_results = sentiment_analyzer.analyze(reviews)
+    if not sentiment_results:
+            return jsonify({"error": "Error in sentiment analysis."}), 500
+
+    classified_reviews = []
+    positive_count, negative_count, neutral_count = 0, 0, 0
+    for review, result in zip(reviews, sentiment_results):
+        label = result['label']
+
+        if label == 'POSITIVE': positive_count += 1
+        elif label == 'NEGATIVE': negative_count += 1
+        else: neutral_count += 1
+
+        classified_reviews.append({
+            "text": review,
+            "sentiment": label,
+            "score": result['score']
+        })
+    aspect_sentiments = analyze_aspects(reviews, sentiment_analyzer)
+
+    top_keywords = extract_top_keywords(classified_reviews)
+
+    negative_review_sorted = sorted([r for r in classified_reviews if r['sentiment'] == 'NEGATIVE'], key=lambda x: x['score'])
+    top_negative_reviews = [
+        {"text": r['text'],
+         "socre": round(r['score'], 2)} for r in negative_review_sorted[:5]
+    ]
+
+    total_reviews = len(reviews)
+
+    final_output = {
+        "overall_sentiment": {
+            "positive_percentage": round((positive_count / total_reviews) * 100 , 1),
+            "negative_percentage": round((negative_count / total_reviews) * 100 , 1),
+            "neutral_percentage": round((neutral_count / total_reviews) * 100 , 1)
+        },
+        "aspect_sentiments": aspect_sentiments,
+        "top_keywords": top_keywords,
+        "negative_reviews": top_negative_reviews
+    }
+
+    return jsonify(final_output)
+@app.route('/ai/analyze_sentiment', methods=['POST'])
+def analyze_sentiment_endpoint():
+    if not sentiment_analyzer or not sentiment_analyzer.sentiment_pipeline:
+        return jsonify({"error": "Service is not ready, please try again later."}), 503
+
+    try:
+        request_data = request.get_json()
+        if not request_data or 'event_id' not in request_data:
+            return jsonify({"error": "Missing 'event_id' in JSON body."}), 400
+        event_id = request_data['event_id']
+    except Exception:
+        return jsonify({"error": "Invalid JSON request."}), 400
+
+    logger.info(f"Nhận được yêu cầu phân tích cảm xúc cho EventId: {event_id}")
+
+    reviews = data_loader.get_reviews_for_event(event_id)
+    if not reviews:
+        return jsonify({"error": f"No comments found for EventId: {event_id}."}), 404
+
+    sentiment_results = sentiment_analyzer.analyze(reviews)
+    if not sentiment_results:
+            return jsonify({"error": "Error in sentiment analysis."}), 500
+
+    classified_reviews = []
+    positive_count, negative_count, neutral_count = 0, 0, 0
+    for review, result in zip(reviews, sentiment_results):
+        label = result['label']
+
+        if label == 'POSITIVE': positive_count += 1
+        elif label == 'NEGATIVE': negative_count += 1
+        else: neutral_count += 1
+
+        classified_reviews.append({
+            "text": review,
+            "sentiment": label,
+            "score": result['score']
+        })
+    aspect_sentiments = analyze_aspects(reviews, sentiment_analyzer)
+
+    top_keywords = extract_top_keywords(classified_reviews)
+
+    negative_review_sorted = sorted([r for r in classified_reviews if r['sentiment'] == 'NEGATIVE'], key=lambda x: x['score'])
+    top_negative_reviews = [
+        {"text": r['text'],
+         "socre": round(r['score'], 2)} for r in negative_review_sorted[:5]
+    ]
+
+    total_reviews = len(reviews)
+
+    final_output = {
+        "overall_sentiment": {
+            "positive_percentage": round((positive_count / total_reviews) * 100 , 1),
+            "negative_percentage": round((negative_count / total_reviews) * 100 , 1),
+            "neutral_percentage": round((neutral_count / total_reviews) * 100 , 1)
+        },
+        "aspect_sentiments": aspect_sentiments,
+        "top_keywords": top_keywords,
+        "negative_reviews": top_negative_reviews
+    }
+
+    return jsonify(final_output)

@@ -610,4 +610,47 @@ public class TicketIssuedService : ITicketIssuedService
             CreatedAt = ticket.CreatedAt
         };
     }
+
+    public async Task<ApiResponse<List<AttendanceResponse>>> MyAttendanceAsync(Guid accountId)
+    {
+        try
+        {
+            var user = await _ticketIssuedRepository.GetUserByAccountIdAsync(accountId.ToString());
+            if (user == null)
+            {
+                return ApiResponse<List<AttendanceResponse>>.Fail("User not found");
+            }
+            var account = await _ticketIssuedRepository.GetAccountByAccountIdAsync(accountId);
+            if (account == null)
+            {
+                return ApiResponse<List<AttendanceResponse>>.Fail("Account not found");
+            }
+            var attendaces = await _ticketIssuedRepository.GetAttendancesByAccountIdAsync(accountId);
+            var attendanceList = new List<AttendanceResponse>();
+            foreach (var attendance in attendaces)
+            {
+                var eventInfo = await _ticketIssuedRepository.GetEventByIdAsync(attendance.EventId);
+                if (eventInfo != null)
+                {
+                    attendanceList.Add(new AttendanceResponse
+                    {
+                        AttendanceId = attendance.AttendanceId,
+                        EventId = attendance.EventId,
+                        EventName = eventInfo.EventName,
+                        AccountId = attendance.AccountId,
+                        FullName = user.FullName,
+                        Role = account.Role,
+                        JoinedAt = attendance.JoinedAt,
+                        CheckedInAt = attendance.CheckedInAt,
+                        UserId = user.UserId.ToString()
+                    });
+                }
+            }
+            return ApiResponse<List<AttendanceResponse>>.Succeed(attendanceList);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<List<AttendanceResponse>>.Fail($"Failed to get attendance: {ex.Message}");
+        }
+    }
 } 

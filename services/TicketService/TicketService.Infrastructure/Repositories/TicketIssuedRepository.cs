@@ -13,6 +13,8 @@ public class TicketIssuedRepository : ITicketIssuedRepository
     private readonly IMongoCollection<User> _users;
     private readonly IMongoCollection<Ticket> _tickets;
     private readonly IMongoCollection<Event> _events;
+    private readonly IMongoCollection<Attendance> _attendances;
+    private readonly IMongoCollection<Account> _accounts;
 
     public TicketIssuedRepository(IOptions<MongoDbSettings> settings)
     {
@@ -23,6 +25,8 @@ public class TicketIssuedRepository : ITicketIssuedRepository
         _users = database.GetCollection<User>("Users");
         _tickets = database.GetCollection<Ticket>("Tickets");
         _events = database.GetCollection<Event>("Events");
+        _attendances = database.GetCollection<Attendance>("Attendances");
+        _accounts = database.GetCollection<Account>("Accounts");
     }
 
     public async Task<TicketIssued> CreateAsync(TicketIssued ticketIssued)
@@ -131,5 +135,19 @@ public class TicketIssuedRepository : ITicketIssuedRepository
     public async Task<Event?> GetEventByIdAsync(string eventId)
     {
         return await _events.Find(e => e.EventId.ToString() == eventId).FirstOrDefaultAsync();
+    }
+
+    public async Task<List<Attendance>> GetAttendancesByAccountIdAsync(Guid accountId)
+    {
+        return await _attendances
+            .Find(a => a.AccountId == accountId.ToString())
+            .ToListAsync();
+    }
+
+    public async Task<Account?> GetAccountByAccountIdAsync(Guid accountId)
+    {
+        return await _accounts
+            .Find(a => a.AccountId == accountId)
+            .FirstOrDefaultAsync();
     }
 } 

@@ -10,6 +10,8 @@ using ZXing.Windows.Compatibility;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Net.Http.Headers;
+using Data.Mongo.Entities;
+using System.Collections.Generic;
 //using static TicketService.Application.DTOs.Responses.AIResponseHelper;
 
 namespace TicketService.API.Controllers;
@@ -411,6 +413,32 @@ public class TicketIssuedController : ControllerBase
         catch (Exception ex)
         {
             throw ex;
+        }
+    }
+
+    [HttpGet("MyAttendances")]
+    [Authorize]
+    public async Task<ApiResponse<List<AttendanceResponse>>> MyAttendances()
+    {
+        try
+        {
+            var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(subClaim))
+            {
+                return ApiResponse<List<AttendanceResponse>>.Fail("Invalid token: missing user id");
+            }
+
+            if (!Guid.TryParse(subClaim, out Guid accountId))
+            {
+                return ApiResponse<List<AttendanceResponse>>.Fail("Invalid token: account id is not a valid GUID");
+            }
+
+            var myAttendace = await _ticketIssuedService.MyAttendanceAsync(accountId);
+            return myAttendace;
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<List<AttendanceResponse>>.Fail("An error occurred");
         }
     }
 

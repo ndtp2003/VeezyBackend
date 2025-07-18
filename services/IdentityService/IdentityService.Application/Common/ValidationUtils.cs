@@ -160,12 +160,12 @@ namespace IdentityService.Application.Common
             var errors = new List<string>();
 
             var fullNameValidation = ValidateFullName(fullName);
-            if (!fullNameValidation.IsValid)
-                errors.Add(fullNameValidation.ErrorMessage!);
+            //if (!fullNameValidation.IsValid)
+            //    errors.Add(fullNameValidation.ErrorMessage!);
 
             var emailValidation = ValidateEmail(email);
-            if (!emailValidation.IsValid)
-                errors.Add(emailValidation.ErrorMessage!);
+            //if (!emailValidation.IsValid)
+            //    errors.Add(emailValidation.ErrorMessage!);
 
             var phoneValidation = ValidatePhone(phone);
             if (!phoneValidation.IsValid)

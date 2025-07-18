@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using Data.Mongo.Entities;
 using Microsoft.AspNetCore.SignalR;
+using System.Text.Json;
 
 namespace EventService.API.Controllers
 {
@@ -736,6 +737,57 @@ namespace EventService.API.Controllers
         {
             await hubContext.Clients.All.SendAsync("EventChanged", new { message = "Test realtime from EventService!", time = DateTime.UtcNow });
             return Ok(new { success = true });
+        }
+
+        // NEW: Recommend events for user (AI service)
+        [HttpGet("recommend")]
+        [Authorize]
+        public async Task<ActionResult<ApiResponse<List<EventResponseDto>>>> RecommendEvents()
+        {
+            try
+            {
+                var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(subClaim))
+                {
+                    return ApiResponse<List<EventResponseDto>>.Fail(401, "UserId is required");
+                }
+
+                if (!Guid.TryParse(subClaim, out Guid customerId))
+                {
+                    return ApiResponse<List<EventResponseDto>>.Fail(400,"Invalid token: user id is not a valid GUID");
+                }
+
+                var userId = _eventService.GetUserByAccountId(subClaim);
+                var aiServiceUrl = "https://lovely-integral-buck.ngrok-free.app/ai/recommend";
+                using var httpClient = new HttpClient();
+                httpClient.Timeout = TimeSpan.FromSeconds(30);
+                var aiRequest = new { user_id = userId };
+                var content = new StringContent(JsonSerializer.Serialize(aiRequest), System.Text.Encoding.UTF8, "application/json");
+                var response = await httpClient.PostAsync(aiServiceUrl, content);
+                var jsonResponse = await response.Content.ReadAsStringAsync();
+                if (response.IsSuccessStatusCode)
+                {
+                    // Parse response to List<EventResponseDto>
+                    var eventList = JsonSerializer.Deserialize<List<EventResponseDto>>(jsonResponse, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    return Ok(ApiResponse<List<EventResponseDto>>.Success(eventList));
+                }
+                else
+                {
+                    return StatusCode((int)response.StatusCode, ApiResponse<List<EventResponseDto>>.Fail((int)response.StatusCode, $"AI service error: {jsonResponse}"));
+                }
+            }
+            catch (HttpRequestException httpEx)
+            {
+                return StatusCode(503, ApiResponse<List<EventResponseDto>>.Fail(503, "AI service not responding"));
+            }
+            catch (JsonException jsonEx)
+            {
+                return StatusCode(500, ApiResponse<List<EventResponseDto>>.Fail(500, "Error parsing AI service response"));
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<List<EventResponseDto>>.Fail(500, "An error occurred while recommending events"));
+            }
         }
     }
 } 

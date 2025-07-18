@@ -1,3 +1,4 @@
+using Microsoft.OpenApi.Models;
 using TicketService.Application.Common;
 using TicketService.Application.DTOs.Requests;
 using TicketService.Application.DTOs.Responses;
@@ -19,5 +20,6 @@ public interface ITicketIssuedService
     Task<ApiResponse<PaginatedResponseDto<CheckInHistoryResponseDto>>> GetCheckinLogHistoryByEventAsync(string eventId, int pageNumber, int pageSize);
     Task<ApiResponse<QrCodeDetailResponseDto>> GetTicketDetailByQrCodeAsync(string qrCode);
     Task<ApiResponse<CheckInByFaceResponse>> CheckInByFaceAsync(Guid accountId, string eventId, string orderId);
-    //Task<ApiResponse<CheckInResponse>> CheckInAsync(CheckInRequest request);
+    //Task<ApiResponse<CheckInResponse>> CheckInAsync(CheckInRequest request)
+    Task<ApiResponse<List<AttendanceResponse>>> MyAttendanceAsync(Guid accountId);
 } 

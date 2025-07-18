@@ -255,6 +255,8 @@ public class PaymentService : IPaymentService
     {
         try
         {
+            var user = _mongoContext.Users.Find(u => u.UserId == Guid.Parse(customerId)).FirstOrDefault();
+            customerId = user.AccountId;
             // Check if attendance already exists
             var existingAttendance = await _mongoContext.Attendances
                 .Find(a => a.EventId == eventId && a.AccountId == customerId)
