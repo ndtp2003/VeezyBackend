@@ -1,7 +1,9 @@
 using Amazon.Runtime.Internal;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using SharedPref.Enums;
+using SharedPref.Hubs;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -24,6 +26,7 @@ public class PaymentController : ControllerBase
     private readonly ITicketIssuedService _ticketIssuedService;
     private readonly IFundService _fundService;
     private readonly IPaymentRollbackService _rollbackService; // ✅ NEW: Rollback service
+    private readonly IHubContext<NotificationHub> _hubContext;
 
     public PaymentController(
         IPaymentService paymentService, 
@@ -33,7 +36,8 @@ public class PaymentController : ControllerBase
         IVnPayService vnPayService,
         ITicketIssuedService ticketIssuedService,
         IFundService fundService,
-        IPaymentRollbackService rollbackService) // ✅ NEW: Inject rollback service
+        IPaymentRollbackService rollbackService,
+        IHubContext<NotificationHub> hubContext) // Thêm hubContext
     {
         _paymentService = paymentService;
         _orderService = orderService;
@@ -43,6 +47,7 @@ public class PaymentController : ControllerBase
         _ticketIssuedService = ticketIssuedService;
         _fundService = fundService;
         _rollbackService = rollbackService; // ✅ NEW: Assign rollback service
+        _hubContext = hubContext;
     }
 
     /*    [HttpPost("test-qr")]
@@ -146,6 +151,7 @@ public class PaymentController : ControllerBase
 
         // Normal payment flow for paid tickets - ✅ EXTENDED HOLDUNTIL SOLUTION
         var url = await _vnPayService.CreatePaymentVnPayAsync(orderId, HttpContext);
+        await _hubContext.Clients.All.SendAsync("OnPaymentCreated", new { orderId, paymentUrl = url });
         return Ok(new { paymentUrl = url });
     }
 
@@ -232,6 +238,8 @@ public class PaymentController : ControllerBase
             {
                 return BadRequest(new { error = $"Failed to generate tickets: {generateTickets.Message}" });
             }
+
+            await _hubContext.Clients.All.SendAsync("OnOrderPaidFree", orderId);
 
             return Ok(new { 
                 success = true, 
@@ -619,13 +627,12 @@ public class PaymentController : ControllerBase
     [Authorize]
     public async Task<ApiResponse<bool>> VerifyPayment(string orderId)
     {
-        var verifyResult = await _paymentService.VerifyPaymentAsync(orderId);
-        if (verifyResult.Success && verifyResult.Data)
+        var result = await _paymentService.VerifyPaymentAsync(orderId);
+        if (result.Success)
         {
-            // Update order status to Paid if payment is verified
-            await _orderService.UpdateStatusAsync(orderId, "Paid");
+            await _hubContext.Clients.All.SendAsync("OnPaymentVerified", orderId);
         }
-        return verifyResult;
+        return result;
     }
 }
 

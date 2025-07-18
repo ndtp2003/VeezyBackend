@@ -6,6 +6,8 @@ using NotificationService.Application.DTOs.Responses;
 using NotificationService.Application.Interfaces;
 using Microsoft.Extensions.Logging;
 using SharedPref.Enums;
+using Microsoft.AspNetCore.SignalR;
+using SharedPref.Hubs;
 
 namespace NotificationService.Infrastructure.Services
 {
@@ -13,11 +15,13 @@ namespace NotificationService.Infrastructure.Services
     {
         private readonly MongoDbContext _mongoContext;
         private readonly ILogger<AdminNotificationService> _logger;
+        private readonly IHubContext<NotificationHub> _hubContext;
 
-        public AdminNotificationService(MongoDbContext mongoContext, ILogger<AdminNotificationService> logger)
+        public AdminNotificationService(MongoDbContext mongoContext, ILogger<AdminNotificationService> logger, IHubContext<NotificationHub> hubContext)
         {
             _mongoContext = mongoContext;
             _logger = logger;
+            _hubContext = hubContext;
         }
 
         public async Task<ApiResponse<bool>> CreateAdminNotificationAsync(
@@ -45,10 +49,10 @@ namespace NotificationService.Infrastructure.Services
                 };
 
                 await _mongoContext.AdminNotifications.InsertOneAsync(notification);
-                
                 _logger.LogInformation("Created admin notification: {NotificationId}, Type: {Type}", 
                     notification.NotificationId, type);
-                
+                // Gửi realtime cho tất cả admin
+                await _hubContext.Clients.Group("Admins").SendAsync("ReceiveAdminNotification", notification);
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
@@ -108,6 +112,8 @@ namespace NotificationService.Infrastructure.Services
                 if (result.ModifiedCount > 0)
                 {
                     _logger.LogInformation("Marked admin notification as read: {NotificationId}", notificationId);
+                    // Gửi realtime cập nhật trạng thái đã đọc
+                    await _hubContext.Clients.Group("Admins").SendAsync("AdminNotificationRead", notificationId);
                     return ApiResponse<bool>.Success(true);
                 }
 
@@ -133,6 +139,8 @@ namespace NotificationService.Infrastructure.Services
                     .UpdateManyAsync(n => !n.IsRead, update);
 
                 _logger.LogInformation("Marked {Count} admin notifications as read", result.ModifiedCount);
+                // Gửi realtime cập nhật trạng thái đã đọc tất cả
+                await _hubContext.Clients.Group("Admins").SendAsync("AdminAllNotificationsRead");
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
@@ -168,6 +176,8 @@ namespace NotificationService.Infrastructure.Services
                 if (result.DeletedCount > 0)
                 {
                     _logger.LogInformation("Deleted admin notification: {NotificationId}", notificationId);
+                    // Gửi realtime thông báo xóa
+                    await _hubContext.Clients.Group("Admins").SendAsync("AdminNotificationDeleted", notificationId);
                     return ApiResponse<bool>.Success(true);
                 }
 

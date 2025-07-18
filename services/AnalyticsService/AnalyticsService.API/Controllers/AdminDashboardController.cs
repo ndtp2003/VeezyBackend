@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Authorization;
 using AnalyticsService.Application.Interfaces;
 using AnalyticsService.Application.DTOs.Requests;
 using SharedPref.Enums;
+using Microsoft.AspNetCore.SignalR;
+using AnalyticsService.API.Hubs;
 
 namespace AnalyticsService.API.Controllers
 {
@@ -12,14 +14,16 @@ namespace AnalyticsService.API.Controllers
     public class AdminDashboardController : ControllerBase
     {
         private readonly IAnalyticsService _analyticsService;
+        private readonly IHubContext<AnalyticsHub> _analyticsHubContext;
 
-        public AdminDashboardController(IAnalyticsService analyticsService, ILogger<AdminDashboardController> logger)
+        public AdminDashboardController(IAnalyticsService analyticsService, ILogger<AdminDashboardController> logger, IHubContext<AnalyticsHub> analyticsHubContext)
         {
             try
             {
                 logger?.LogInformation("AdminDashboardController constructor started");
                 _analyticsService = analyticsService ?? throw new ArgumentNullException(nameof(analyticsService));
                 logger?.LogInformation("AdminDashboardController constructor completed successfully");
+                _analyticsHubContext = analyticsHubContext;
             }
             catch (Exception ex)
             {
@@ -88,10 +92,11 @@ namespace AnalyticsService.API.Controllers
         public async Task<IActionResult> GetAdminDashboard([FromQuery] DashboardFilterDto filter)
         {
             var result = await _analyticsService.GetAdminDashboardAsync(filter);
-            
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnAdminDashboard", result.Data);
                 return Ok(result);
-            
+            }
             return StatusCode(result.StatusCode, result);
         }
 
@@ -102,10 +107,11 @@ namespace AnalyticsService.API.Controllers
         public async Task<IActionResult> GetUserAnalytics([FromQuery] AnalyticsFilterDto filter)
         {
             var result = await _analyticsService.GetUserAnalyticsAsync(filter);
-            
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnUserAnalytics", result.Data);
                 return Ok(result);
-            
+            }
             return StatusCode(result.StatusCode, result);
         }
 
@@ -116,10 +122,11 @@ namespace AnalyticsService.API.Controllers
         public async Task<IActionResult> GetEventAnalytics([FromQuery] EventAnalyticsFilterDto filter)
         {
             var result = await _analyticsService.GetEventAnalyticsAsync(filter);
-            
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnEventAnalytics", result.Data);
                 return Ok(result);
-            
+            }
             return StatusCode(result.StatusCode, result);
         }
 
@@ -130,10 +137,11 @@ namespace AnalyticsService.API.Controllers
         public async Task<IActionResult> GetFinancialAnalytics([FromQuery] RevenueFilterDto filter)
         {
             var result = await _analyticsService.GetFinancialAnalyticsAsync(filter);
-            
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnFinancialAnalytics", result.Data);
                 return Ok(result);
-            
+            }
             return StatusCode(result.StatusCode, result);
         }
 
@@ -158,10 +166,11 @@ namespace AnalyticsService.API.Controllers
         public async Task<IActionResult> GetRealTimeSystemOverview()
         {
             var result = await _analyticsService.GetRealTimeSystemOverviewAsync();
-            
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnAdminRealtimeOverview", result.Data);
                 return Ok(result);
-            
+            }
             return StatusCode(result.StatusCode, result);
         }
 
@@ -172,10 +181,11 @@ namespace AnalyticsService.API.Controllers
         public async Task<IActionResult> CompareRevenuePeriods([FromBody] CompareRevenueRequest request)
         {
             var result = await _analyticsService.CompareRevenuePeriodsAsync(request.CurrentFilter, request.ComparisonFilter);
-            
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnRevenueComparison", result.Data);
                 return Ok(result);
-            
+            }
             return StatusCode(result.StatusCode, result);
         }
 
@@ -187,6 +197,7 @@ namespace AnalyticsService.API.Controllers
         [HttpGet("analytics/export/excel")]
         public async Task<IActionResult> QuickExportAnalyticsToExcel([FromQuery] string analyticsType, [FromQuery] AnalyticsFilterDto filter, [FromQuery] Language language = Language.Default)
         {
+
             object analyticsData;
             
             switch (analyticsType.ToLower())
@@ -236,6 +247,7 @@ namespace AnalyticsService.API.Controllers
                 return File(result.Data!, "text/csv", 
                     $"admin-analytics-{analyticsType}-{DateTime.Now:yyyyMMdd}.csv");
             
+
             return StatusCode(result.StatusCode, result);
         }
 

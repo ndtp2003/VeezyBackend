@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using EventService.Infrastructure.Services;
+using Microsoft.AspNetCore.SignalR;
+using SharedPref.Hubs;
 
 namespace EventService.API.Controllers
 {
@@ -14,10 +16,12 @@ namespace EventService.API.Controllers
     public class DiscountCodeController : ControllerBase
     {
         private readonly IDiscountCodeService _discountCodeService;
+        private readonly IHubContext<NotificationHub> _hubContext;
 
-        public DiscountCodeController(IDiscountCodeService discountCodeService)
+        public DiscountCodeController(IDiscountCodeService discountCodeService, IHubContext<NotificationHub> hubContext)
         {
             _discountCodeService = discountCodeService;
+            _hubContext = hubContext;
         }
 
         [HttpGet]
@@ -38,6 +42,10 @@ namespace EventService.API.Controllers
             }
 
             var result = await _discountCodeService.CreateDiscountCodeAsync(createDiscountCodeDto, userId);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("OnDiscountCodeCreated", result.Data);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -91,6 +99,10 @@ namespace EventService.API.Controllers
             }
 
             var result = await _discountCodeService.UpdateDiscountCodeAsync(discountId, updateDiscountCodeDto, userId);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("OnDiscountCodeUpdated", result.Data);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -109,6 +121,10 @@ namespace EventService.API.Controllers
             }
 
             var result = await _discountCodeService.DeleteDiscountCodeAsync(discountId, userId);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("OnDiscountCodeDeleted", discountId);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -120,6 +136,10 @@ namespace EventService.API.Controllers
         public async Task<ActionResult<ApiResponse<DiscountValidationResponseDto>>> ValidateDiscountCode(ValidateDiscountCodeDto validateDiscountCodeDto)
         {
             var result = await _discountCodeService.ValidateDiscountCodeAsync(validateDiscountCodeDto);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("OnDiscountCodeValidated", validateDiscountCodeDto.Code);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -132,6 +152,10 @@ namespace EventService.API.Controllers
         public async Task<ActionResult<ApiResponse<bool>>> UseDiscountCode([FromBody] UseDiscountCodeRequest request)
         {
             var result = await _discountCodeService.UseDiscountCodeAsync(request.EventId, request.Code);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("OnDiscountCodeUsed", request.Code);
+            }
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);

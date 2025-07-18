@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Mvc;
 using SharedPref.Enums;
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
+using Microsoft.AspNetCore.SignalR;
+using SharedPref.Hubs;
 
 
 namespace IdentityService.API.Controllers
@@ -17,10 +19,12 @@ namespace IdentityService.API.Controllers
     public class UserController : ControllerBase
     {
         private readonly IUserService _userService;
+        private readonly IHubContext<NotificationHub> _hubContext;
 
-        public UserController(IUserService userService)
+        public UserController(IUserService userService, IHubContext<NotificationHub> hubContext)
         {
             _userService = userService;
+            _hubContext = hubContext;
         }
 
         [HttpGet]
@@ -28,6 +32,8 @@ namespace IdentityService.API.Controllers
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllUsers([FromQuery] PaginationRequestDto request)
         {
             var result = await _userService.GetAllUsersAsync(request.Page, request.PageSize);
+            if (result.Flag)
+                await _hubContext.Clients.All.SendAsync("UserListFetched", result.Data);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -40,6 +46,8 @@ namespace IdentityService.API.Controllers
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllAdmins([FromQuery] PaginationRequestDto request)
         {
             var result = await _userService.GetAllAdminUsersAsync(request.Page, request.PageSize);
+            if (result.Flag)
+                await _hubContext.Clients.All.SendAsync("AdminListFetched", result.Data);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -52,6 +60,8 @@ namespace IdentityService.API.Controllers
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllCustomers([FromQuery] PaginationRequestDto request)
         {
             var result = await _userService.GetAllCustomerUsersAsync(request.Page, request.PageSize);
+            if (result.Flag)
+                await _hubContext.Clients.All.SendAsync("CustomerListFetched", result.Data);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -64,6 +74,8 @@ namespace IdentityService.API.Controllers
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllEventManagers([FromQuery] PaginationRequestDto request)
         {
             var result = await _userService.GetUsersByRoleAsync(Role.EventManager, request.Page, request.PageSize);
+            if (result.Flag)
+                await _hubContext.Clients.All.SendAsync("EventManagerListFetched", result.Data);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -76,6 +88,8 @@ namespace IdentityService.API.Controllers
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllCollaborators([FromQuery] PaginationRequestDto request)
         {
             var result = await _userService.GetUsersByRoleAsync(Role.Collaborator, request.Page, request.PageSize);
+            if (result.Flag)
+                await _hubContext.Clients.All.SendAsync("CollaboratorListFetched", result.Data);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -88,6 +102,8 @@ namespace IdentityService.API.Controllers
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllInactiveUsers([FromQuery] PaginationRequestDto request)
         {
             var result = await _userService.GetAllInactiveUsersAsync(request.Page, request.PageSize);
+            if (result.Flag)
+                await _hubContext.Clients.All.SendAsync("InactiveUserListFetched", result.Data);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -99,6 +115,8 @@ namespace IdentityService.API.Controllers
         public async Task<ActionResult<ApiResponse<User>>> GetUserById(Guid userId)
         {
             var result = await _userService.GetUserByIdAsync(userId);
+            if (result.Flag)
+                await _hubContext.Clients.User(userId.ToString()).SendAsync("UserFetched", result.Data);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -131,6 +149,8 @@ namespace IdentityService.API.Controllers
             }*/
 
             var result = await _userService.UpdateUserAsync(userId, updateDto);
+            if (result.Flag)
+                await _hubContext.Clients.All.SendAsync("UserUpdated", updateDto);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -144,6 +164,8 @@ namespace IdentityService.API.Controllers
         public async Task<ActionResult<ApiResponse<UserConfigDto>>> GetUserConfig(Guid userId)
         {
             var result = await _userService.GetUserConfigAsync(userId);
+            if (result.Flag)
+                await _hubContext.Clients.User(userId.ToString()).SendAsync("UserConfigFetched", result.Data);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -162,6 +184,8 @@ namespace IdentityService.API.Controllers
             }
 
             var result = await _userService.UpdateUserConfigAsync(userId, configDto);
+            if (result.Flag)
+                await _hubContext.Clients.User(userId.ToString()).SendAsync("UserConfigUpdated", configDto);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -173,6 +197,8 @@ namespace IdentityService.API.Controllers
         public async Task<ActionResult<ApiResponse<string>>> UpdateAvatar(Guid userId, IFormFile avatarFile)
         {
             var result = await _userService.UpdateAvatarUrlAsync(userId, avatarFile);
+            if (result.Flag)
+                await _hubContext.Clients.All.SendAsync("UserAvatarUpdated", result.Data);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);

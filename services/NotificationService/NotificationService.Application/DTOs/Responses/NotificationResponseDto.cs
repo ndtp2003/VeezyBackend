@@ -16,6 +16,7 @@ namespace NotificationService.Application.DTOs.Responses
         public DateTime CreatedAtVietnam { get; set; }
         public DateTime? ReadAt { get; set; }
         public DateTime? ReadAtVietnam { get; set; }
+        public string? Username { get; set; }
 
         public static NotificationResponseDto FromEntity(Notification notification)
         {
@@ -31,7 +32,8 @@ namespace NotificationService.Application.DTOs.Responses
                 CreatedAt = notification.CreatedAt,
                 CreatedAtVietnam = notification.GetCreatedAtInVietnamTime(),
                 ReadAt = notification.ReadAt,
-                ReadAtVietnam = notification.GetReadAtInVietnamTime()
+                ReadAtVietnam = notification.GetReadAtInVietnamTime(),
+                Username = notification.Username
             };
         }
     }

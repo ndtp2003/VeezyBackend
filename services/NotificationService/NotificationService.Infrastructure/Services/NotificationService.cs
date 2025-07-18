@@ -262,7 +262,9 @@ namespace NotificationService.Infrastructure.Services
             {
                 // Convert createdByAccountId sang userId
                 var eventManagerUser = await ConvertAccountIdToUserIdAsync(createdByAccountId);
-                var eventManagerName = eventManagerUser ?? createdByAccountId;
+                // Lấy username từ User collection
+                var userObj = eventManagerUser != null ? await _mongoDbContext.Users.Find(u => u.UserId.ToString() == eventManagerUser).FirstOrDefaultAsync() : null;
+                var eventManagerName = userObj?.FullName ?? eventManagerUser ?? createdByAccountId;
 
                 var title = "New Event Pending Approval";
                 var message = $"Event manager {eventManagerName} has created a new event: {eventName}";
@@ -279,7 +281,8 @@ namespace NotificationService.Infrastructure.Services
                     SenderId = createdByAccountId,
                     IsRead = false,
                     CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
+                    UpdatedAt = DateTime.UtcNow,
+                    Username = userObj?.FullName
                 };
 
                 await _mongoDbContext.AdminNotifications.InsertOneAsync(adminNotification);
@@ -380,6 +383,9 @@ namespace NotificationService.Infrastructure.Services
                 {
                     return ApiResponse<bool>.Fail(404, "User not found for notification");
                 }
+                // Lấy username từ User collection
+                var userObj = await _mongoDbContext.Users.Find(u => u.UserId.ToString() == user).FirstOrDefaultAsync();
+                var username = userObj?.FullName;
                 var notification = new Notification
                 {
                     NotificationId = Guid.NewGuid(),
@@ -389,16 +395,15 @@ namespace NotificationService.Infrastructure.Services
                     NotificationType = notificationType,
                     IsRead = false,
                     RedirectUrl = redirectUrl,
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = DateTime.UtcNow,
+                    Username = username
                 };
 
                 // Save notification to database
                 await _mongoDbContext.Notifications.InsertOneAsync(notification);
 
                 // Send real-time notification
-                await _hubContext.Clients
-                    .Group($"User_{user}")
-                    .SendAsync("ReceiveNotification", notification);
+                await _hubContext.Clients.Group($"User_{user}").SendAsync("ReceiveNotification", notification);
 
                 return ApiResponse<bool>.Success(true, "Notification sent successfully");
             }
@@ -1131,22 +1136,21 @@ namespace NotificationService.Infrastructure.Services
         {
             try
             {
-                var update = Builders<Notification>.Update
-                    .Set(n => n.IsRead, true)
-                    .Set(n => n.ReadAt, DateTime.UtcNow);
-
                 var filter = Builders<Notification>.Filter.And(
                     Builders<Notification>.Filter.Eq(n => n.NotificationId, Guid.Parse(notificationId)),
                     Builders<Notification>.Filter.Eq(n => n.UserId, userId)
                 );
-
+                var update = Builders<Notification>.Update
+                    .Set(n => n.IsRead, true)
+                    .Set(n => n.ReadAt, DateTime.UtcNow);
                 var result = await _mongoDbContext.Notifications.UpdateOneAsync(filter, update);
-
-                if (result.MatchedCount == 0)
+                if (result.ModifiedCount > 0)
                 {
-                    return ApiResponse<bool>.Fail(404, "Notification not found or access denied");
+                    // Gửi realtime cập nhật trạng thái đã đọc
+                    await _hubContext.Clients.Group($"User_{userId}").SendAsync("NotificationRead", notificationId);
+                    return ApiResponse<bool>.Success(true);
                 }
-                return ApiResponse<bool>.Success(true, "Notification marked as read");
+                return ApiResponse<bool>.Fail(404, "Notification not found");
             }
             catch (Exception ex)
             {
@@ -1189,22 +1193,18 @@ namespace NotificationService.Infrastructure.Services
         {
             try
             {
+                var filter = Builders<Notification>.Filter.Eq(n => n.UserId, userId);
                 var update = Builders<Notification>.Update
                     .Set(n => n.IsRead, true)
                     .Set(n => n.ReadAt, DateTime.UtcNow);
-
-                var filter = Builders<Notification>.Filter.And(
-                    Builders<Notification>.Filter.Eq(n => n.UserId, userId),
-                    Builders<Notification>.Filter.Eq(n => n.IsRead, false)
-                );
-
                 var result = await _mongoDbContext.Notifications.UpdateManyAsync(filter, update);
-
-                return ApiResponse<bool>.Success(true, $"Marked {result.ModifiedCount} notifications as read");
+                // Gửi realtime cập nhật trạng thái đã đọc tất cả
+                await _hubContext.Clients.Group($"User_{userId}").SendAsync("AllNotificationsRead");
+                return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
             {
-                return ApiResponse<bool>.Fail(500, $"Error marking notifications as read: {ex.Message}");     
+                return ApiResponse<bool>.Fail(500, $"Error marking all notifications as read: {ex.Message}");
             }
         }
 
@@ -1243,16 +1243,68 @@ namespace NotificationService.Infrastructure.Services
         {
             try
             {
-                // Create a filter to find notifications with redirectUrl containing the pattern
                 var filter = Builders<Notification>.Filter.Regex(n => n.RedirectUrl, new MongoDB.Bson.BsonRegularExpression(redirectUrlPattern, "i"));
-                
+                var notifications = await _mongoDbContext.Notifications.Find(filter).ToListAsync();
+                var userGroups = notifications.Select(n => n.UserId).Distinct().ToList();
                 var result = await _mongoDbContext.Notifications.DeleteManyAsync(filter);
-                
-                return ApiResponse<bool>.Success(true, $"Successfully deleted {result.DeletedCount} notifications");
+                // Gửi realtime thông báo xóa cho từng user
+                foreach (var userId in userGroups)
+                {
+                    await _hubContext.Clients.Group($"User_{userId}").SendAsync("NotificationsDeleted", redirectUrlPattern);
+                }
+                return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
             {
                 return ApiResponse<bool>.Fail(500, $"Error deleting notifications: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> SendChatMessageNotificationAsync(
+            IEnumerable<string> userIds,
+            string chatRoomId,
+            string senderId,
+            string senderName,
+            string messagePreview,
+            string? redirectUrl = null)
+        {
+            try
+            {
+                if (userIds == null || !userIds.Any())
+                {
+                    return ApiResponse<bool>.Success(true, "No users to send chat message notifications to");
+                }
+                var notifications = new List<Notification>();
+                var notificationTasks = new List<Task>();
+                foreach (var userId in userIds.Distinct())
+                {
+                    // Không gửi cho chính sender
+                    if (userId == senderId) continue;
+                    var notification = new Notification
+                    {
+                        NotificationId = Guid.NewGuid(),
+                        UserId = userId,
+                        NotificationTitle = $"New message from {senderName}",
+                        NotificationMessage = messagePreview,
+                        NotificationType = NotificationType.ChatMessage,
+                        IsRead = false,
+                        RedirectUrl = redirectUrl ?? $"/chat/{chatRoomId}",
+                        CreatedAt = DateTime.UtcNow,
+                        Username = senderName
+                    };
+                    notifications.Add(notification);
+                    notificationTasks.Add(_hubContext.Clients.Group($"User_{userId}").SendAsync("ReceiveNotification", notification));
+                }
+                if (notifications.Any())
+                {
+                    await _mongoDbContext.Notifications.InsertManyAsync(notifications);
+                }
+                await Task.WhenAll(notificationTasks);
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error sending chat message notifications: {ex.Message}");
             }
         }
     }

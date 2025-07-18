@@ -5,7 +5,12 @@ using AnalyticsService.Application.DTOs.Requests;
 using SharedPref.Enums;
 using System.Security.Claims;
 using Microsoft.Extensions.Logging;
+
+using Microsoft.AspNetCore.SignalR;
+using AnalyticsService.API.Hubs;
+
 using static AnalyticsService.API.Controllers.AdminDashboardController;
+
 
 namespace AnalyticsService.API.Controllers
 {
@@ -15,9 +20,12 @@ namespace AnalyticsService.API.Controllers
     public class EventManagerDashboardController : ControllerBase
     {
         private readonly IAnalyticsService _analyticsService;
-        private readonly ILogger<EventManagerDashboardController>? _logger;
 
-        public EventManagerDashboardController(IAnalyticsService analyticsService, ILogger<EventManagerDashboardController> logger)
+        private readonly ILogger<EventManagerDashboardController> _logger;
+        private readonly IHubContext<AnalyticsHub> _analyticsHubContext;
+
+
+        public EventManagerDashboardController(IAnalyticsService analyticsService, ILogger<EventManagerDashboardController> logger, IHubContext<AnalyticsHub> analyticsHubContext)
         {
             try
             {
@@ -27,6 +35,7 @@ namespace AnalyticsService.API.Controllers
                 _analyticsService = analyticsService ?? throw new ArgumentNullException(nameof(analyticsService));
                 
                 _logger?.LogInformation("EventManagerDashboardController constructor completed successfully");
+                _analyticsHubContext = analyticsHubContext;
             }
             catch (Exception ex)
             {
@@ -203,10 +212,11 @@ namespace AnalyticsService.API.Controllers
         {
             var eventManagerId = GetCurrentEventManagerId();
             var result = await _analyticsService.GetEventManagerDashboardAsync(eventManagerId, filter);
-            
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnEventManagerDashboard", result.Data);
                 return Ok(result);
-            
+            }
             return StatusCode(result.StatusCode, result);
         }
 
@@ -218,10 +228,11 @@ namespace AnalyticsService.API.Controllers
         {
             var eventManagerId = GetCurrentEventManagerId();
             var result = await _analyticsService.GetEventManagerRevenueAsync(eventManagerId, filter);
-            
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnEventManagerRevenue", result.Data);
                 return Ok(result);
-            
+            }
             return StatusCode(result.StatusCode, result);
         }
 
@@ -233,10 +244,11 @@ namespace AnalyticsService.API.Controllers
         {
             var eventManagerId = GetCurrentEventManagerId();
             var result = await _analyticsService.GetEventManagerTicketStatsAsync(eventManagerId, filter);
-            
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnEventManagerTicketStats", result.Data);
                 return Ok(result);
-            
+            }
             return StatusCode(result.StatusCode, result);
         }
 
@@ -248,10 +260,11 @@ namespace AnalyticsService.API.Controllers
         {
             var eventManagerId = GetCurrentEventManagerId();
             var result = await _analyticsService.GetEventManagerUpcomingEventsAsync(eventManagerId);
-            
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnEventManagerUpcomingEvents", result.Data);
                 return Ok(result);
-            
+            }
             return StatusCode(result.StatusCode, result);
         }
 
@@ -263,10 +276,11 @@ namespace AnalyticsService.API.Controllers
         {
             var eventManagerId = GetCurrentEventManagerId();
             var result = await _analyticsService.GetRealTimeEventManagerOverviewAsync(eventManagerId);
-            
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnEventManagerRealtimeOverview", result.Data);
                 return Ok(result);
-            
+            }
             return StatusCode(result.StatusCode, result);
         }
 
@@ -279,10 +293,11 @@ namespace AnalyticsService.API.Controllers
             var eventManagerId = GetCurrentEventManagerId();
             var result = await _analyticsService.CompareEventManagerPerformanceAsync(
                 eventManagerId, request.CurrentPeriod, request.ComparisonPeriod);
-            
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnEventManagerPerformanceComparison", result.Data);
                 return Ok(result);
-            
+            }
             return StatusCode(result.StatusCode, result);
         }
 
@@ -304,7 +319,10 @@ namespace AnalyticsService.API.Controllers
             var result = await _analyticsService.GetEventRevenueAnalyticsAsync(eventId, filter);
             
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnEventRevenueAnalytics", result.Data);
                 return Ok(result);
+            }
             
             return StatusCode(result.StatusCode, result);
         }
@@ -327,7 +345,10 @@ namespace AnalyticsService.API.Controllers
             var result = await _analyticsService.GetEventTicketAnalyticsAsync(eventId, filter);
             
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnEventTicketAnalytics", result.Data);
                 return Ok(result);
+            }
             
             return StatusCode(result.StatusCode, result);
         }
@@ -350,7 +371,10 @@ namespace AnalyticsService.API.Controllers
             var result = await _analyticsService.GetEventActivitiesAsync(eventId, filter);
             
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnEventActivitiesAnalytics", result.Data);
                 return Ok(result);
+            }
             
             return StatusCode(result.StatusCode, result);
         }
