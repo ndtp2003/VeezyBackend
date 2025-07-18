@@ -23,6 +23,7 @@
         Welcome = 19,
         NewsApproved = 20,
         NewsRejected = 21,
+        ChatMessage = 22,
         Other = 18
     }
 }

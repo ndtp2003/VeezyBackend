@@ -79,44 +79,6 @@ namespace ChatService.Infrastructure.Services
             return await MapToResponseDto(created);
         }
 
-        public async Task<ChatRoomResponseDto> CreateEventRoomAsync(CreateEventRoomDto dto)
-        {
-            // Kiểm tra đã có room cho event chưa
-            var existing = await _chatRoomRepository.GetByEventIdAsync(dto.EventId);
-            if (existing != null)
-                return await MapToResponseDto(existing);
-            // Tạo mới
-            var participantIds = new List<string> { dto.OwnerId };
-            participantIds.AddRange(dto.CoLeaders);
-            participantIds.AddRange(dto.Collaborators);
-            var room = new ChatRoom
-            {
-                Id = Guid.NewGuid(),
-                Name = dto.Name,
-                Description = dto.Description,
-                CreatedByUserId = dto.OwnerId,
-                Type = ChatRoomType.Group,
-                ParticipantIds = participantIds.Distinct().ToList(),
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow,
-                EventId = dto.EventId
-            };
-            var created = await _chatRoomRepository.CreateAsync(room);
-            await _chatRoomRepository.AddParticipantAsync(created.Id.ToString(), dto.OwnerId);
-            foreach (var id in dto.CoLeaders.Take(3))
-                await _chatRoomRepository.AddParticipantAsync(created.Id.ToString(), id);
-            foreach (var id in dto.Collaborators)
-                await _chatRoomRepository.AddParticipantAsync(created.Id.ToString(), id);
-            return await MapToResponseDto(created);
-        }
-
-        public async Task<bool> DeleteEventRoomAsync(string eventId)
-        {
-            var room = await _chatRoomRepository.GetByEventIdAsync(eventId);
-            if (room == null) return false;
-            return await _chatRoomRepository.DeleteAsync(room.Id.ToString());
-        }
-
         public async Task<ChatRoomResponseDto> GetChatRoomByIdAsync(string roomId)
         {
             var room = await _chatRoomRepository.GetByIdAsync(roomId);
@@ -267,18 +229,6 @@ namespace ChatService.Infrastructure.Services
             return await _messageRepository.GetUnreadCountAsync(roomId, userId);
         }
 
-        public async Task<bool> SetCoLeadersAsync(string roomId, string ownerId, List<string> coLeaderIds)
-        {
-            var room = await _chatRoomRepository.GetByIdAsync(roomId);
-            if (room == null) return false;
-            if (room.CreatedByUserId != ownerId) throw new UnauthorizedAccessException("Only owner can set co-leaders");
-            if (coLeaderIds.Count > 3) throw new ArgumentException("Maximum 3 co-leaders allowed");
-            if (!coLeaderIds.All(id => room.ParticipantIds.Contains(id))) throw new ArgumentException("All co-leaders must be participants");
-            room.CoLeaderIds = coLeaderIds.Distinct().ToList();
-            await _chatRoomRepository.UpdateAsync(room);
-            return true;
-        }
-
         public async Task<string?> GetUserIdByAccountIdAsync(string accountId)
         {
             // Truy vấn userId từ accountId trong chat DB
@@ -318,7 +268,7 @@ namespace ChatService.Infrastructure.Services
             var chatRoom = new ChatRoom
             {
                 Id = Guid.NewGuid(),
-                Name = "Chat với admin",
+                Name = "Chat with admin",
                 CreatedByUserId = userId,
                 Type = ChatRoomType.Private,
                 ParticipantIds = participantIds,
@@ -331,6 +281,50 @@ namespace ChatService.Infrastructure.Services
                 await _chatRoomRepository.AddParticipantAsync(createdRoom.Id.ToString(), pid);
             }
             return await MapToResponseDto(createdRoom);
+        }
+
+        public async Task<List<ChatRoomWithUserRoleDto>> GetAllUserAdminChatRoomsAsync()
+        {
+            // Lấy tất cả admin
+            var admins = await _userSyncService.GetAllAdminsAsync();
+            var adminIds = admins.Select(a => a.UserId).ToHashSet();
+            // Lấy tất cả phòng private
+            var allRooms = await _chatRoomRepository.GetAllPrivateRoomsAsync();
+            var result = new List<ChatRoomWithUserRoleDto>();
+            foreach (var room in allRooms)
+            {
+                // Chỉ lấy phòng có ít nhất 1 admin và 1 user thường
+                var hasAdmin = room.ParticipantIds.Any(id => adminIds.Contains(id));
+                var hasUser = room.ParticipantIds.Any(id => !adminIds.Contains(id));
+                if (hasAdmin && hasUser)
+                {
+                    var participants = new List<ChatParticipantWithRoleDto>();
+                    foreach (var userId in room.ParticipantIds)
+                    {
+                        var user = await _userSyncService.GetChatUserAsync(userId);
+                        if (user == null) continue;
+                        string role = adminIds.Contains(userId) ? "admin" : "user";
+                        if (userId == room.CreatedByUserId) role = "owner";
+                        participants.Add(new ChatParticipantWithRoleDto
+                        {
+                            UserId = userId,
+                            UserName = user.UserName,
+                            AvatarUrl = user.AvatarUrl,
+                            Role = role
+                        });
+                    }
+                    result.Add(new ChatRoomWithUserRoleDto
+                    {
+                        RoomId = room.Id.ToString(),
+                        RoomName = room.Name,
+                        Description = room.Description,
+                        CreatedAt = room.CreatedAt,
+                        UpdatedAt = room.UpdatedAt,
+                        Participants = participants
+                    });
+                }
+            }
+            return result;
         }
 
         private async Task<ChatRoomResponseDto> MapToResponseDto(ChatRoom room)

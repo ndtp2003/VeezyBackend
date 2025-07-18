@@ -4,6 +4,8 @@ using MongoDB.Driver;
 using MongoDB.Bson;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
+using Microsoft.AspNetCore.SignalR;
+using SharedPref.Hubs;
 
 namespace ChatService.Infrastructure.Services
 {
@@ -12,10 +14,12 @@ namespace ChatService.Infrastructure.Services
         private readonly ChatDbContext _chatContext;
         private readonly IMongoClient _mainDbClient;
         private readonly IMongoDatabase _mainDatabase;
+        private readonly IHubContext<NotificationHub> _hubContext;
 
-        public UserSyncService(ChatDbContext chatContext, IConfiguration configuration)
+        public UserSyncService(ChatDbContext chatContext, IConfiguration configuration, IHubContext<NotificationHub> hubContext)
         {
             _chatContext = chatContext;
+            _hubContext = hubContext;
             
             // Kết nối đến database chính
             var mainConnectionString = configuration["MongoDbSettings:ConnectionString"];
@@ -295,6 +299,9 @@ namespace ChatService.Infrastructure.Services
                 var result = await _chatContext.ChatUsers.DeleteOneAsync(u => u.UserId == userId);
                 if (result.DeletedCount == 0) return false;
 
+                // Xóa toàn bộ tin nhắn của user khỏi ChatMessages
+                await _chatContext.ChatMessages.DeleteManyAsync(m => m.SenderUserId == userId);
+
                 // Loại user khỏi tất cả các phòng chat
                 var chatRooms = await _chatContext.ChatRooms.Find(r => r.ParticipantIds.Contains(userId)).ToListAsync();
                 foreach (var room in chatRooms)
@@ -305,7 +312,6 @@ namespace ChatService.Infrastructure.Services
                     // Xóa participant record
                     await _chatContext.ChatParticipants.DeleteOneAsync(p => p.RoomId == room.Id && p.UserId == userId);
 
-                    // Nếu là admin, loại khỏi các phòng chat private giữa user và admin
                     // Nếu là phòng chat private và chỉ còn lại 1 user thì xóa luôn phòng đó
                     if (room.Type == ChatRoomType.Private)
                     {
@@ -313,6 +319,8 @@ namespace ChatService.Infrastructure.Services
                         {
                             await _chatContext.ChatRooms.DeleteOneAsync(r => r.Id == room.Id);
                             await _chatContext.ChatParticipants.DeleteManyAsync(p => p.RoomId == room.Id);
+                            // Gửi realtime thông báo xóa phòng
+                            await _hubContext.Clients.All.SendAsync("OnChatRoomDeleted", room.Id.ToString());
                         }
                     }
                 }
