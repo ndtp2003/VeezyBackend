@@ -35,30 +35,6 @@ namespace ChatService.API.Controllers
             return Ok(result);
         }
 
-        // Tạo room chat group cho event (gọi khi event được xác nhận thành công)
-        [HttpPost("event")]
-        public async Task<ActionResult<ChatRoomResponseDto>> CreateEventRoom([FromBody] CreateEventRoomDto dto)
-        {
-            var result = await _chatRoomService.CreateEventRoomAsync(dto);
-            if (result != null)
-            {
-                await _hubContext.Clients.All.SendAsync("OnChatRoomCreated", result);
-            }
-            return Ok(result);
-        }
-
-        // Xóa room chat group khi event bị xóa
-        [HttpDelete("event/{eventId}")]
-        public async Task<ActionResult<bool>> DeleteEventRoom(string eventId)
-        {
-            var result = await _chatRoomService.DeleteEventRoomAsync(eventId);
-            if (result)
-            {
-                await _hubContext.Clients.All.SendAsync("OnChatRoomDeleted", eventId);
-            }
-            return Ok(result);
-        }
-
         // Lấy danh sách phòng chat của user
         [HttpGet("user/{userId}")]
         public async Task<ActionResult<List<ChatRoomResponseDto>>> GetUserChatRooms(string userId)
@@ -81,26 +57,6 @@ namespace ChatService.API.Controllers
         {
             var result = await _chatRoomService.GetRoomParticipantsAsync(roomId);
             return Ok(result);
-        }
-
-        public class SetCoLeadersRequest { public List<string> CoLeaderIds { get; set; } = new List<string>(); }
-
-        [HttpPost("{roomId}/co-leaders")]
-        public async Task<ActionResult<bool>> SetCoLeaders(string roomId, [FromQuery] string ownerId, [FromBody] SetCoLeadersRequest req)
-        {
-            try
-            {
-                var result = await _chatRoomService.SetCoLeadersAsync(roomId, ownerId, req.CoLeaderIds);
-                return Ok(result);
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                return Forbid();
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
         }
 
         [HttpPost("admin-chat")]
@@ -133,6 +89,15 @@ namespace ChatService.API.Controllers
                 logger.LogInformation("[admin-chat] Room created: Id={Id}, Name={Name}, Type={Type}, CreatedByUserId={CreatedByUserId}, Participants={ParticipantCount}, UnreadCount={UnreadCount}, LastMessageId={LastMessageId}, CoLeaderIds=[{CoLeaderIds}]", 
                     result.Id, result.Name, result.Type, result.CreatedByUserId, result.Participants?.Count ?? 0, result.UnreadCount, result.LastMessageId, string.Join(",", result.CoLeaderIds ?? new List<string>()));
             }
+            return Ok(result);
+        }
+
+        // NEW: Lấy toàn bộ chat room giữa user và admin (admin only)
+        [HttpGet("admin/user-admin-rooms")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<List<ChatRoomWithUserRoleDto>>> GetAllUserAdminChatRooms()
+        {
+            var result = await _chatRoomService.GetAllUserAdminChatRoomsAsync();
             return Ok(result);
         }
     }

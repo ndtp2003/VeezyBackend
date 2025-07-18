@@ -130,5 +130,13 @@ namespace NotificationService.Application.Interfaces
         // NEW: Delete notifications by redirect URL pattern
         Task<ApiResponse<bool>> DeleteNotificationsByRedirectUrlAsync(string redirectUrlPattern);
         Task<ApiResponse<bool>> SendAdminNewPostNotificationAsync(string postTitle, Guid postId, string createdByAccountId);
+        // NEW: Send notification when new chat message is sent
+        Task<ApiResponse<bool>> SendChatMessageNotificationAsync(
+            IEnumerable<string> userIds,
+            string chatRoomId,
+            string senderId,
+            string senderName,
+            string messagePreview,
+            string? redirectUrl = null);
     }
 } 

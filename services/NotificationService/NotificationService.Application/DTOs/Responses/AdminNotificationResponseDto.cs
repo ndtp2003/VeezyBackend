@@ -12,6 +12,7 @@ namespace NotificationService.Application.DTOs.Responses
         public AdminNotificationTargetType TargetType { get; set; }
         public string? TargetId { get; set; }
         public string? SenderId { get; set; }
+        public string? Username { get; set; }
         public bool IsRead { get; set; }
         public DateTime? ReadAt { get; set; }
         public DateTime CreatedAt { get; set; }

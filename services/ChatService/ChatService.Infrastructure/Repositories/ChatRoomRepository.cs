@@ -9,12 +9,14 @@ namespace ChatService.Infrastructure.Repositories
     {
         private readonly IMongoCollection<ChatRoom> _chatRooms;
         private readonly IMongoCollection<ChatParticipant> _participants;
+        private readonly IMongoCollection<ChatUser> _chatUsers;
         private readonly ILogger<ChatRoomRepository> _logger;
 
         public ChatRoomRepository(ChatDbContext context, ILogger<ChatRoomRepository> logger)
         {
             _chatRooms = context.ChatRooms;
             _participants = context.ChatParticipants;
+            _chatUsers = context.ChatUsers;
             _logger = logger;
         }
 
@@ -76,12 +78,17 @@ namespace ChatService.Infrastructure.Repositories
 
         public async Task<bool> AddParticipantAsync(string roomId, string userId)
         {
+            // Fetch user's full name from ChatUser collection
+            var chatUser = await _chatUsers.Find(u => u.UserId == userId).FirstOrDefaultAsync();
+            string? nickname = chatUser?.FullName;
+
             var participant = new ChatParticipant
             {
                 Id = Guid.NewGuid(),
                 RoomId = Guid.Parse(roomId),
                 UserId = userId,
-                JoinedAt = DateTime.UtcNow
+                JoinedAt = DateTime.UtcNow,
+                Nickname = nickname // Set Nickname to full name
             };
             await _participants.InsertOneAsync(participant);
             var update = Builders<ChatRoom>.Update.AddToSet(r => r.ParticipantIds, userId);
@@ -114,6 +121,11 @@ namespace ChatService.Infrastructure.Repositories
                 .Set(r => r.LastMessageAt, timestamp);
             var result = await _chatRooms.UpdateOneAsync(r => r.Id.ToString() == roomId, update);
             return result.ModifiedCount > 0;
+        }
+
+        public async Task<List<ChatRoom>> GetAllPrivateRoomsAsync()
+        {
+            return await _chatRooms.Find(r => r.Type == ChatRoomType.Private).ToListAsync();
         }
     }
 } 

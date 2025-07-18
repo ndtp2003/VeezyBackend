@@ -30,6 +30,10 @@ namespace Data.Mongo.Entities
         [BsonElement("senderId")]
         public string? SenderId { get; set; }
 
+        [BsonElement("username")]
+        [BsonIgnoreIfNull]
+        public string? Username { get; set; }
+
         [BsonElement("isRead")]
         public bool IsRead { get; set; } = false;
 

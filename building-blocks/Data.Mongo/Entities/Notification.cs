@@ -31,6 +31,10 @@ namespace Data.Mongo.Entities
         [BsonIgnoreIfNull]
         public string? RedirectUrl { get; set; }
 
+        [BsonElement("username")]
+        [BsonIgnoreIfNull]
+        public string? Username { get; set; }
+
         [BsonElement("createdAt")]
         public DateTime CreatedAt { get; set; }
 

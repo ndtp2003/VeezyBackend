@@ -72,5 +72,23 @@ namespace ChatService.Application.DTOs
         public string? Description { get; set; }
     }
 
+    public class ChatRoomWithUserRoleDto
+    {
+        public string RoomId { get; set; } = string.Empty;
+        public string RoomName { get; set; } = string.Empty;
+        public List<ChatParticipantWithRoleDto> Participants { get; set; } = new List<ChatParticipantWithRoleDto>();
+        public string? Description { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTime UpdatedAt { get; set; }
+    }
+
+    public class ChatParticipantWithRoleDto
+    {
+        public string UserId { get; set; } = string.Empty;
+        public string UserName { get; set; } = string.Empty;
+        public string? AvatarUrl { get; set; }
+        public string Role { get; set; } = string.Empty; // owner, admin, member, ...
+    }
+
 
 } 
