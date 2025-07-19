@@ -47,11 +47,13 @@ namespace AnalyticsService.Application.DTOs.Responses
 
     public class FinancialOverviewDto
     {
-        public decimal TodayRevenue { get; set; }
-        public decimal WeekRevenue { get; set; }
-        public decimal MonthRevenue { get; set; }
-        public decimal YearRevenue { get; set; }
-        
+        public decimal? TodayRevenue { get; set; }
+        public decimal? WeekRevenue { get; set; }
+        public decimal? MonthRevenue { get; set; }
+        public decimal? YearRevenue { get; set; }
+        public decimal TotalRevenue { get; set; }
+        public decimal RevenueFilter { get; set; }
+
         // Detailed revenue timeline
         public List<RevenueByPeriodDto> RevenueTimeline { get; set; } = new();
         
@@ -100,8 +102,8 @@ namespace AnalyticsService.Application.DTOs.Responses
     public class PlatformFeeBreakdownDto
     {
         public decimal TotalCollected { get; set; }
-        public decimal ThisMonth { get; set; }
-        public decimal ThisYear { get; set; }
+        public decimal TotalCollectFilter { get; set; }
+        public decimal AveragePerEventFilter { get; set; }
         public decimal AveragePerEvent { get; set; }
         public List<PlatformFeeByEventDto> TopContributingEvents { get; set; } = new();
     }
@@ -123,10 +125,15 @@ namespace AnalyticsService.Application.DTOs.Responses
 
     public class UserGrowthDto
     {
-        public int NewUsersToday { get; set; }
-        public int NewUsersThisWeek { get; set; }
-        public int NewUsersThisMonth { get; set; }
-        public int NewUsersThisYear { get; set; }
+        public int? NewUsersToday { get; set; }
+        public int? NewUsersThisWeek { get; set; }
+        public int? NewUsersThisMonth { get; set; }
+        public int? NewUsersThisYear { get; set; }
+        public int TotalUsers { get; set; }
+        public int NewUsers { get; set; }
+        public int ActiveNewUsers { get; set; }
+        public int InactiveNewUsers { get; set; }
+        public int OnlineUsers { get; set; }
         public List<UserGrowthByPeriodDto> GrowthChart { get; set; } = new();
         
         // User breakdown by role
@@ -179,11 +186,17 @@ namespace AnalyticsService.Application.DTOs.Responses
     public class EventOverviewDto
     {
         public int TotalEvents { get; set; }
-        public int EventsThisMonth { get; set; }
-        public int EventsThisYear { get; set; }
+        public int TotalActiveEvents { get; set; }
+        public int TotalEventsFilter { get; set; }  
+        public int TotalActiveEventsFilter { get; set; }
+        public int? EventsThisMonth { get; set; }
+        public int? EventsThisYear { get; set; }
         public int UpcomingEvents { get; set; }
         public int OngoingEvents { get; set; }
         public int CompletedEvents { get; set; }
+        public int PendingEvents { get; set; }
+        public int RejectedEvents { get; set; }
+        public int CancelledEvents { get; set; }
         public decimal AverageTicketPrice { get; set; }
         public double AverageEventDuration { get; set; } // in hours
     }
@@ -219,11 +232,15 @@ namespace AnalyticsService.Application.DTOs.Responses
 
     public class EventApprovalMetricsDto
     {
+        public int TotalEvents { get; set; }
         public int PendingApprovals { get; set; }
-        public int ApprovedToday { get; set; }
-        public int RejectedToday { get; set; }
-        public int ApprovedThisWeek { get; set; }
-        public int RejectedThisWeek { get; set; }
+        public int? ApprovedToday { get; set; }
+        public int? RejectedToday { get; set; }
+        public int? ApprovedThisWeek { get; set; }
+        public int? RejectedThisWeek { get; set; }
+        public int ApprovedEvents { get; set; }
+        public int RejectedEvents { get; set; }
+        public int CancelledEvents { get; set; }
         public double AverageApprovalTimeHours { get; set; }
         public List<EventApprovalTrendDto> ApprovalTrend { get; set; } = new();
     }
@@ -261,10 +278,11 @@ namespace AnalyticsService.Application.DTOs.Responses
     public class NewsOverviewDto
     {
         public int TotalNews { get; set; }
-        public int NewsToday { get; set; }
-        public int NewsThisWeek { get; set; }
-        public int NewsThisMonth { get; set; }
-        public int NewsThisYear { get; set; }
+        public int TotalNewsActive { get; set; }
+        public int? NewsToday { get; set; }
+        public int? NewsThisWeek { get; set; }
+        public int? NewsThisMonth { get; set; }
+        public int? NewsThisYear { get; set; }
         public int PendingNews { get; set; }
         public int ApprovedNews { get; set; }
         public int RejectedNews { get; set; }
@@ -285,7 +303,7 @@ namespace AnalyticsService.Application.DTOs.Responses
         public string EventName { get; set; } = string.Empty;
         public int NewsCount { get; set; }
         public int ApprovedCount { get; set; }
-        public int PendingCount { get; set; }
+        public int? PendingCount { get; set; }
         public DateTime LastNewsDate { get; set; }
     }
 
@@ -295,8 +313,8 @@ namespace AnalyticsService.Application.DTOs.Responses
         public string AuthorName { get; set; } = string.Empty;
         public int TotalNews { get; set; }
         public int ApprovedNews { get; set; }
-        public int PendingNews { get; set; }
-        public int RejectedNews { get; set; }
+        public int? PendingNews { get; set; }
+        public int? RejectedNews { get; set; }
         public decimal ApprovalRate { get; set; }
         public DateTime LastNewsDate { get; set; }
     }
@@ -314,11 +332,16 @@ namespace AnalyticsService.Application.DTOs.Responses
 
     public class NewsApprovalMetricsDto
     {
+        public int TotalNews { get; set; }
         public int PendingApprovals { get; set; }
-        public int ApprovedToday { get; set; }
-        public int RejectedToday { get; set; }
-        public int ApprovedThisWeek { get; set; }
-        public int RejectedThisWeek { get; set; }
+        public int ApprovedNews { get; set; }
+        public int RejectedNews { get; set; }
+        public int VisibleNews { get; set; }
+        public int HiddenNews { get; set; }
+        public int? ApprovedToday { get; set; }
+        public int? RejectedToday { get; set; }
+        public int? ApprovedThisWeek { get; set; }
+        public int? RejectedThisWeek { get; set; }
         public double AverageApprovalTimeHours { get; set; }
         public decimal ApprovalRate { get; set; }
         public List<NewsApprovalTrendDto> ApprovalTrend { get; set; } = new();

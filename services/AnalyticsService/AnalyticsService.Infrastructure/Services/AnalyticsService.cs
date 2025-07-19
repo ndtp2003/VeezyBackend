@@ -45,7 +45,7 @@ namespace AnalyticsService.Infrastructure.Services
                 // Calculate growth metrics
                 systemOverview.Growth = CalculateGrowthMetrics(systemOverview, prevSystemOverview);
                 
-                var financialOverview = await _repository.GetFinancialOverviewAsync(startDate, endDate);
+                var financialOverview = await _repository.GetFinancialOverviewAsync(startDate, endDate, filter.GroupBy);
                 var recentActivities = await _repository.GetRecentSystemActivitiesAsync(5);
                 
                 // Get user statistics
@@ -65,7 +65,7 @@ namespace AnalyticsService.Infrastructure.Services
                 var eventsByStatus = await _repository.GetEventsByStatusAsync(startDate, endDate);
                 var eventsByCategory = await _repository.GetEventsByCategoryAsync(startDate, endDate);
                 var topPerformingEvents = await _repository.GetTopPerformingEventsAsync(startDate, endDate, 3);
-                var eventApprovalMetrics = await _repository.GetEventApprovalMetricsAsync(startDate, endDate);
+                var eventApprovalMetrics = await _repository.GetEventApprovalMetricsAsync(startDate, endDate, filter.GroupBy);
                 
                 var eventStatistics = new EventStatisticsDto
                 {
@@ -78,22 +78,22 @@ namespace AnalyticsService.Infrastructure.Services
 
                 // Get news statistics
                 var newsOverview = await _repository.GetNewsOverviewAsync(startDate, endDate);
-                var newsByStatus = await _repository.GetNewsByStatusAsync(startDate, endDate);
-                var newsByEvent = await _repository.GetNewsByEventAsync(startDate, endDate, 5);
-                var newsByAuthor = await _repository.GetNewsByAuthorAsync(startDate, endDate, 5);
-                var recentNews = await _repository.GetRecentNewsAsync(startDate, endDate, 5);
-                var newsApprovalMetrics = await _repository.GetNewsApprovalMetricsAsync(startDate, endDate);
-                var newsGrowthTrend = await _repository.GetNewsGrowthAsync(startDate, endDate, filter.GroupBy);
+                //var newsByStatus = await _repository.GetNewsByStatusAsync(startDate, endDate);
+                var newsByEvent = await _repository.GetNewsByEventAsync(startDate, endDate, 3);
+                var newsByAuthor = await _repository.GetNewsByAuthorAsync(startDate, endDate, 3);
+                var recentNews = await _repository.GetRecentNewsAsync(startDate, endDate, 3);
+                var newsApprovalMetrics = await _repository.GetNewsApprovalMetricsAsync(startDate, endDate, filter.GroupBy);
+                //var newsGrowthTrend = await _repository.GetNewsGrowthAsync(startDate, endDate, filter.GroupBy);
                 
                 var newsStatistics = new NewsStatisticsDto
                 {
                     Overview = newsOverview,
-                    NewsByStatus = newsByStatus,
+                    //NewsByStatus = newsByStatus,
                     NewsByEvent = newsByEvent,
                     NewsByAuthor = newsByAuthor,
                     RecentNews = recentNews,
                     ApprovalMetrics = newsApprovalMetrics,
-                    GrowthTrend = newsGrowthTrend
+                    //GrowthTrend = newsGrowthTrend
                 };
 
                 var dashboard = new AdminDashboardDto
@@ -206,24 +206,142 @@ namespace AnalyticsService.Infrastructure.Services
         {
             try
             {
-                // Set default period to ThisMonth if not specified
-                if (filter.Period == default)
+                if (filter == null)
                 {
-                    filter.Period = TimePeriod.ThisMonth;
+                    filter.Period = TimePeriod.Last30Days;
+                    filter.GroupBy = GroupBy.Day;
                 }
-                
+                else if (filter.Period == TimePeriod.Today)
+                {
+                    filter.GroupBy = GroupBy.Hour;
+                }
+                else if (filter.Period == TimePeriod.ThisWeek)
+                {
+                    filter.GroupBy = GroupBy.Day;
+                }
+                else if (filter.Period == TimePeriod.ThisMonth && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Day;
+                }
+                else if (filter.Period == TimePeriod.ThisMonth && filter.GroupBy != GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.ThisYear && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Month;
+                }
+                else if (filter.Period == TimePeriod.ThisYear && filter.GroupBy != GroupBy.Day )
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.Last7Days)
+                {
+                    filter.GroupBy = GroupBy.Day;
+                }
+                else if (filter.Period == TimePeriod.Last30Days && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Day;
+                }
+                else if (filter.Period == TimePeriod.Last30Days && filter.GroupBy != GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.Last365Days && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Month;
+                }
+                else if (filter.Period == TimePeriod.Last365Days && filter.GroupBy != GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Year;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Week)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Month)
+                {
+                    filter.GroupBy = GroupBy.Month;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Year)
+                {
+                    filter.GroupBy = GroupBy.Year;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Year;
+                }
+                else if (filter.Period == TimePeriod.Custom && filter.GroupBy == GroupBy.Day)
+                {
+                    var (startDateTemp, endDateTemp) = DateRangeUtils.GetDateRange(filter.Period, filter.CustomStartDate, filter.CustomEndDate);
+                    if (startDateTemp == endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Hour;
+                    }
+                    else if (startDateTemp.AddDays(7) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Day;
+                    }
+                    else if (startDateTemp.AddMonths(1) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Day;
+                    }
+                    else if (startDateTemp.AddYears(1) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Month;
+                    }
+                    else
+                    {
+                        filter.GroupBy = GroupBy.Year;
+                    }
+                }
+                else if (filter.Period == TimePeriod.Custom && filter.GroupBy != GroupBy.Day)
+                {
+                    var (startDateTemp, endDateTemp) = DateRangeUtils.GetDateRange(filter.Period, filter.CustomStartDate, filter.CustomEndDate);
+                    if (startDateTemp == endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Hour;
+                    }
+                    else if (startDateTemp.AddDays(7) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Day;
+                    }
+                    else if (startDateTemp.AddMonths(1) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Week;
+                    }
+                    else if (startDateTemp.AddYears(1) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Week;
+                    }
+                    else
+                    {
+                        filter.GroupBy = GroupBy.Year;
+                    }
+                }
+                else
+                {
+                    // If no valid period or group by is set, default to Last30Days and GroupBy.Day
+                    filter.Period = TimePeriod.Last30Days;
+                    filter.GroupBy = GroupBy.Day;
+                }
+
                 var (startDate, endDate) = DateRangeUtils.GetDateRange(filter.Period, filter.CustomStartDate, filter.CustomEndDate);
                 
                 // Get user statistics
                 var userGrowth = await _repository.GetUserGrowthAsync(startDate, endDate, filter.GroupBy);
                 var userDemographics = await _repository.GetUserDemographicsAsync(startDate, endDate);
-                var userActivity = await _repository.GetUserActivityAsync(startDate, endDate);
+                //var userActivity = await _repository.GetUserActivityAsync(startDate, endDate);
                 
                 var userStatistics = new UserStatisticsDto
                 {
                     Growth = userGrowth,
                     Demographics = userDemographics,
-                    Activity = userActivity
+                    //Activity = userActivity
                 };
                 
                 return ApiResponse<UserStatisticsDto>.Success(userStatistics);
@@ -238,25 +356,143 @@ namespace AnalyticsService.Infrastructure.Services
         {
             try
             {
-                // Set default period to ThisMonth if not specified
-                if (filter.Period == default)
+                if (filter == null)
                 {
-                    filter.Period = TimePeriod.ThisMonth;
+                    filter.Period = TimePeriod.Last30Days;
+                    filter.GroupBy = GroupBy.Day;
                 }
-                
+                else if (filter.Period == TimePeriod.Today)
+                {
+                    filter.GroupBy = GroupBy.Hour;
+                }
+                else if (filter.Period == TimePeriod.ThisWeek)
+                {
+                    filter.GroupBy = GroupBy.Day;
+                }
+                else if (filter.Period == TimePeriod.ThisMonth && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Day;
+                }
+                else if (filter.Period == TimePeriod.ThisMonth && filter.GroupBy != GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.ThisYear && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Month;
+                }
+                else if (filter.Period == TimePeriod.ThisYear && filter.GroupBy != GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.Last7Days)
+                {
+                    filter.GroupBy = GroupBy.Day;
+                }
+                else if (filter.Period == TimePeriod.Last30Days && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Day;
+                }
+                else if (filter.Period == TimePeriod.Last30Days && filter.GroupBy != GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.Last365Days && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Month;
+                }
+                else if (filter.Period == TimePeriod.Last365Days && filter.GroupBy != GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Year;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Week)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Month)
+                {
+                    filter.GroupBy = GroupBy.Month;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Year)
+                {
+                    filter.GroupBy = GroupBy.Year;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Year;
+                }
+                else if (filter.Period == TimePeriod.Custom && filter.GroupBy == GroupBy.Day)
+                {
+                    var (startDateTemp, endDateTemp) = DateRangeUtils.GetDateRange(filter.Period, filter.CustomStartDate, filter.CustomEndDate);
+                    if (startDateTemp == endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Hour;
+                    }
+                    else if (startDateTemp.AddDays(7) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Day;
+                    }
+                    else if (startDateTemp.AddMonths(1) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Day;
+                    }
+                    else if (startDateTemp.AddYears(1) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Month;
+                    }
+                    else
+                    {
+                        filter.GroupBy = GroupBy.Year;
+                    }
+                }
+                else if (filter.Period == TimePeriod.Custom && filter.GroupBy != GroupBy.Day)
+                {
+                    var (startDateTemp, endDateTemp) = DateRangeUtils.GetDateRange(filter.Period, filter.CustomStartDate, filter.CustomEndDate);
+                    if (startDateTemp == endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Hour;
+                    }
+                    else if (startDateTemp.AddDays(7) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Day;
+                    }
+                    else if (startDateTemp.AddMonths(1) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Week;
+                    }
+                    else if (startDateTemp.AddYears(1) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Week;
+                    }
+                    else
+                    {
+                        filter.GroupBy = GroupBy.Year;
+                    }
+                }
+                else
+                {
+                    // If no valid period or group by is set, default to Last30Days and GroupBy.Day
+                    filter.Period = TimePeriod.Last30Days;
+                    filter.GroupBy = GroupBy.Day;
+                }
+
                 var (startDate, endDate) = DateRangeUtils.GetDateRange(filter.Period, filter.CustomStartDate, filter.CustomEndDate);
                 
                 // Get event statistics
                 var eventOverview = await _repository.GetEventOverviewAsync(startDate, endDate);
-                var eventsByStatus = await _repository.GetEventsByStatusAsync(startDate, endDate);
+                //var eventsByStatus = await _repository.GetEventsByStatusAsync(startDate, endDate);
                 var eventsByCategory = await _repository.GetEventsByCategoryAsync(startDate, endDate);
                 var topPerformingEvents = await _repository.GetTopPerformingEventsAsync(startDate, endDate, 3);
-                var eventApprovalMetrics = await _repository.GetEventApprovalMetricsAsync(startDate, endDate);
+                var eventApprovalMetrics = await _repository.GetEventApprovalMetricsAsync(startDate, endDate, filter.GroupBy);
                 
                 var eventStatistics = new EventStatisticsDto
                 {
                     Overview = eventOverview,
-                    EventsByStatus = eventsByStatus,
+                    //EventsByStatus = eventsByStatus,
                     EventsByCategory = eventsByCategory,
                     TopPerformingEvents = topPerformingEvents,
                     ApprovalMetrics = eventApprovalMetrics
@@ -274,15 +510,132 @@ namespace AnalyticsService.Infrastructure.Services
         {
             try
             {
-                // Set default period to ThisMonth if not specified
-                if (filter.Period == default)
+                if (filter == null)
                 {
-                    filter.Period = TimePeriod.ThisMonth;
+                    filter.Period = TimePeriod.Last30Days;
+                    filter.GroupBy = GroupBy.Day;
                 }
-                
+                else if (filter.Period == TimePeriod.Today)
+                {
+                    filter.GroupBy = GroupBy.Hour;
+                }
+                else if (filter.Period == TimePeriod.ThisWeek)
+                {
+                    filter.GroupBy = GroupBy.Day;
+                }
+                else if (filter.Period == TimePeriod.ThisMonth && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Day;
+                }
+                else if (filter.Period == TimePeriod.ThisMonth && filter.GroupBy != GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.ThisYear && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Month;
+                }
+                else if (filter.Period == TimePeriod.ThisYear && filter.GroupBy != GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.Last7Days)
+                {
+                    filter.GroupBy = GroupBy.Day;
+                }
+                else if (filter.Period == TimePeriod.Last30Days && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Day;
+                }
+                else if (filter.Period == TimePeriod.Last30Days && filter.GroupBy != GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.Last365Days && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Month;
+                }
+                else if (filter.Period == TimePeriod.Last365Days && filter.GroupBy != GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Year;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Week)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Month)
+                {
+                    filter.GroupBy = GroupBy.Month;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Year)
+                {
+                    filter.GroupBy = GroupBy.Year;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Year;
+                }
+                else if (filter.Period == TimePeriod.Custom && filter.GroupBy == GroupBy.Day)
+                {
+                    var (startDateTemp, endDateTemp) = DateRangeUtils.GetDateRange(filter.Period, filter.CustomStartDate, filter.CustomEndDate);
+                    if (startDateTemp == endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Hour;
+                    }
+                    else if (startDateTemp.AddDays(7) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Day;
+                    }
+                    else if (startDateTemp.AddMonths(1) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Day;
+                    }
+                    else if (startDateTemp.AddYears(1) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Month;
+                    }
+                    else
+                    {
+                        filter.GroupBy = GroupBy.Year;
+                    }
+                }
+                else if (filter.Period == TimePeriod.Custom && filter.GroupBy != GroupBy.Day)
+                {
+                    var (startDateTemp, endDateTemp) = DateRangeUtils.GetDateRange(filter.Period, filter.CustomStartDate, filter.CustomEndDate);
+                    if (startDateTemp == endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Hour;
+                    }
+                    else if (startDateTemp.AddDays(7) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Day;
+                    }
+                    else if (startDateTemp.AddMonths(1) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Week;
+                    }
+                    else if (startDateTemp.AddYears(1) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Week;
+                    }
+                    else
+                    {
+                        filter.GroupBy = GroupBy.Year;
+                    }
+                }
+                else
+                {
+                    filter.Period = TimePeriod.Last30Days;
+                    filter.GroupBy = GroupBy.Day;
+                }
+
                 var (startDate, endDate) = DateRangeUtils.GetDateRange(filter.Period, filter.CustomStartDate, filter.CustomEndDate);
-                
-                var financialOverview = await _repository.GetFinancialOverviewAsync(startDate, endDate);
+
+                var financialOverview = await _repository.GetFinancialOverviewAsync(startDate, endDate, filter.GroupBy);
                 
                 return ApiResponse<FinancialOverviewDto>.Success(financialOverview);
             }
@@ -296,25 +649,148 @@ namespace AnalyticsService.Infrastructure.Services
         {
             try
             {
+                if (filter == null)
+                {
+                    filter.Period = TimePeriod.Last30Days;
+                    filter.GroupBy = GroupBy.Day;
+                }
+                else if (filter.Period == TimePeriod.Today)
+                {
+                    filter.GroupBy = GroupBy.Hour;
+                }
+                else if (filter.Period == TimePeriod.ThisWeek)
+                {
+                    filter.GroupBy = GroupBy.Day;
+                }
+                else if (filter.Period == TimePeriod.ThisMonth && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Day;
+                }
+                else if (filter.Period == TimePeriod.ThisMonth && filter.GroupBy != GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.ThisYear && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Month;
+                }
+                else if (filter.Period == TimePeriod.ThisYear && filter.GroupBy != GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.Last7Days)
+                {
+                    filter.GroupBy = GroupBy.Day;
+                }
+                else if (filter.Period == TimePeriod.Last30Days && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Day;
+                }
+                else if (filter.Period == TimePeriod.Last30Days && filter.GroupBy != GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.Last365Days && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Month;
+                }
+                else if (filter.Period == TimePeriod.Last365Days && filter.GroupBy != GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Year;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Week)
+                {
+                    filter.GroupBy = GroupBy.Week;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Month)
+                {
+                    filter.GroupBy = GroupBy.Month;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Year)
+                {
+                    filter.GroupBy = GroupBy.Year;
+                }
+                else if (filter.Period == TimePeriod.AllTime && filter.GroupBy == GroupBy.Day)
+                {
+                    filter.GroupBy = GroupBy.Year;
+                }
+                else if (filter.Period == TimePeriod.Custom && filter.GroupBy == GroupBy.Day)
+                {
+                    var (startDateTemp, endDateTemp) = DateRangeUtils.GetDateRange(filter.Period, filter.CustomStartDate, filter.CustomEndDate);
+                    if (startDateTemp == endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Hour;
+                    }
+                    else if (startDateTemp.AddDays(7) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Day;
+                    }
+                    else if (startDateTemp.AddMonths(1) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Day;
+                    }
+                    else if (startDateTemp.AddYears(1) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Month;
+                    }
+                    else
+                    {
+                        filter.GroupBy = GroupBy.Year;
+                    }
+                }
+                else if (filter.Period == TimePeriod.Custom && filter.GroupBy != GroupBy.Day)
+                {
+                    var (startDateTemp, endDateTemp) = DateRangeUtils.GetDateRange(filter.Period, filter.CustomStartDate, filter.CustomEndDate);
+                    if (startDateTemp == endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Hour;
+                    }
+                    else if (startDateTemp.AddDays(7) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Day;
+                    }
+                    else if (startDateTemp.AddMonths(1) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Week;
+                    }
+                    else if (startDateTemp.AddYears(1) >= endDateTemp)
+                    {
+                        filter.GroupBy = GroupBy.Week;
+                    }
+                    else
+                    {
+                        filter.GroupBy = GroupBy.Year;
+                    }
+                }
+                else
+                {
+                    filter.Period = TimePeriod.Last30Days;
+                    filter.GroupBy = GroupBy.Day;
+                }
+
                 var (startDate, endDate) = DateRangeUtils.GetDateRange(filter.Period, filter.CustomStartDate, filter.CustomEndDate);
                 
                 var newsOverview = await _repository.GetNewsOverviewAsync(startDate, endDate);
-                var newsByStatus = await _repository.GetNewsByStatusAsync(startDate, endDate);
-                var newsByEvent = await _repository.GetNewsByEventAsync(startDate, endDate, 5);
-                var newsByAuthor = await _repository.GetNewsByAuthorAsync(startDate, endDate, 5);
-                var recentNews = await _repository.GetRecentNewsAsync(startDate, endDate, 5);
-                var newsApprovalMetrics = await _repository.GetNewsApprovalMetricsAsync(startDate, endDate);
-                var newsGrowthTrend = await _repository.GetNewsGrowthAsync(startDate, endDate, filter.GroupBy);
+                //var newsByStatus = await _repository.GetNewsByStatusAsync(startDate, endDate);
+                var newsByEvent = await _repository.GetNewsByEventAsync(startDate, endDate, 3);
+                var newsByAuthor = await _repository.GetNewsByAuthorAsync(startDate, endDate, 3);
+                //var recentNews = await _repository.GetRecentNewsAsync(startDate, endDate, 5);
+                var newsApprovalMetrics = await _repository.GetNewsApprovalMetricsAsync(startDate, endDate, filter.GroupBy);
+                //var newsGrowthTrend = await _repository.GetNewsGrowthAsync(startDate, endDate, filter.GroupBy);
                 
                 var newsStatistics = new NewsStatisticsDto
                 {
                     Overview = newsOverview,
-                    NewsByStatus = newsByStatus,
+                    //NewsByStatus = newsByStatus,
                     NewsByEvent = newsByEvent,
                     NewsByAuthor = newsByAuthor,
-                    RecentNews = recentNews,
+                    //RecentNews = recentNews,
                     ApprovalMetrics = newsApprovalMetrics,
-                    GrowthTrend = newsGrowthTrend
+                    //GrowthTrend = newsGrowthTrend
                 };
 
                 return ApiResponse<NewsStatisticsDto>.Success(newsStatistics);

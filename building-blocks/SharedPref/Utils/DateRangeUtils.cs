@@ -8,7 +8,8 @@ namespace SharedPref.Utils
         {
             var now = DateTime.UtcNow;
             var today = now.Date;
-            
+            var minTime = new DateTime(2020, 01, 01, 0, 0, 0);
+
             switch (period)
             {
                 case TimePeriod.Today:
@@ -68,7 +69,7 @@ namespace SharedPref.Utils
                     return (today.AddDays(-365), now);
                     
                 case TimePeriod.AllTime:
-                    return (DateTime.MinValue, now);
+                    return (minTime, now);
                     
                 case TimePeriod.Custom:
                     if (!customStart.HasValue || !customEnd.HasValue)

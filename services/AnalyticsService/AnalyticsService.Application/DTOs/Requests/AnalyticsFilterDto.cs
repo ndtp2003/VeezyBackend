@@ -9,8 +9,8 @@ namespace AnalyticsService.Application.DTOs.Requests
         public DateTime? CustomEndDate { get; set; }
 
         // For comparison
-        public bool IncludeComparison { get; set; } = false;
-        public TimePeriod? ComparisonPeriod { get; set; }
+        //public bool IncludeComparison { get; set; } = false;
+        //public TimePeriod? ComparisonPeriod { get; set; }
 
         // Grouping
         public GroupBy GroupBy { get; set; } = GroupBy.Day;
@@ -51,7 +51,7 @@ namespace AnalyticsService.Application.DTOs.Requests
     public class EventAnalyticsFilterDto : AnalyticsFilterDto
     {
         public Guid? EventManagerId { get; set; }
-        public SharedPref.Enums.EventStatus? EventStatus { get; set; }
+        public EventStatus? EventStatus { get; set; }
         public List<string>? CategoryIds { get; set; }
     }
 

@@ -103,6 +103,8 @@ namespace AnalyticsService.API.Controllers
         /// <summary>
         /// Get detailed user analytics including growth, demographics, and activity metrics
         /// </summary>
+        /// 
+
         [HttpGet("users/analytics")]
         public async Task<IActionResult> GetUserAnalytics([FromQuery] AnalyticsFilterDto filter)
         {
