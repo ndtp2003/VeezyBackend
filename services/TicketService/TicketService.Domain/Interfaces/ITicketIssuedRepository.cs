@@ -1,4 +1,5 @@
 using Data.Mongo.Entities;
+using TicketService.Domain.ExportDtos;
 
 namespace TicketService.Domain.Interfaces;
 
@@ -24,4 +25,6 @@ public interface ITicketIssuedRepository
     Task<Ticket?> GetTicketByIdAsync(string ticketId);
     Task<Event?> GetEventByIdAsync(string eventId);
     Task<List<Attendance>> GetAttendancesByAccountIdAsync(Guid accountId);
+    Task<List<AttendanceExportDto>> ExportAttendancesByEventIdAsync(string eventId);
+    Task<List<CheckInLogExportDto>> ExportCheckInLogsByEventIdAsync(string eventId);
 } 

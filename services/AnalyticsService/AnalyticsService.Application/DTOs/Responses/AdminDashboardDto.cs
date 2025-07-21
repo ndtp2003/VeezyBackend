@@ -146,6 +146,7 @@ namespace AnalyticsService.Application.DTOs.Responses
     {
         public DateTime Period { get; set; }
         public int NewUsers { get; set; }
+        public int NewActiveUsers { get; set; }
         public int TotalUsers { get; set; }
         public string PeriodLabel { get; set; } = string.Empty;
     }
@@ -199,6 +200,12 @@ namespace AnalyticsService.Application.DTOs.Responses
         public int CancelledEvents { get; set; }
         public decimal AverageTicketPrice { get; set; }
         public double AverageEventDuration { get; set; } // in hours
+        public int CompletedEventsFilter { get; set; }
+        public int PendingEventsFilter { get; set; }
+        public int RejectedEventsFilter { get; set; }
+        public int CancelledEventsFilter { get; set; }
+        public int UpcomingEventsFilter { get; set; }
+        public int OngoingEventsFilter { get; set; }
     }
 
     public class EventByStatusDto
@@ -234,6 +241,7 @@ namespace AnalyticsService.Application.DTOs.Responses
     {
         public int TotalEvents { get; set; }
         public int PendingApprovals { get; set; }
+        public int NewEvents { get; set; }
         public int? ApprovedToday { get; set; }
         public int? RejectedToday { get; set; }
         public int? ApprovedThisWeek { get; set; }
@@ -248,6 +256,7 @@ namespace AnalyticsService.Application.DTOs.Responses
     public class EventApprovalTrendDto
     {
         public DateTime Period { get; set; }
+        public int NewEvents { get; set; }
         public int Approved { get; set; }
         public int Rejected { get; set; }
         public int Pending { get; set; }

@@ -6,6 +6,7 @@ using TicketService.Application.DTOs.Requests;
 using TicketService.Application.DTOs.Responses;
 using TicketService.Application.Interfaces;
 using TicketService.Domain.Interfaces;
+using TicketService.Domain.ExportDtos;
 
 namespace TicketService.Infrastructure.Services;
 
@@ -573,6 +574,13 @@ public class TicketIssuedService : ITicketIssuedService
         {
             return ApiResponse<CheckInByFaceResponse>.Fail($"Face check-in failed: {ex.Message}");
         }
+    }
+
+    public async Task<(List<AttendanceExportDto>, List<CheckInLogExportDto>)> ExportEventAttendanceAndCheckInAsync(string eventId)
+    {
+        var attendances = await _ticketIssuedRepository.ExportAttendancesByEventIdAsync(eventId);
+        var checkInLogs = await _ticketIssuedRepository.ExportCheckInLogsByEventIdAsync(eventId);
+        return (attendances, checkInLogs);
     }
 
     private string GenerateUniqueCode()

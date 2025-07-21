@@ -13,6 +13,8 @@ using System.Net.Http.Headers;
 using Data.Mongo.Entities;
 using System.Collections.Generic;
 //using static TicketService.Application.DTOs.Responses.AIResponseHelper;
+using ClosedXML.Excel;
+using SharedPref.Enums;
 
 namespace TicketService.API.Controllers;
 
@@ -440,6 +442,69 @@ public class TicketIssuedController : ControllerBase
         {
             return ApiResponse<List<AttendanceResponse>>.Fail("An error occurred");
         }
+    }
+
+    [HttpGet("event/{eventId}/export-attendance-checkin")]
+    //[Authorize(Roles = "Admin,EventManager,Collaborator")]
+    public async Task<IActionResult> ExportAttendanceAndCheckIn(string eventId, [FromQuery] Language language = Language.Default)
+    {
+        var (attendances, checkInLogs) = await _ticketIssuedService.ExportEventAttendanceAndCheckInAsync(eventId);
+
+        using var workbook = new XLWorkbook();
+        // Đặt tiêu đề và tên sheet theo ngôn ngữ
+        string sheet1, sheet2;
+        string[] headers1, headers2;
+        if (language == Language.Eng)
+        {
+            sheet1 = "Attendees";
+            sheet2 = "CheckInHistory";
+            headers1 = new[] { "No.", "Full Name", "Email", "Phone", "Role", "Joined At" };
+            headers2 = new[] { "No.", "Ticket Code", "Check-in Name", "Username", "Check-in Method", "Check-in Time" };
+        }
+        else
+        {
+            sheet1 = "DanhSachThamGia";
+            sheet2 = "LichSuCheckIn";
+            headers1 = new[] { "STT", "Họ tên", "Email", "Số điện thoại", "Vai trò", "Ngày tham gia" };
+            headers2 = new[] { "STT", "Mã vé", "Tên người check-in", "Username", "Phương thức check-in", "Thời gian check-in" };
+        }
+        // Sheet 1
+        var ws1 = workbook.Worksheets.Add(sheet1);
+        for (int i = 0; i < headers1.Length; i++)
+            ws1.Cell(1, i + 1).Value = headers1[i];
+        for (int i = 0; i < attendances.Count; i++)
+        {
+            var a = attendances[i];
+            ws1.Cell(i + 2, 1).Value = a.Index;
+            ws1.Cell(i + 2, 2).Value = a.FullName;
+            ws1.Cell(i + 2, 3).Value = a.Email;
+            ws1.Cell(i + 2, 4).Value = a.Phone;
+            ws1.Cell(i + 2, 5).Value = a.Role;
+            ws1.Cell(i + 2, 6).Value = a.JoinedAt?.ToString("yyyy-MM-dd HH:mm") ?? "";
+        }
+        ws1.Columns().AdjustToContents();
+
+        // Sheet 2
+        var ws2 = workbook.Worksheets.Add(sheet2);
+        for (int i = 0; i < headers2.Length; i++)
+            ws2.Cell(1, i + 1).Value = headers2[i];
+        for (int i = 0; i < checkInLogs.Count; i++)
+        {
+            var c = checkInLogs[i];
+            ws2.Cell(i + 2, 1).Value = c.Index;
+            ws2.Cell(i + 2, 2).Value = c.TicketIssuedId;
+            ws2.Cell(i + 2, 3).Value = c.FullName;
+            ws2.Cell(i + 2, 4).Value = c.Username;
+            ws2.Cell(i + 2, 5).Value = c.CheckInMethod;
+            ws2.Cell(i + 2, 6).Value = c.CheckInAt.ToString("yyyy-MM-dd HH:mm");
+        }
+        ws2.Columns().AdjustToContents();
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        stream.Position = 0;
+        var fileName = $"attendance-checkin-{eventId}-{DateTime.Now:yyyyMMddHHmmss}.xlsx";
+        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
     }
 
     public class QrContentRequest

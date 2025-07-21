@@ -333,8 +333,12 @@ namespace IdentityService.Infrastructure.Services
                 if (account == null)
                     return ApiResponse<bool>.Fail(404, "Account not found");
 
-                // Mark email as verified
-                await _accountRepository.UpdateAsync(account.AccountId, acc => acc.IsEmailVerified = true);
+                // Mark email as verified and last active time
+                await _accountRepository.UpdateAsync(account.AccountId, acc =>
+                {
+                    acc.IsEmailVerified = true;
+                    acc.LastActiveAt = DateTime.UtcNow;
+                });
 
                 // Mark verification code as used
                 await _verificationCodeRepository.MarkVerificationCodeAsUsedAsync(verificationCode.VerificationId);
@@ -543,7 +547,7 @@ namespace IdentityService.Infrastructure.Services
                     a.LastLoginIP = loginDto.IpAddress;
                     a.LastLoginLocation = loginDto.Location;
                     a.IsOnline = true;
-                    a.LastActiveAt = DateTime.UtcNow;
+                    //a.LastActiveAt = DateTime.UtcNow;
                 });
 
                 var user = await _mongoDbContext.Users.Find(u => u.AccountId == account.AccountId.ToString()).FirstOrDefaultAsync();
@@ -636,7 +640,7 @@ namespace IdentityService.Infrastructure.Services
                     a.LastLoginIP = ipAddress;
                     a.LastLoginLocation = location;
                     a.IsOnline = true;
-                    a.LastActiveAt = DateTime.UtcNow;
+                    //a.LastActiveAt = DateTime.UtcNow;
                 });
 
                 var userConfig = await _mongoDbContext.UserConfigs.Find(c => c.UserId == user.UserId.ToString()).FirstOrDefaultAsync();
@@ -891,7 +895,7 @@ namespace IdentityService.Infrastructure.Services
                 await _accountRepository.UpdateAsync(accountId, acc =>
                 {
                     acc.IsOnline = false;
-                    acc.LastActiveAt = DateTime.UtcNow;
+                    //acc.LastActiveAt = DateTime.UtcNow;
                 });
 
                 // Invalidate all sessions
@@ -934,7 +938,8 @@ namespace IdentityService.Infrastructure.Services
                 // Update account last active
                 await _accountRepository.UpdateAsync(account.AccountId, acc =>
                 {
-                    acc.LastActiveAt = DateTime.UtcNow;
+                    //acc.LastActiveAt = DateTime.UtcNow;
+                    acc.LastLogin = DateTime.UtcNow;
                     acc.IsOnline = true;
                 });
 

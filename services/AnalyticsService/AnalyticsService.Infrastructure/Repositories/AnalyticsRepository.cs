@@ -1,5 +1,4 @@
-using Data.Mongo;
-using Data.Mongo.Entities;
+using Data.Mongo;using Data.Mongo.Entities;
 using MongoDB.Driver;
 using MongoDB.Bson;
 using AnalyticsService.Application.Interfaces;
@@ -23,95 +22,108 @@ namespace AnalyticsService.Infrastructure.Repositories
 
         public async Task<SystemOverviewDto> GetSystemOverviewAsync(DateTime startDate, DateTime endDate)
         {
-            var totalUsers = Builders<User>.Filter.And(
+            // 1. Các truy vấn cần filter theo thời gian
+            var userFilter = Builders<User>.Filter.And(
                 Builders<User>.Filter.Gte(u => u.CreatedAt, startDate),
                 Builders<User>.Filter.Lte(u => u.CreatedAt, endDate));
-
-            var accountIds = await _context.Users.Find(totalUsers).Project(u => u.AccountId).ToListAsync();
-            var accountGuid = accountIds.Select(Guid.Parse).ToList();
-
-            var totalActiveAccounts = await _context.Accounts.CountDocumentsAsync(
-                Builders<Account>.Filter.And(
-                    Builders<Account>.Filter.In(a => a.AccountId, accountGuid),
-                    Builders<Account>.Filter.Eq(a => a.IsActive, true)
-                ));
-
-            var totalUsersCount = await _context.Users.CountDocumentsAsync(totalUsers);
-
-            var totalEvents = await _context.Events.CountDocumentsAsync(Builders<Event>.Filter.And(
+            var eventFilter = Builders<Event>.Filter.And(
                 Builders<Event>.Filter.Gte(e => e.CreatedAt, startDate),
-                Builders<Event>.Filter.Lte(e => e.CreatedAt, endDate)));
-            
-            var activeEvents = await _context.Events.CountDocumentsAsync(Builders<Event>.Filter.And(
+                Builders<Event>.Filter.Lte(e => e.CreatedAt, endDate));
+            var newsFilter = Builders<News>.Filter.And(
+                Builders<News>.Filter.Gte(n => n.CreatedAt, startDate),
+                Builders<News>.Filter.Lte(n => n.CreatedAt, endDate));
+            var ticketFilter = Builders<Ticket>.Filter.And(
+                Builders<Ticket>.Filter.Gte(t => t.CreatedAt, startDate),
+                Builders<Ticket>.Filter.Lte(t => t.CreatedAt, endDate));
+
+            // 2. Các truy vấn song song
+            var totalUsersTask = _context.Users.CountDocumentsAsync(userFilter);
+            var totalActiveAccountsTask = _context.Accounts.CountDocumentsAsync(
+                    Builders<Account>.Filter.Eq(a => a.IsActive, true)
+            );
+            var totalEventsTask = _context.Events.CountDocumentsAsync(eventFilter);
+            var totalNewsTask = _context.News.CountDocumentsAsync(newsFilter);
+            var totalTicketsOfAllEventTask = _context.Tickets.CountDocumentsAsync(ticketFilter);
+
+            // 3. Tổng doanh thu (aggregation pipeline)
+            var revenueAggTask = _context.Payments.Aggregate()
+            .Match(Builders<Payment>.Filter.And(
+                Builders<Payment>.Filter.Eq(p => p.PaymentStatus, PaymentStatus.Success),
+                Builders<Payment>.Filter.Ne(p => p.PaidAt, null),
+                Builders<Payment>.Filter.Gte(p => p.PaidAt, startDate),
+                Builders<Payment>.Filter.Lte(p => p.PaidAt, endDate)
+            ))
+            .Group(new BsonDocument { { "_id", BsonNull.Value }, { "total", new BsonDocument("$sum", "$amount") }, { "orderIds", new BsonDocument("$addToSet", "$orderId") } })
+            .FirstOrDefaultAsync();
+
+            // 4. Các trường trạng thái hiện tại (không filter thời gian)
+            var pendingWithdrawalsTask = _context.FundTransactions.CountDocumentsAsync(Builders<FundTransaction>.Filter.And(
+                Builders<FundTransaction>.Filter.Eq(ft => ft.TransactionType, TransactionType.Payout),
+                Builders<FundTransaction>.Filter.Eq(ft => ft.TransactionStatus, TransactionStatus.Pending)
+            ));
+            var pendingEventApprovalsTask = _context.Events.CountDocumentsAsync(
+                Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Pending));
+            var pendingNewsApprovalsTask = _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.Eq(n => n.IsApprove, NewsStatus.Pending));
+            var activeNewsTask = _context.News.CountDocumentsAsync(
+                Builders<News>.Filter.And(
+                    Builders<News>.Filter.Eq(n => n.Status, true),
+                    Builders<News>.Filter.Gte(n => n.UpdatedAt, startDate),
+                    Builders<News>.Filter.Lte(n => n.UpdatedAt, endDate)));
+            var activeEventsTask = _context.Events.CountDocumentsAsync(
+                Builders<Event>.Filter.And(
                 Builders<Event>.Filter.Eq(e => e.IsActive, true),
                 Builders<Event>.Filter.Eq(e => e.IsCancelled, false),
                 Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Approved),
                 Builders<Event>.Filter.Gte(e => e.ApprovedAt, startDate),
                 Builders<Event>.Filter.Lte(e => e.ApprovedAt, endDate)));
-
-            var completedEvents = await _context.Events.CountDocumentsAsync(Builders<Event>.Filter.And(
+            var completedEventsTask = _context.Events.CountDocumentsAsync(
+                Builders<Event>.Filter.And(
                 Builders<Event>.Filter.Eq(e => e.IsCancelled, false),
                 Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Approved),
                 Builders<Event>.Filter.Lt(e => e.EndAt, endDate)));
-            
-            var pendingEventApprovals = await _context.Events.CountDocumentsAsync(
-                Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Pending));
-            
-            var payments = await _context.Payments.Find(Builders<Payment>.Filter.And(
-                Builders<Payment>.Filter.Gte(p => p.PaidAt, startDate),
-                Builders<Payment>.Filter.Lte(p => p.PaidAt, endDate),
-                Builders<Payment>.Filter.Eq(p => p.PaymentStatus, PaymentStatus.Success)
-            )).ToListAsync();
-            var totalRevenue = payments.Sum(p => p.Amount);
-            
-            var orderIds = payments.Select(p => p.OrderId).ToList();
-            var ticketOrders = await _context.TicketOrders.Find(Builders<TicketOrder>.Filter.In(o => o.OrderId, orderIds)).ToListAsync();
-            var totalTickets = ticketOrders.Sum(t => t.Items.Sum(i => i.Quantity));
-            
-            var platformRevenue = totalRevenue * 0.01m;
-            
-            var pendingWithdrawals = await _context.FundTransactions.CountDocumentsAsync(Builders<FundTransaction>.Filter.And(
-                Builders<FundTransaction>.Filter.Eq(ft => ft.TransactionType, TransactionType.Payout),
-                Builders<FundTransaction>.Filter.Eq(ft => ft.TransactionStatus, TransactionStatus.Pending)
-            ));
-
-            var totalNews = await _context.News.CountDocumentsAsync(Builders<News>.Filter.And(
-                Builders<News>.Filter.Gte(n => n.CreatedAt, startDate),
-                Builders<News>.Filter.Lte(n => n.CreatedAt, endDate)));
-
-            var totalTicketsOfAllEvent = await _context.Tickets.CountDocumentsAsync(Builders<Ticket>.Filter.And(
-                Builders<Ticket>.Filter.Gte(t => t.CreatedAt, startDate),
-                Builders<Ticket>.Filter.Lte(t => t.CreatedAt, endDate)));
-
-            var pendingNewsApprovals = await _context.News.CountDocumentsAsync(
-                Builders<News>.Filter.Eq(n => n.IsApprove, NewsStatus.Pending));
-
-            var activeNews = await _context.News.CountDocumentsAsync(Builders<News>.Filter.And(
-                Builders<News>.Filter.Eq(n => n.Status, true),
-                Builders<News>.Filter.Gte(n => n.UpdatedAt, startDate),
-                Builders<News>.Filter.Lte(n => n.UpdatedAt, endDate)));
-
-            var pendingReportApprovals = await _context.Reports.CountDocumentsAsync(
+            var pendingReportApprovalsTask = _context.Reports.CountDocumentsAsync(
                 Builders<Report>.Filter.Eq(r => r.Status, Data.Mongo.Entities.ReportStatus.Pending));
+
+            await Task.WhenAll(
+                totalUsersTask, totalActiveAccountsTask, totalEventsTask, totalNewsTask, totalTicketsOfAllEventTask,
+                revenueAggTask, pendingWithdrawalsTask, pendingEventApprovalsTask, pendingNewsApprovalsTask,
+                activeNewsTask, activeEventsTask, completedEventsTask, pendingReportApprovalsTask
+            );
+
+            // 5. Tổng doanh thu và tổng ticket bán ra (aggregation pipeline)
+            var revenueAgg = revenueAggTask.Result;
+            decimal totalRevenue = revenueAgg != null && revenueAgg.Contains("total") ? revenueAgg["total"].ToDecimal() : 0;
+            var orderIds = revenueAgg != null && revenueAgg.Contains("orderIds") ? revenueAgg["orderIds"].AsBsonArray.Select(x => x.AsString).ToList() : new List<string>();
+            int totalTickets = 0;
+            if (orderIds.Count > 0)
+            {
+                var ticketSoldAgg = await _context.TicketOrders.Aggregate()
+                    .Match(Builders<TicketOrder>.Filter.In(o => o.OrderId, orderIds))
+                    .Unwind<TicketOrder, BsonDocument>(x => x.Items)
+                    .Group(new BsonDocument { { "_id", BsonNull.Value }, { "total", new BsonDocument("$sum", "$items.quantity") } })
+                    .FirstOrDefaultAsync();
+                totalTickets = ticketSoldAgg != null && ticketSoldAgg.Contains("total") ? ticketSoldAgg["total"].ToInt32() : 0;
+            }
+            var platformRevenue = totalRevenue * 0.01m;
 
             return new SystemOverviewDto
             {
-                TotalUsers = (int)totalUsersCount,
-                TotalEvents = (int)totalEvents,
+                TotalUsers = (int)totalUsersTask.Result,
+                TotalEvents = (int)totalEventsTask.Result,
                 TotalTicketsSold = totalTickets,
                 TotalRevenue = totalRevenue,
                 PlatformRevenue = platformRevenue,
-                PendingWithdrawals = (int)pendingWithdrawals,
-                PendingEventApprovals = (int)pendingEventApprovals,
-                ActiveEvents = (int)activeEvents,
-                CompletedEvents = (int)completedEvents,
-                PendingNewsApprovals = (int)pendingNewsApprovals,
-                ActiveNews = (int)activeNews,
-                ActiveUsers = (int)totalActiveAccounts,
-                TotalNews = (int)totalNews,
-                TotalTickets = (int)totalTicketsOfAllEvent,
-                PendingReports = (int)pendingReportApprovals,
-
+                PendingWithdrawals = (int)pendingWithdrawalsTask.Result,
+                PendingEventApprovals = (int)pendingEventApprovalsTask.Result,
+                ActiveEvents = (int)activeEventsTask.Result,
+                CompletedEvents = (int)completedEventsTask.Result,
+                PendingNewsApprovals = (int)pendingNewsApprovalsTask.Result,
+                ActiveNews = (int)activeNewsTask.Result,
+                ActiveUsers = (int)totalActiveAccountsTask.Result,
+                TotalNews = (int)totalNewsTask.Result,
+                TotalTickets = (int)totalTicketsOfAllEventTask.Result,
+                PendingReports = (int)pendingReportApprovalsTask.Result,
             };
         }
 
@@ -454,123 +466,198 @@ namespace AnalyticsService.Infrastructure.Repositories
 
         public async Task<UserGrowthDto> GetUserGrowthAsync(DateTime startDate, DateTime endDate, GroupBy groupBy)
         {
-            var now = DateTime.UtcNow;
+            // Tổng user (all-time)
+            var totalUsersTask = _context.Users.CountDocumentsAsync(FilterDefinition<User>.Empty);
+            // User mới trong filter
+            var newUsersTask = _context.Users.CountDocumentsAsync(
+                Builders<User>.Filter.And(
+                    Builders<User>.Filter.Gte(u => u.CreatedAt, startDate),
+                    Builders<User>.Filter.Lte(u => u.CreatedAt, endDate)
+                ));
+            // Tổng account active/inactive
+            var activeAccountsTask = _context.Accounts.CountDocumentsAsync(Builders<Account>.Filter.Eq(a => a.IsActive, true));
+            var inactiveAccountsTask = _context.Accounts.CountDocumentsAsync(Builders<Account>.Filter.Eq(a => a.IsActive, false));
+            // Online users
+            var onlineAccountsTask = _context.Accounts.CountDocumentsAsync(Builders<Account>.Filter.Eq(a => a.IsOnline, true));
+            // Group by role
+            var accountsTask = _context.Accounts.Find(FilterDefinition<Account>.Empty).ToListAsync();
 
-            var newUsers = await _context.Accounts.CountDocumentsAsync(Builders<Account>.Filter.And(
-                Builders<Account>.Filter.Gte(u => u.CreatedAt, startDate),
-                Builders<Account>.Filter.Lte(u => u.CreatedAt, endDate)));
+            // 1. Aggregation pipeline cho newUsers theo ngày/tuần/tháng
+            var groupId = groupBy switch
+            {
+                GroupBy.Day => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "month", new BsonDocument("$month", "$createdAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$createdAt") }
+                },
+                GroupBy.Week => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "week", new BsonDocument("$week", "$createdAt") }
+                },
+                GroupBy.Month => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "month", new BsonDocument("$month", "$createdAt") }
+                },
+                GroupBy.Year => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") }
+                },
+                _ => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "month", new BsonDocument("$month", "$createdAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$createdAt") }
+                }
+            };
+            var newUsersAgg = await _context.Users.Aggregate()
+                .Match(Builders<User>.Filter.And(
+                    Builders<User>.Filter.Gte(u => u.CreatedAt, startDate),
+                    Builders<User>.Filter.Lte(u => u.CreatedAt, endDate)
+                ))
+                .Group(new BsonDocument {
+                    { "_id", groupId },
+                    { "count", new BsonDocument("$sum", 1) }
+                })
+                .Sort(new BsonDocument("_id", 1))
+                .ToListAsync();
 
-            var newAccountFilterActive = await _context.Accounts.CountDocumentsAsync(Builders<Account>.Filter.And(
-                Builders<Account>.Filter.Eq(a => a.IsActive, true),
-                Builders<Account>.Filter.Gte(a => a.CreatedAt, startDate),
-                Builders<Account>.Filter.Lte(a => a.CreatedAt, endDate)));
-            var inactiveNewsUsers = (int)newUsers - (int)newAccountFilterActive;
+            // 2. Aggregation pipeline cho activeUsers (LastActiveAt) theo ngày/tuần/tháng
+            var groupIdActive = groupBy switch
+            {
+                GroupBy.Day => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$lastActiveAt") },
+                    { "month", new BsonDocument("$month", "$lastActiveAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$lastActiveAt") }
+                },
+                GroupBy.Week => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$lastActiveAt") },
+                    { "week", new BsonDocument("$week", "$lastActiveAt") }
+                },
+                GroupBy.Month => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$lastActiveAt") },
+                    { "month", new BsonDocument("$month", "$lastActiveAt") }
+                },
+                GroupBy.Year => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$lastActiveAt") }
+                },
+                _ => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$lastActiveAt") },
+                    { "month", new BsonDocument("$month", "$lastActiveAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$lastActiveAt") }
+                }
+            };
+            var activeUsersAgg = await _context.Accounts.Aggregate()
+                .Match(Builders<Account>.Filter.And(
+                    Builders<Account>.Filter.Gte(a => a.LastActiveAt, startDate),
+                    Builders<Account>.Filter.Lte(a => a.LastActiveAt, endDate)
+                ))
+                .Group(new BsonDocument {
+                    { "_id", groupIdActive },
+                    { "count", new BsonDocument("$sum", 1) }
+                })
+                .Sort(new BsonDocument("_id", 1))
+                .ToListAsync();
 
-            // Get user breakdown by role
-            var accounts = await _context.Accounts.Find(Builders<Account>.Filter.Empty).ToListAsync();
+            var inactiveUsersAgg = await _context.Accounts.Aggregate()
+                .Match(Builders<Account>.Filter.And(
+                    Builders<Account>.Filter.Eq(a => a.IsActive, false),
+                    Builders<Account>.Filter.Gte(a => a.LastActiveAt, startDate),
+                    Builders<Account>.Filter.Lte(a => a.LastActiveAt, endDate)
+                ))
+                .Group(new BsonDocument {
+                    { "_id", groupIdActive },
+                    { "count", new BsonDocument("$sum", 1) }
+                })
+                .Sort(new BsonDocument("_id", 1))
+                .ToListAsync();
+
+            // 3. Build growthChart bằng cách merge 2 kết quả aggregation
+            var growthChart = new List<UserGrowthByPeriodDto>();
+            var periodMap = new Dictionary<string, UserGrowthByPeriodDto>();
+            // Helper để build key cho từng period
+            Func<BsonDocument, string> getKey = idDoc => idDoc.ToJson();
+            // Helper để build period label
+            Func<BsonDocument, string> getLabel = idDoc =>
+            {
+                if (groupBy == GroupBy.Day)
+                    return $"{idDoc["month"]}/{idDoc["day"]}";
+                if (groupBy == GroupBy.Month)
+                    return $"{idDoc["month"]}/{idDoc["year"]}";
+                if (groupBy == GroupBy.Year)
+                    return $"{idDoc["year"]}";
+                if (groupBy == GroupBy.Week)
+                    return $"Week {idDoc["week"]}, {idDoc["year"]}";
+                return idDoc.ToJson();
+            };
+            // Add newUsers
+            foreach (var doc in newUsersAgg)
+            {
+                var key = getKey(doc["_id"].AsBsonDocument);
+                periodMap[key] = new UserGrowthByPeriodDto
+                {
+                    Period = startDate, // có thể tính lại nếu cần
+                    PeriodLabel = getLabel(doc["_id"].AsBsonDocument),
+                    NewUsers = doc["count"].ToInt32(),
+                    NewActiveUsers = 0,
+                    TotalUsers = 0
+                };
+            }
+            // Add activeUsers
+            foreach (var doc in activeUsersAgg)
+            {
+                var key = getKey(doc["_id"].AsBsonDocument);
+                if (!periodMap.ContainsKey(key))
+                {
+                    periodMap[key] = new UserGrowthByPeriodDto
+                    {
+                        Period = startDate,
+                        PeriodLabel = getLabel(doc["_id"].AsBsonDocument),
+                        NewUsers = 0,
+                        NewActiveUsers = doc["count"].ToInt32(),
+                        TotalUsers = 0
+                    };
+                }
+                else
+                {
+                    periodMap[key].NewActiveUsers = doc["count"].ToInt32();
+                }
+            }
+            // (Optional) Tính TotalUsers tích lũy nếu cần
+            var sortedPeriods = periodMap.OrderBy(x => x.Key).ToList();
+            int runningTotal = 0;
+            foreach (var item in sortedPeriods)
+            {
+                runningTotal += item.Value.NewUsers;
+                item.Value.TotalUsers = runningTotal;
+                growthChart.Add(item.Value);
+            }
+
+            await Task.WhenAll(totalUsersTask, newUsersTask, activeAccountsTask, inactiveAccountsTask, onlineAccountsTask, accountsTask);
+            var accounts = accountsTask.Result;
             var usersByRole = accounts.GroupBy(a => a.Role.ToString()).ToDictionary(g => g.Key, g => g.Count());
-            var onlineUsers = accounts.Count(a => a.IsOnline);
-
-            // Get active vs inactive users
-            var totalUsers = accounts.Count();
-            var activeUsers = accounts.Count(a => a.IsActive);
-            var inactiveUsers = (int)totalUsers - (int)activeUsers;
-
-            // Generate growth chart data
-            var growthChart = await GenerateUserGrowthChart(startDate, endDate, groupBy);
-
             return new UserGrowthDto
             {
-                NewUsers = (int)newUsers,
-                TotalUsers = (int)totalUsers,
-                ActiveNewUsers = (int)newAccountFilterActive,
+                NewUsers = (int)newUsersTask.Result,
+                TotalUsers = (int)totalUsersTask.Result,
+                ActiveNewUsers = (int)activeUsersAgg.Count,
                 GrowthChart = growthChart,
-                InactiveNewUsers = inactiveNewsUsers,
+                InactiveNewUsers = (int)inactiveUsersAgg.Count,
                 UsersByRole = usersByRole,
-                OnlineUsers = onlineUsers,
-                ActiveUsers = (int)activeUsers,
-                InactiveUsers = inactiveUsers
+                OnlineUsers = (int)onlineAccountsTask.Result,
+                ActiveUsers = (int)activeAccountsTask.Result,
+                InactiveUsers = (int)inactiveAccountsTask.Result
             };
-        }
-        
-        private async Task<List<UserGrowthByPeriodDto>> GenerateUserGrowthChart(DateTime startDate, DateTime endDate, GroupBy groupBy)
-        {
-            var result = new List<UserGrowthByPeriodDto>();
-            var current = startDate;
-            
-            while (current <= endDate)
-            {
-                DateTime periodEnd;
-                string periodLabel;
-                
-                switch (groupBy)
-                {
-                    case GroupBy.Hour:
-                        periodEnd = current.AddHours(1);
-                        periodLabel = current.ToString("MMM dd, HH:00");
-                        break;
-                    case GroupBy.Day:
-                        periodEnd = current.AddDays(1);
-                        periodLabel = current.ToString("MMM dd");
-                        break;
-                    case GroupBy.Week:
-                        periodEnd = current.AddDays(7);
-                        periodLabel = $"Week {GetWeekOfYear(current)}";
-                        break;
-                    case GroupBy.Month:
-                        periodEnd = current.AddMonths(1);
-                        periodLabel = current.ToString("MMM yyyy");
-                        break;
-                    case GroupBy.Year:
-                        periodEnd = current.AddYears(1);
-                        periodLabel = current.ToString("yyyy");
-                        break;
-                    default:
-                        periodEnd = current.AddDays(1);
-                        periodLabel = current.ToString("MMM dd");
-                        break;
-                }
-                
-                var newUsers = await _context.Accounts.CountDocumentsAsync(
-                    Builders<Account>.Filter.And(
-                        Builders<Account>.Filter.Gte(u => u.CreatedAt, current),
-                        Builders<Account>.Filter.Lt(u => u.CreatedAt, periodEnd)
-                    ));
-                    
-                var totalUsers = await _context.Accounts.CountDocumentsAsync(
-                    Builders<Account>.Filter.Lt(u => u.CreatedAt, periodEnd));
-                
-                result.Add(new UserGrowthByPeriodDto
-                {
-                    Period = current,
-                    NewUsers = (int)newUsers,
-                    TotalUsers = (int)totalUsers,
-                    PeriodLabel = periodLabel
-                });
-                
-                current = periodEnd;
-            }
-            
-            return result;
         }
 
         public async Task<UserDemographicsDto> GetUserDemographicsAsync(DateTime startDate, DateTime endDate)
         {
-            var users = await _context.Users.Find(Builders<User>.Filter.Empty).ToListAsync();
-            
+            // Lấy toàn bộ user (có thể tối ưu bằng aggregation nếu dữ liệu lớn)
+            var users = await _context.Users.Find(FilterDefinition<User>.Empty).ToListAsync();
             // Group by gender
             var usersByGender = users.GroupBy(u => u.Gender.ToString()).ToDictionary(g => g.Key, g => g.Count());
-            
-            // Group by location (only users with location data)
-            var usersByLocation = users
-                .Where(u => !string.IsNullOrEmpty(u.Location))
-                .GroupBy(u => u.Location!)
-                .ToDictionary(g => g.Key, g => g.Count());
-            
-            // Group by age groups
+            // Group by location
+            var usersByLocation = users.Where(u => !string.IsNullOrEmpty(u.Location)).GroupBy(u => u.Location!).ToDictionary(g => g.Key, g => g.Count());
+            // Group by age group
             var usersByAgeGroup = new Dictionary<string, int>();
             var currentYear = DateTime.Now.Year;
-            
             foreach (var user in users.Where(u => u.Dob.HasValue))
             {
                 var age = currentYear - user.Dob!.Value.Year;
@@ -584,19 +671,14 @@ namespace AnalyticsService.Infrastructure.Repositories
                     >= 55 and < 65 => "55-64",
                     _ => "65+"
                 };
-                
                 if (usersByAgeGroup.ContainsKey(ageGroup))
                     usersByAgeGroup[ageGroup]++;
                 else
                     usersByAgeGroup[ageGroup] = 1;
             }
-            
-            // Calculate average age
+            // Average age
             var usersWithAge = users.Where(u => u.Dob.HasValue).ToList();
-            var averageAge = usersWithAge.Any() 
-                ? usersWithAge.Average(u => currentYear - u.Dob!.Value.Year) 
-                : 0;
-
+            var averageAge = usersWithAge.Any() ? usersWithAge.Average(u => currentYear - u.Dob!.Value.Year) : 0;
             return new UserDemographicsDto
             {
                 UsersByGender = usersByGender,
@@ -612,135 +694,221 @@ namespace AnalyticsService.Infrastructure.Repositories
             var today = now.Date;
             var weekAgo = today.AddDays(-7);
             var monthAgo = today.AddDays(-30);
-
-            // Daily active users (users who logged in today)
-            var dailyActiveUsers = await _context.Accounts.CountDocumentsAsync(
-                Builders<Account>.Filter.Gte(a => a.LastActiveAt, today));
-
-            // Weekly active users (users who logged in in the last 7 days)
-            var weeklyActiveUsers = await _context.Accounts.CountDocumentsAsync(
-                Builders<Account>.Filter.Gte(a => a.LastActiveAt, weekAgo));
-
-            // Monthly active users (users who logged in in the last 30 days)
-            var monthlyActiveUsers = await _context.Accounts.CountDocumentsAsync(
-                Builders<Account>.Filter.Gte(a => a.LastActiveAt, monthAgo));
-
-            // Generate activity trend
-            var activityTrend = await GenerateUserActivityTrend(startDate, endDate);
-
-            return new UserActivityDto
-            {
-                DailyActiveUsers = (int)dailyActiveUsers,
-                WeeklyActiveUsers = (int)weeklyActiveUsers,
-                MonthlyActiveUsers = (int)monthlyActiveUsers,
-                ActivityTrend = activityTrend
-            };
-        }
-        
-        private async Task<List<UserActivityByPeriodDto>> GenerateUserActivityTrend(DateTime startDate, DateTime endDate)
-        {
-            var result = new List<UserActivityByPeriodDto>();
+            // DAU/WAU/MAU
+            var dailyActiveUsersTask = _context.Accounts.CountDocumentsAsync(Builders<Account>.Filter.Gte(a => a.LastActiveAt, today));
+            var weeklyActiveUsersTask = _context.Accounts.CountDocumentsAsync(Builders<Account>.Filter.Gte(a => a.LastActiveAt, weekAgo));
+            var monthlyActiveUsersTask = _context.Accounts.CountDocumentsAsync(Builders<Account>.Filter.Gte(a => a.LastActiveAt, monthAgo));
+            // Activity trend (group by ngày)
+            var activityTrend = new List<UserActivityByPeriodDto>();
             var current = startDate;
-            
             while (current <= endDate)
             {
                 var nextDay = current.AddDays(1);
-                
-                // Count users who were active on this day
                 var activeUsers = await _context.Accounts.CountDocumentsAsync(
                     Builders<Account>.Filter.And(
                         Builders<Account>.Filter.Gte(a => a.LastActiveAt, current),
                         Builders<Account>.Filter.Lt(a => a.LastActiveAt, nextDay)
                     ));
-                
-                // Count new users who joined on this day
                 var newUsers = await _context.Users.CountDocumentsAsync(
                     Builders<User>.Filter.And(
                         Builders<User>.Filter.Gte(u => u.CreatedAt, current),
                         Builders<User>.Filter.Lt(u => u.CreatedAt, nextDay)
                     ));
-                
-                result.Add(new UserActivityByPeriodDto
+                activityTrend.Add(new UserActivityByPeriodDto
                 {
                     Period = current,
                     ActiveUsers = (int)activeUsers,
                     NewUsers = (int)newUsers,
                     PeriodLabel = current.ToString("MMM dd")
                 });
-                
                 current = nextDay;
             }
-            
-            return result;
+            await Task.WhenAll(dailyActiveUsersTask, weeklyActiveUsersTask, monthlyActiveUsersTask);
+            return new UserActivityDto
+            {
+                DailyActiveUsers = (int)dailyActiveUsersTask.Result,
+                WeeklyActiveUsers = (int)weeklyActiveUsersTask.Result,
+                MonthlyActiveUsers = (int)monthlyActiveUsersTask.Result,
+                ActivityTrend = activityTrend
+            };
         }
 
         public async Task<EventOverviewDto> GetEventOverviewAsync(DateTime startDate, DateTime endDate)
         {
             var now = DateTime.UtcNow;
-
-            var events = await _context.Events.Find(Builders<Event>.Filter.Empty).ToListAsync();
-
-            var totalEvents = events.Count();
-            var eventsActive = events.Count(e => e.IsActive && !e.IsCancelled && e.IsApproved == EventTime.Approved);
-            var eventsFilter = events.Count(e => e.CreatedAt >= startDate && e.CreatedAt <= endDate);
-            var eventsActiveFilter = events.Count(e =>
-                e.IsActive &&
-                !e.IsCancelled &&
-                e.IsApproved == EventTime.Approved &&
-                e.CreatedAt >= startDate &&
-                e.CreatedAt <= endDate);
-
-            var upcomingEvents = events.Count(e => 
-                e.IsApproved == EventTime.Approved && 
-                e.IsActive && 
-                !e.IsCancelled && 
-                e.StartAt > now);
-            
-            var ongoingEvents = events.Count(e =>
-                e.IsApproved == EventTime.Approved &&
-                e.IsActive &&
-                !e.IsCancelled &&
-                e.StartAt <= now &&
-                e.EndAt > now);
-
-            var completedEvents = events.Count(e =>
-                e.IsApproved == EventTime.Approved &&
-                !e.IsCancelled &&
-                e.EndAt < now);
-
-            var pendingEventApprovals = events.Count(e =>
-                e.IsApproved == EventTime.Pending);
-
-            var rejectedEvents = events.Count(e =>
-                e.IsApproved == EventTime.Rejected && e.IsCancelled == false);
-
-            var cancelledEvents = events.Count(e =>
-                e.IsCancelled);
-
-            // Calculate average ticket price
-            var tickets = await _context.Tickets.Find(Builders<Ticket>.Filter.Empty).ToListAsync();
+            // Aggregation pipeline với $facet để gom tất cả count vào 1 truy vấn
+            var overviewFacet = new BsonDocument("$facet", new BsonDocument
+            {
+                { "totalEvents", new BsonArray {
+                    new BsonDocument("$count", "count")
+                }},
+                { "totalActiveEvents", new BsonArray {
+                    new BsonDocument("$match", new BsonDocument {
+                        { "isActive", true },
+                        { "isCancelled", false },
+                        { "isApproved", "Approved" },
+                        { "startAt", new BsonDocument("$lte", now) },
+                        { "endAt", new BsonDocument("$gt", now) }
+                    }),
+                    new BsonDocument("$count", "count")
+                }},
+                { "completedEvents", new BsonArray {
+                    new BsonDocument("$match", new BsonDocument {
+                        { "isApproved", "Approved" },
+                        { "isCancelled", false },
+                        { "endAt", new BsonDocument("$lt", now) }
+                    }),
+                    new BsonDocument("$count", "count")
+                }},
+                { "pendingEvents", new BsonArray {
+                    new BsonDocument("$match", new BsonDocument("isApproved", "Pending")),
+                    new BsonDocument("$count", "count")
+                }},
+                { "rejectedEvents", new BsonArray {
+                    new BsonDocument("$match", new BsonDocument {
+                        { "isCancelled", false },
+                        { "isApproved", "Rejected" }
+                    }),
+                    new BsonDocument("$count", "count")
+                }},
+                { "cancelledEvents", new BsonArray {
+                    new BsonDocument("$match", new BsonDocument("isCancelled", true)),
+                    new BsonDocument("$count", "count")
+                }},
+                { "upcomingEvents", new BsonArray {
+                    new BsonDocument("$match", new BsonDocument {
+                        { "isApproved", "Approved" },
+                        { "isActive", true },
+                        { "isCancelled", false },
+                        { "startAt", new BsonDocument("$gt", now) }
+                    }),
+                    new BsonDocument("$count", "count")
+                }},
+                { "ongoingEvents", new BsonArray {
+                    new BsonDocument("$match", new BsonDocument {
+                        { "isApproved", "Approved" },
+                        { "isActive", true },
+                        { "isCancelled", false },
+                        { "startAt", new BsonDocument("$lte", now) },
+                        { "endAt", new BsonDocument("$gt", now) }
+                    }),
+                    new BsonDocument("$count", "count")
+                }}
+            });
+            // Filtered facet
+            var eventFilter = new BsonDocument {
+                { "createdAt", new BsonDocument {
+                    { "$gte", startDate },
+                    { "$lte", endDate }
+                }}
+            };
+            var filteredFacet = new BsonDocument("$facet", new BsonDocument
+            {
+                { "totalEventsFilter", new BsonArray {
+                    new BsonDocument("$match", eventFilter),
+                    new BsonDocument("$count", "count")
+                }},
+                { "totalActiveEventsFilter", new BsonArray {
+                    new BsonDocument("$match", eventFilter),
+                    new BsonDocument("$match", new BsonDocument {
+                        { "isActive", true },
+                        { "isCancelled", false },
+                        { "isApproved", "Approved" },
+                        { "startAt", new BsonDocument("$lte", now) },
+                        { "endAt", new BsonDocument("$gt", now) }
+                    }),
+                    new BsonDocument("$count", "count")
+                }},
+                { "completedEventsFilter", new BsonArray {
+                    new BsonDocument("$match", eventFilter),
+                    new BsonDocument("$match", new BsonDocument {
+                        { "isApproved", "Approved" },
+                        { "isCancelled", false },
+                        { "endAt", new BsonDocument("$lt", now) }
+                    }),
+                    new BsonDocument("$count", "count")
+                }},
+                { "pendingEventsFilter", new BsonArray {
+                    new BsonDocument("$match", eventFilter),
+                    new BsonDocument("$match", new BsonDocument("isApproved", "Pending")),
+                    new BsonDocument("$count", "count")
+                }},
+                { "rejectedEventsFilter", new BsonArray {
+                    new BsonDocument("$match", eventFilter),
+                    new BsonDocument("$match", new BsonDocument {
+                        { "isCancelled", false },
+                        { "isApproved", "Rejected" }
+                    }),
+                    new BsonDocument("$count", "count")
+                }},
+                { "cancelledEventsFilter", new BsonArray {
+                    new BsonDocument("$match", eventFilter),
+                    new BsonDocument("$match", new BsonDocument("isCancelled", true)),
+                    new BsonDocument("$count", "count")
+                }},
+                { "upcomingEventsFilter", new BsonArray {
+                    new BsonDocument("$match", eventFilter),
+                    new BsonDocument("$match", new BsonDocument {
+                        { "isApproved", "Approved" },
+                        { "isActive", true },
+                        { "isCancelled", false },
+                        { "startAt", new BsonDocument("$gt", now) }
+                    }),
+                    new BsonDocument("$count", "count")
+                }},
+                { "ongoingEventsFilter", new BsonArray {
+                    new BsonDocument("$match", eventFilter),
+                    new BsonDocument("$match", new BsonDocument {
+                        { "isApproved", "Approved" },
+                        { "isActive", true },
+                        { "isCancelled", false },
+                        { "startAt", new BsonDocument("$lte", now) },
+                        { "endAt", new BsonDocument("$gt", now) }
+                    }),
+                    new BsonDocument("$count", "count")
+                }}
+            });
+            // Chạy 2 pipeline song song (overview + filtered)
+            var overviewResultTask = _context.Events.Aggregate<BsonDocument>(new[] { overviewFacet }).FirstOrDefaultAsync();
+            var filteredResultTask = _context.Events.Aggregate<BsonDocument>(new[] { filteredFacet }).FirstOrDefaultAsync();
+            // Average ticket price (project chỉ lấy TicketPrice)
+            var tickets = await _context.Tickets.Find(FilterDefinition<Ticket>.Empty)
+                .Project(t => new { t.TicketPrice })
+                .ToListAsync();
             var averageTicketPrice = tickets.Any() ? tickets.Average(t => t.TicketPrice) : 0;
-            
-            // Calculate average event duration
-            //var events = await _context.Events.Find(Builders<Event>.Filter.Empty).ToListAsync();
-            var averageEventDuration = events.Any() 
-                ? events.Average(e => (e.EndAt - e.StartAt).TotalHours) 
-                : 0;
-
+            // Average event duration (project chỉ lấy StartAt, EndAt)
+            var events = await _context.Events.Find(FilterDefinition<Event>.Empty)
+                .Project(e => new { e.StartAt, e.EndAt })
+                .ToListAsync();
+            var averageEventDuration = events.Any() ? events.Average(e => (e.EndAt - e.StartAt).TotalHours) : 0;
+            await Task.WhenAll(overviewResultTask, filteredResultTask);
+            var overviewResult = overviewResultTask.Result;
+            var filteredResult = filteredResultTask.Result;
+            // Helper để lấy count từ facet
+            int GetFacetCount(BsonDocument doc, string facet) =>
+                doc[facet].AsBsonArray.Any() ? doc[facet].AsBsonArray[0]["count"].ToInt32() : 0;
             return new EventOverviewDto
             {
-                TotalEvents = (int)totalEvents,
-                TotalActiveEvents = (int)eventsActive,
-                TotalActiveEventsFilter = (int)eventsActiveFilter,
-                TotalEventsFilter = (int)eventsFilter,
-                UpcomingEvents = (int)upcomingEvents,
-                OngoingEvents = (int)ongoingEvents,
-                PendingEvents = (int)pendingEventApprovals,
-                RejectedEvents = (int)rejectedEvents,
-                CancelledEvents = (int)cancelledEvents,
-                CompletedEvents = (int)completedEvents,
+                // Overview (all-time)
+                TotalEvents = GetFacetCount(overviewResult, "totalEvents"),
+                TotalActiveEvents = GetFacetCount(overviewResult, "totalActiveEvents"),
+                CompletedEvents = GetFacetCount(overviewResult, "completedEvents"),
+                PendingEvents = GetFacetCount(overviewResult, "pendingEvents"),
+                RejectedEvents = GetFacetCount(overviewResult, "rejectedEvents"),
+                CancelledEvents = GetFacetCount(overviewResult, "cancelledEvents"),
                 AverageTicketPrice = averageTicketPrice,
-                AverageEventDuration = averageEventDuration
+                AverageEventDuration = averageEventDuration,
+                UpcomingEvents = GetFacetCount(overviewResult, "upcomingEvents"),
+                OngoingEvents = GetFacetCount(overviewResult, "ongoingEvents"),
+                // Filtered (theo thời gian)
+                TotalEventsFilter = GetFacetCount(filteredResult, "totalEventsFilter"),
+                TotalActiveEventsFilter = GetFacetCount(filteredResult, "totalActiveEventsFilter"),
+                CompletedEventsFilter = GetFacetCount(filteredResult, "completedEventsFilter"),
+                PendingEventsFilter = GetFacetCount(filteredResult, "pendingEventsFilter"),
+                RejectedEventsFilter = GetFacetCount(filteredResult, "rejectedEventsFilter"),
+                CancelledEventsFilter = GetFacetCount(filteredResult, "cancelledEventsFilter"),
+                UpcomingEventsFilter = GetFacetCount(filteredResult, "upcomingEventsFilter"),
+                OngoingEventsFilter = GetFacetCount(filteredResult, "ongoingEventsFilter")
             };
         }
 
@@ -853,38 +1021,69 @@ namespace AnalyticsService.Infrastructure.Repositories
 
         public async Task<List<EventPerformanceDto>> GetTopPerformingEventsAsync(DateTime startDate, DateTime endDate, int limit = 3)
         {
-            var events = await _context.Events.Find(Builders<Event>.Filter.Empty).ToListAsync();
-            var result = new List<EventPerformanceDto>();
-            
-            foreach (var eventEntity in events)
+            // 1. Aggregation pipeline trên Payments để lấy revenue, tickets sold theo EventId
+            var pipeline = new[]
             {
-                var eventRevenue = await CalculateRevenueForEvents(new List<string> { eventEntity.EventId.ToString() }, startDate, endDate);
-                var ticketsSold = await CalculateTicketsSoldForEvents(new List<string> { eventEntity.EventId.ToString() }, startDate, endDate);
-                
-                // Get total tickets for this event
-                var tickets = await _context.Tickets
-                    .Find(Builders<Ticket>.Filter.Eq(t => t.EventId, eventEntity.EventId.ToString()))
-                    .ToListAsync();
-                var totalTickets = tickets.Sum(t => t.QuantityAvailable);
-                
-                var soldPercentage = totalTickets > 0 ? (decimal)ticketsSold / totalTickets * 100 : 0;
-                var eventManagerName = await GetEventManagerNameAsync(eventEntity.CreatedBy);
-                
-                result.Add(new EventPerformanceDto
+                new BsonDocument("$match", new BsonDocument {
+                    { "paymentStatus", "Success" },
+                    { "paidAt", new BsonDocument {
+                    { "$gte", startDate },
+                    { "$lte", endDate }
+                    }}
+                }),
+                new BsonDocument("$lookup", new BsonDocument {
+                    { "from", "TicketOrders" },
+                    { "localField", "orderId" },
+                    { "foreignField", "_id" },
+                    { "as", "order" }
+                }),
+                new BsonDocument("$unwind", "$order"),
+                new BsonDocument("$group", new BsonDocument {
+                    { "_id", "$order.eventId" },
+                    { "revenue", new BsonDocument("$sum", "$amount") },
+                    { "ticketsSold", new BsonDocument("$sum", new BsonDocument("$sum", "$order.items.quantity")) }
+                }),
+                new BsonDocument("$sort", new BsonDocument("revenue", -1)),
+                new BsonDocument("$limit", limit)
+            };
+            var aggResult = await _context.Payments.Aggregate<BsonDocument>(pipeline).ToListAsync();
+            var eventIds = aggResult.Select(x => x["_id"].AsString).ToList();
+            // Chuyển eventIds (string) sang Guid để lấy Event
+            var eventGuids = eventIds
+                .Select(id => Guid.TryParse(id, out var guid) ? guid : Guid.Empty)
+                .Where(guid => guid != Guid.Empty)
+                .ToList();
+            var events = await _context.Events
+                .Find(Builders<Event>.Filter.In(e => e.EventId, eventGuids))
+                .ToListAsync();
+            // Lấy tickets theo eventIds (string)
+            var ticketsDict = (await _context.Tickets
+                .Find(Builders<Ticket>.Filter.In(t => t.EventId, eventIds))
+                .ToListAsync())
+                .GroupBy(t => t.EventId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+            // Map vào DTO
+            var result = aggResult.Select(x => {
+                var eventId = x["_id"].AsString;
+                var eventGuid = Guid.TryParse(eventId, out var guid) ? guid : Guid.Empty;
+                var evt = events.FirstOrDefault(e => e.EventId == eventGuid);
+                var totalTickets = ticketsDict.ContainsKey(eventId) ? ticketsDict[eventId].Sum(t => t.QuantityAvailable) : 0;
+                var soldPercentage = totalTickets > 0 ? (decimal)x["ticketsSold"].ToInt32() / totalTickets * 100 : 0;
+                var eventManagerName = evt != null ? GetEventManagerNameAsync(evt.CreatedBy).GetAwaiter().GetResult() : "";
+                return new EventPerformanceDto
                 {
-                    EventId = eventEntity.EventId,
-                    EventName = eventEntity.EventName,
+                    EventId = evt?.EventId ?? Guid.Empty,
+                    EventName = evt?.EventName ?? "",
                     EventManagerName = eventManagerName,
-                    Revenue = eventRevenue,
-                    TicketsSold = ticketsSold,
+                    Revenue = x["revenue"].ToDecimal(),
+                    TicketsSold = x["ticketsSold"].ToInt32(),
                     TotalTickets = totalTickets,
                     SoldPercentage = Math.Round(soldPercentage, 2),
-                    EventDate = eventEntity.StartAt,
-                    Status = GetEventStatus(eventEntity)
-                });
-            }
-            
-            return result.OrderByDescending(x => x.Revenue).Take(limit).ToList();
+                    EventDate = evt?.StartAt ?? DateTime.MinValue,
+                    Status = evt != null ? GetEventStatus(evt) : EventStatus.Draft
+                };
+            }).ToList();
+            return result;
         }
 
         public async Task<EventApprovalMetricsDto> GetEventApprovalMetricsAsync(DateTime startDate, DateTime endDate, GroupBy groupBy)
@@ -913,6 +1112,7 @@ namespace AnalyticsService.Infrastructure.Repositories
             return new EventApprovalMetricsDto
             {
                 TotalEvents = (int)totalEvents,
+                NewEvents = (int)events.Count,
                 PendingApprovals = (int)pendingApprovals,
                 ApprovedEvents = (int)approvedEvents,
                 RejectedEvents = (int)rejectedEvents,
@@ -924,80 +1124,75 @@ namespace AnalyticsService.Infrastructure.Repositories
         
         private async Task<List<EventApprovalTrendDto>> GenerateEventApprovalTrend(DateTime startDate, DateTime endDate, GroupBy groupBy)
         {
-            var result = new List<EventApprovalTrendDto>();
-            var current = startDate;
-            
-            while (current <= endDate)
+            // Build aggregation pipeline group by period
+            var groupId = groupBy switch
             {
-                DateTime periodEnd;
-                string periodLabel;
-                
-                switch (groupBy)
-                {
-                    case GroupBy.Hour:
-                        periodEnd = current.AddHours(1);
-                        periodLabel = current.ToString("MMM dd, HH:00");
-                        break;
-                    case GroupBy.Day:
-                        periodEnd = current.AddDays(1);
-                        periodLabel = current.ToString("MMM dd");
-                        break;
-                    case GroupBy.Week:
-                        periodEnd = current.AddDays(7);
-                        periodLabel = $"Week {GetWeekOfYear(current)}, {current.Year}";
-                        break;
-                    case GroupBy.Month:
-                        periodEnd = current.AddMonths(1);
-                        periodLabel = current.ToString("MMM yyyy");
-                        break;
-                    case GroupBy.Year:
-                        periodEnd = current.AddYears(1);
-                        periodLabel = current.ToString("yyyy");
-                        break;
-                    default:
-                        periodEnd = current.AddDays(1);
-                        periodLabel = current.ToString("MMM dd");
-                        break;
+                GroupBy.Day => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "month", new BsonDocument("$month", "$createdAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$createdAt") }
+                },
+                GroupBy.Week => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "week", new BsonDocument("$week", "$createdAt") }
+                },
+                GroupBy.Month => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "month", new BsonDocument("$month", "$createdAt") }
+                },
+                GroupBy.Year => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") }
+                },
+                _ => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "month", new BsonDocument("$month", "$createdAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$createdAt") }
                 }
-                
-                // Count approved events in this period
-                var approved = await _context.Events.CountDocumentsAsync(
-                    Builders<Event>.Filter.And(
-                        Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Approved),
-                        Builders<Event>.Filter.Gte(e => e.ApprovedAt, current),
-                        Builders<Event>.Filter.Lt(e => e.ApprovedAt, periodEnd)
-                    ));
-                
-                // Count rejected events in this period
-                var rejected = await _context.Events.CountDocumentsAsync(
-                    Builders<Event>.Filter.And(
-                        Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Rejected),
-                        Builders<Event>.Filter.Eq(e => e.IsCancelled, false),
-                        Builders<Event>.Filter.Gte(e => e.ApprovedAt, current),
-                        Builders<Event>.Filter.Lt(e => e.ApprovedAt, periodEnd)
-                    ));
-                
-                // Count pending events created in this period
-                var pending = await _context.Events.CountDocumentsAsync(
-                    Builders<Event>.Filter.And(
-                        Builders<Event>.Filter.Eq(e => e.IsApproved, EventTime.Pending),
-                        Builders<Event>.Filter.Gte(e => e.CreatedAt, current),
-                        Builders<Event>.Filter.Lt(e => e.CreatedAt, periodEnd)
-                    ));
-                
-                result.Add(new EventApprovalTrendDto
+            };
+            var pipeline = new List<BsonDocument>
+            {
+                new BsonDocument("$match", new BsonDocument {
+                    { "createdAt", new BsonDocument {
+                        { "$gte", startDate },
+                        { "$lte", endDate }
+                    }}
+                }),
+                new BsonDocument("$group", new BsonDocument {
+                    { "_id", groupId },
+                    { "newEvents", new BsonDocument("$sum", 1) },
+                    { "approved", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray {
+                        new BsonDocument("$eq", new BsonArray { "$isApproved", "Approved" }), 1, 0 })) },
+                    { "rejected", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray {
+                        new BsonDocument("$eq", new BsonArray { "$isApproved", "Rejected" }), 1, 0 })) },
+                    { "pending", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray {
+                        new BsonDocument("$eq", new BsonArray { "$isApproved", "Pending" }), 1, 0 })) }
+                }),
+                new BsonDocument("$sort", new BsonDocument("_id", 1))
+            };
+            var aggResult = await _context.Events.Aggregate<BsonDocument>(pipeline).ToListAsync();
+            // Map trực tiếp kết quả aggregation sang DTO, không fill ngày trống, periodLabel đẹp hơn
+            var trend = aggResult.Select(doc => {
+                var id = doc["_id"].AsBsonDocument;
+                string periodLabel;
+                if (id.Contains("year") && id.Contains("month") && id.Contains("day"))
+                    periodLabel = $"{id["year"]}-{id["month"].ToString().PadLeft(2, '0')}-{id["day"].ToString().PadLeft(2, '0')}";
+                else if (id.Contains("year") && id.Contains("month"))
+                    periodLabel = $"{id["year"]}-{id["month"].ToString().PadLeft(2, '0')}";
+                else if (id.Contains("year"))
+                    periodLabel = $"{id["year"]}";
+                else
+                    periodLabel = id.ToJson();
+                return new EventApprovalTrendDto
                 {
-                    Period = current,
-                    Approved = (int)approved,
-                    Rejected = (int)rejected,
-                    Pending = (int)pending,
+                    Period = startDate, // hoặc tính lại từ doc["_id"] nếu cần
+                    NewEvents = doc.GetValue("newEvents", 0).ToInt32(),
+                    Approved = doc.GetValue("approved", 0).ToInt32(),
+                    Rejected = doc.GetValue("rejected", 0).ToInt32(),
+                    Pending = doc.GetValue("pending", 0).ToInt32(),
                     PeriodLabel = periodLabel
-                });
-                
-                current = periodEnd;
-            }
-            
-            return result;
+                };
+            }).ToList();
+            return trend;
         }
 
         public async Task<FinancialOverviewDto> GetFinancialOverviewAsync(DateTime startDate, DateTime endDate, GroupBy groupBy)

@@ -2,6 +2,7 @@ using Microsoft.OpenApi.Models;
 using TicketService.Application.Common;
 using TicketService.Application.DTOs.Requests;
 using TicketService.Application.DTOs.Responses;
+using TicketService.Domain.ExportDtos;
 
 namespace TicketService.Application.Interfaces;
 
@@ -22,4 +23,5 @@ public interface ITicketIssuedService
     Task<ApiResponse<CheckInByFaceResponse>> CheckInByFaceAsync(Guid accountId, string eventId, string orderId);
     //Task<ApiResponse<CheckInResponse>> CheckInAsync(CheckInRequest request)
     Task<ApiResponse<List<AttendanceResponse>>> MyAttendanceAsync(Guid accountId);
+    Task<(List<AttendanceExportDto>, List<CheckInLogExportDto>)> ExportEventAttendanceAndCheckInAsync(string eventId);
 } 
