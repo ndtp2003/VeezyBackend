@@ -129,65 +129,74 @@ namespace AnalyticsService.Infrastructure.Repositories
 
         public async Task<List<RevenueByPeriodDto>> GetRevenueTimelineAsync(DateTime startDate, DateTime endDate, GroupBy groupBy)
         {
-            var result = new List<RevenueByPeriodDto>();
-            var current = startDate;
-            
-            while (current <= endDate)
+            // Sử dụng aggregation pipeline để chỉ lấy các mốc có giao dịch
+            var groupId = groupBy switch
             {
-                DateTime periodEnd;
-                string periodLabel;
-                
-                switch (groupBy)
-                {
-                    case GroupBy.Hour:
-                        periodEnd = current.AddHours(1);
-                        periodLabel = current.ToString("MMM dd, HH:00");
-                        break;
-                    case GroupBy.Day:
-                        periodEnd = current.AddDays(1);
-                        periodLabel = current.ToString("MMM dd");
-                        break;
-                    case GroupBy.Week:
-                        periodEnd = current.AddDays(7);
-                        periodLabel = $"Week {GetWeekOfYear(current)}, {current.Year}";
-                        break;
-                    case GroupBy.Month:
-                        periodEnd = current.AddMonths(1);
-                        periodLabel = current.ToString("MMM yyyy");
-                        break;
-                    case GroupBy.Year:
-                        periodEnd = current.AddYears(1);
-                        periodLabel = current.ToString("yyyy");
-                        break;
-                    default:
-                        periodEnd = current.AddDays(1);
-                        periodLabel = current.ToString("MMM dd");
-                        break;
+                GroupBy.Hour => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$paidAt") },
+                    { "month", new BsonDocument("$month", "$paidAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$paidAt") },
+                    { "hour", new BsonDocument("$hour", "$paidAt") }
+                },
+                GroupBy.Day => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$paidAt") },
+                    { "month", new BsonDocument("$month", "$paidAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$paidAt") }
+                },
+                GroupBy.Week => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$paidAt") },
+                    { "week", new BsonDocument("$week", "$paidAt") }
+                },
+                GroupBy.Month => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$paidAt") },
+                    { "month", new BsonDocument("$month", "$paidAt") }
+                },
+                GroupBy.Year => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$paidAt") }
+                },
+                _ => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$paidAt") },
+                    { "month", new BsonDocument("$month", "$paidAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$paidAt") }
                 }
-                
-                // Get payments for this period
-                var periodPayments = await _context.Payments.Find(Builders<Payment>.Filter.And(
-                    Builders<Payment>.Filter.Gte(p => p.PaidAt, current),
-                    Builders<Payment>.Filter.Lt(p => p.PaidAt, periodEnd),
-                    Builders<Payment>.Filter.Eq(p => p.PaymentStatus, PaymentStatus.Success)
-                )).ToListAsync();
-                
-                var revenue = periodPayments.Sum(p => p.Amount);
-                var platformFee = revenue * 0.01m;
-                var transactionCount = periodPayments.Count;
-                
+            };
+
+            var pipeline = new List<BsonDocument>
+            {
+                new BsonDocument("$match", new BsonDocument {
+                    { "paidAt", new BsonDocument {
+                        { "$gte", startDate },
+                        { "$lte", endDate }
+                    }},
+                    { "paymentStatus", PaymentStatus.Success.ToString() }
+                }),
+                new BsonDocument("$group", new BsonDocument {
+                    { "_id", groupId },
+                    { "revenue", new BsonDocument("$sum", "$amount") },
+                    { "transactionCount", new BsonDocument("$sum", 1) }
+                }),
+                new BsonDocument("$sort", new BsonDocument("_id", 1))
+            };
+
+            var aggResult = await _context.Payments.Aggregate<BsonDocument>(pipeline).ToListAsync();
+            var result = new List<RevenueByPeriodDto>();
+            foreach (var doc in aggResult)
+            {
+                var id = doc["_id"].AsBsonDocument;
+                DateTime period = ParsePeriodFromBson(id, groupBy);
+                string periodLabel = FormatPeriodLabel(period, groupBy);
+                decimal revenue = doc.Contains("revenue") ? doc["revenue"].ToDecimal() : 0;
+                int transactionCount = doc.Contains("transactionCount") ? doc["transactionCount"].ToInt32() : 0;
+                decimal platformFee = revenue * 0.01m;
                 result.Add(new RevenueByPeriodDto
                 {
-                    Period = current,
+                    Period = period,
                     Revenue = revenue,
                     PlatformFee = platformFee,
                     TransactionCount = transactionCount,
                     PeriodLabel = periodLabel
                 });
-                
-                current = periodEnd;
             }
-            
             return result;
         }
 
@@ -1055,7 +1064,7 @@ namespace AnalyticsService.Infrastructure.Repositories
                 .ToList();
             var events = await _context.Events
                 .Find(Builders<Event>.Filter.In(e => e.EventId, eventGuids))
-                .ToListAsync();
+                    .ToListAsync();
             // Lấy tickets theo eventIds (string)
             var ticketsDict = (await _context.Tickets
                 .Find(Builders<Ticket>.Filter.In(t => t.EventId, eventIds))
@@ -1199,58 +1208,74 @@ namespace AnalyticsService.Infrastructure.Repositories
         {
             var now = DateTime.UtcNow;
             var minTime = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-            //var today = now.Date;
-            //var startOfWeek = today.AddDays(-(int)today.DayOfWeek);
-            //var startOfMonth = new DateTime(today.Year, today.Month, 1);
-            //var startOfYear = new DateTime(today.Year, 1, 1);
 
-            // Get today's revenue
-            //var todayRevenue = await GetRevenueForPeriod(today, today.AddDays(1));
+            // 1. Revenue (gross, net, fee) - all-time & filter
+            var revenueAllTimeTask = GetRevenueGrossNetFeeAsync(minTime, now);
+            var revenueFilterTask = GetRevenueGrossNetFeeAsync(startDate, endDate);
 
-            //// Get week revenue
-            //var weekRevenue = await GetRevenueForPeriod(startOfWeek, now);
+            // 2. Revenue timeline (filter)
+            var revenueTimelineTask = GetRevenueTimelineAsync(startDate, endDate, groupBy);
 
-            //// Get month revenue
-            //var monthRevenue = await GetRevenueForPeriod(startOfMonth, now);
+            // 3. Top events by revenue (filter)
+            var topEventsByRevenueTask = GetTopEventsByRevenueAsync(startDate, endDate, 3);
 
-            //// Get year revenue
-            //var yearRevenue = await GetRevenueForPeriod(startOfYear, now);
-            var revenueFilter = await GetRevenueForPeriod(startDate, endDate);
-            var totalRevenue = await GetRevenueForPeriod(minTime, now);
+            // 4. Withdrawal statistics (all-time & filter)
+            var withdrawalAllTimeTask = GetWithdrawalStatisticsAsync(minTime, now);
+            var withdrawalFilterTask = GetWithdrawalStatisticsAsync(startDate, endDate);
 
-            // Get revenue timeline for the specified period
-            var revenueTimeline = await GetRevenueTimelineAsync(startDate, endDate, groupBy);
-            
-            // Get top events by revenue
-            var topEventsByRevenue = await GetTopEventsByRevenueAsync(startDate, endDate, 5);
-            
-            // Get withdrawal statistics
-            var withdrawalStats = await GetWithdrawalStatisticsAsync(startDate, endDate);
-            
-            // Get platform fee breakdown
-            var platformFees = await GetPlatformFeeBreakdownAsync(startDate, endDate);
+            // 5. Platform fee breakdown (all-time & filter)
+            var platformFeeAllTimeTask = GetPlatformFeeBreakdownAsync(minTime, now);
+            var platformFeeFilterTask = GetPlatformFeeBreakdownAsync(startDate, endDate);
+
+            await Task.WhenAll(
+                revenueAllTimeTask, revenueFilterTask, revenueTimelineTask, topEventsByRevenueTask,
+                withdrawalAllTimeTask, withdrawalFilterTask, platformFeeAllTimeTask, platformFeeFilterTask
+            );
+
+            var revenueAllTime = revenueAllTimeTask.Result;
+            var revenueFilter = revenueFilterTask.Result;
+            var withdrawalAllTime = withdrawalAllTimeTask.Result;
+            var withdrawalFilter = withdrawalFilterTask.Result;
+            var platformFeeAllTime = platformFeeAllTimeTask.Result;
+            var platformFeeFilter = platformFeeFilterTask.Result;
 
             return new FinancialOverviewDto
             {
-                TotalRevenue = totalRevenue,
-                RevenueFilter = revenueFilter,
-                RevenueTimeline = revenueTimeline,
-                TopEventsByRevenue = topEventsByRevenue,
-                WithdrawalStats = withdrawalStats,
-                PlatformFees = platformFees
+                TotalRevenue = revenueAllTime.Gross,
+                NetRevenue = revenueAllTime.Net,
+                PlatformFee = revenueAllTime.Fee,
+                RevenueFilter = revenueFilter.Gross,
+                NetRevenueFilter = revenueFilter.Net,
+                PlatformFeeFilter = revenueFilter.Fee,
+                RevenueTimeline = revenueTimelineTask.Result,
+                TopEventsByRevenue = topEventsByRevenueTask.Result,
+                WithdrawalStats = withdrawalFilter, // filter theo mặc định
+                WithdrawalStatsAllTime = withdrawalAllTime, // all-time
+                PlatformFees = platformFeeFilter, // filter theo mặc định
+                PlatformFeesAllTime = platformFeeAllTime // all-time
             };
         }
-        
-        private async Task<decimal> GetRevenueForPeriod(DateTime startDate, DateTime endDate)
+
+        // Helper: Tính gross, net, fee bằng aggregation pipeline
+        private async Task<(decimal Gross, decimal Net, decimal Fee)> GetRevenueGrossNetFeeAsync(DateTime start, DateTime end)
         {
-            var paymentFilter = Builders<Payment>.Filter.And(
-                Builders<Payment>.Filter.Gte(p => p.PaidAt, startDate),
-                Builders<Payment>.Filter.Lt(p => p.PaidAt, endDate),
-                Builders<Payment>.Filter.Eq(p => p.PaymentStatus, PaymentStatus.Success)
-            );
-            
-            var payments = await _context.Payments.Find(paymentFilter).ToListAsync();
-            return payments.Sum(p => p.Amount);
+            var pipeline = new List<BsonDocument>
+            {
+                new BsonDocument("$match", new BsonDocument {
+                    { "paymentStatus", PaymentStatus.Success.ToString() },
+                    { "paidAt", new BsonDocument { { "$gte", start }, { "$lte", end } } }
+                }),
+                new BsonDocument("$group", new BsonDocument {
+                    { "_id", BsonNull.Value },
+                    { "gross", new BsonDocument("$sum", "$amount") },
+                    { "fee", new BsonDocument("$sum", new BsonDocument("$multiply", new BsonArray { "$amount", 0.01m })) }
+                })
+            };
+            var result = await _context.Payments.Aggregate<BsonDocument>(pipeline).FirstOrDefaultAsync();
+            decimal gross = result != null && result.Contains("gross") ? result["gross"].ToDecimal() : 0;
+            decimal fee = result != null && result.Contains("fee") ? result["fee"].ToDecimal() : 0;
+            decimal net = gross - fee;
+            return (gross, net, fee);
         }
 
         public async Task<WithdrawalStatisticsDto> GetWithdrawalStatisticsAsync(DateTime startDate, DateTime endDate)
@@ -1691,35 +1716,72 @@ namespace AnalyticsService.Infrastructure.Repositories
 
         #region News Analytics
 
-        public async Task<NewsOverviewDto> GetNewsOverviewAsync(DateTime startDate, DateTime endDate)
+        public async Task<(NewsOverviewDto overviewAllTime, NewsOverviewDto overviewFilter)> GetNewsOverviewAsync(DateTime? startDate, DateTime? endDate)
         {
-            // Get total news count
-            var news = await _context.News
-                .Find(Builders<News>.Filter.Empty)
-                .ToListAsync();
-            var totalNews = news.Count;
-            var totalNewsActive = news.Count(n => n.Status == true);
+            var filterStart = startDate ?? DateTime.UtcNow.AddDays(-30);
+            var filterEnd = endDate ?? DateTime.UtcNow;
+            var newsCollection = _context.News;
 
-            // Get news by approval status
-            var pendingNews = news.Count(n => n.IsApprove == NewsStatus.Pending);
-
-            var approvedNews = news.Count(n => n.IsApprove == NewsStatus.Approved);
-
-            var rejectedNews = news.Count(n => n.IsApprove == NewsStatus.Rejected);
-                
-            var visibleNews = news.Count(n => n.Status == true && n.IsApprove == NewsStatus.Approved);
-            var hiddenNews = news.Count(n => n.Status == false || n.IsApprove != NewsStatus.Approved);
-
-            return new NewsOverviewDto
+            // Pipeline cho all-time
+            var allTimeFacet = new List<BsonDocument>
             {
-                TotalNews = (int)totalNews,
-                TotalNewsActive = (int)totalNewsActive,
-                PendingNews = (int)pendingNews,
-                ApprovedNews = (int)approvedNews,
-                RejectedNews = (int)rejectedNews,
-                VisibleNews = (int)visibleNews,
-                HiddenNews = (int)hiddenNews,
+                new BsonDocument("$facet", new BsonDocument
+                {
+                    { "totalNews", new BsonArray { new BsonDocument("$count", "count") } },
+                    { "totalNewsActive", new BsonArray { new BsonDocument("$match", new BsonDocument("status", true)), new BsonDocument("$count", "count") } },
+                    { "pendingNews", new BsonArray { new BsonDocument("$match", new BsonDocument("isApprove", NewsStatus.Pending.ToString())), new BsonDocument("$count", "count") } },
+                    { "approvedNews", new BsonArray { new BsonDocument("$match", new BsonDocument("isApprove", NewsStatus.Approved.ToString())), new BsonDocument("$count", "count") } },
+                    { "rejectedNews", new BsonArray { new BsonDocument("$match", new BsonDocument("isApprove", NewsStatus.Rejected.ToString())), new BsonDocument("$count", "count") } },
+                    { "visibleNews", new BsonArray { new BsonDocument("$match", new BsonDocument { { "status", true }, { "isApprove", NewsStatus.Approved.ToString() } }), new BsonDocument("$count", "count") } },
+                    { "hiddenNews", new BsonArray { new BsonDocument("$match", new BsonDocument { { "$or", new BsonArray { new BsonDocument("status", false), new BsonDocument("isApprove", new BsonDocument("$ne", NewsStatus.Approved.ToString())) } } }), new BsonDocument("$count", "count") } }
+                })
             };
+
+            // Pipeline cho filter
+            var filterMatch = new BsonDocument {
+                { "createdAt", new BsonDocument {
+                    { "$gte", filterStart },
+                    { "$lte", filterEnd }
+                }}
+            };
+            var filterFacet = new List<BsonDocument>
+            {
+                new BsonDocument("$match", filterMatch),
+                new BsonDocument("$facet", new BsonDocument
+                {
+                    { "totalNews", new BsonArray { new BsonDocument("$count", "count") } },
+                    { "totalNewsActive", new BsonArray { new BsonDocument("$match", new BsonDocument("status", true)), new BsonDocument("$count", "count") } },
+                    { "pendingNews", new BsonArray { new BsonDocument("$match", new BsonDocument("isApprove", NewsStatus.Pending.ToString())), new BsonDocument("$count", "count") } },
+                    { "approvedNews", new BsonArray { new BsonDocument("$match", new BsonDocument("isApprove", NewsStatus.Approved.ToString())), new BsonDocument("$count", "count") } },
+                    { "rejectedNews", new BsonArray { new BsonDocument("$match", new BsonDocument("isApprove", NewsStatus.Rejected.ToString())), new BsonDocument("$count", "count") } },
+                    { "visibleNews", new BsonArray { new BsonDocument("$match", new BsonDocument { { "status", true }, { "isApprove", NewsStatus.Approved.ToString() } }), new BsonDocument("$count", "count") } },
+                    { "hiddenNews", new BsonArray { new BsonDocument("$match", new BsonDocument { { "$or", new BsonArray { new BsonDocument("status", false), new BsonDocument("isApprove", new BsonDocument("$ne", NewsStatus.Approved.ToString())) } } }), new BsonDocument("$count", "count") } }
+                })
+            };
+
+            var allTimeTask = newsCollection.Aggregate<BsonDocument>(allTimeFacet).FirstOrDefaultAsync();
+            var filterTask = newsCollection.Aggregate<BsonDocument>(filterFacet).FirstOrDefaultAsync();
+            await Task.WhenAll(allTimeTask, filterTask);
+
+            NewsOverviewDto ParseOverview(BsonDocument doc)
+            {
+                int GetCount(string key) => doc.Contains(key) && doc[key].AsBsonArray.Count > 0 ? doc[key][0]["count"].AsInt32 : 0;
+                return new NewsOverviewDto
+                {
+                    TotalNews = GetCount("totalNews"),
+                    TotalNewsActive = GetCount("totalNewsActive"),
+                    PendingNews = GetCount("pendingNews"),
+                    ApprovedNews = GetCount("approvedNews"),
+                    RejectedNews = GetCount("rejectedNews"),
+                    VisibleNews = GetCount("visibleNews"),
+                    HiddenNews = GetCount("hiddenNews")
+                };
+            }
+
+            var overviewAllTime = ParseOverview(allTimeTask.Result);
+            var overviewFilter = ParseOverview(filterTask.Result);
+
+            return (overviewAllTime, overviewFilter);
         }
 
         public async Task<List<NewsByStatusDto>> GetNewsByStatusAsync(DateTime startDate, DateTime endDate)
@@ -1750,164 +1812,316 @@ namespace AnalyticsService.Infrastructure.Repositories
 
         public async Task<List<NewsByEventDto>> GetNewsByEventAsync(DateTime startDate, DateTime endDate, int limit = 3)
         {
-            var news = await _context.News
-                .Find(Builders<News>.Filter.And(
-                    Builders<News>.Filter.Ne(n => n.EventId, null),
-                    Builders<News>.Filter.Gte(n => n.CreatedAt, startDate),
-                    Builders<News>.Filter.Lte(n => n.CreatedAt, endDate)
-                ))
-                .ToListAsync();
-            
-            var eventGroups = news.GroupBy(n => n.EventId)
-                .OrderByDescending(g => g.Count())
-                .Take(limit);
-            
-            var result = new List<NewsByEventDto>();
-            
-            foreach (var group in eventGroups)
+            // 1. Aggregate group by eventId (string)
+            var pipeline = new List<BsonDocument>
             {
-                var eventId = group.Key;
-                var eventNews = group.ToList();
-                
-                // Get event name
-                var eventEntity = await _context.Events.Find(e => e.EventId.ToString() == eventId).FirstOrDefaultAsync();
-                var eventName = eventEntity?.EventName ?? "Unknown Event";
-                
-                result.Add(new NewsByEventDto
-                {
-                    EventId = eventId!,
-                    EventName = eventName,
-                    NewsCount = eventNews.Count,
-                    ApprovedCount = eventNews.Count(n => n.IsApprove == NewsStatus.Approved),
-                    LastNewsDate = eventNews.Max(n => n.CreatedAt)
-                });
-            }
-            
+                new BsonDocument("$match", new BsonDocument {
+                    { "eventId", new BsonDocument("$ne", BsonNull.Value) },
+                    { "createdAt", new BsonDocument {
+                        { "$gte", startDate },
+                        { "$lte", endDate }
+                    }}
+                }),
+                new BsonDocument("$group", new BsonDocument {
+                    { "_id", "$eventId" },
+                    { "NewsCount", new BsonDocument("$sum", 1) },
+                    { "ApprovedCount", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray { new BsonDocument("$eq", new BsonArray { "$isApprove", NewsStatus.Approved.ToString() }), 1, 0 })) },
+                    { "LastNewsDate", new BsonDocument("$max", "$createdAt") }
+                }),
+                new BsonDocument("$sort", new BsonDocument("NewsCount", -1)),
+                new BsonDocument("$limit", limit),
+                new BsonDocument("$project", new BsonDocument {
+                    { "EventId", "$_id" },
+                    { "NewsCount", 1 },
+                    { "ApprovedCount", 1 },
+                    { "LastNewsDate", 1 },
+                    { "_id", 0 }
+                })
+            };
+            var aggResult = await _context.News.Aggregate<BsonDocument>(pipeline).ToListAsync();
+            // 2. Convert EventId string to Guid, lấy thông tin Event
+            var eventIdStrings = aggResult.Select(x => x["EventId"].AsString).ToList();
+            var eventGuids = eventIdStrings
+                .Select(s => Guid.TryParse(s, out var g) ? g : Guid.Empty)
+                .Where(g => g != Guid.Empty)
+                .ToList();
+            var events = await _context.Events
+                .Find(Builders<Event>.Filter.In(e => e.EventId, eventGuids))
+                .ToListAsync();
+            var eventDict = events.ToDictionary(e => e.EventId, e => e.EventName);
+            // 3. Map kết quả
+            var result = aggResult.Select(x => {
+                var eventIdStr = x["EventId"].AsString;
+                var eventGuid = Guid.TryParse(eventIdStr, out var g) ? g : Guid.Empty;
+                eventDict.TryGetValue(eventGuid, out var eventName);
+                return new NewsByEventDto {
+                    EventId = eventIdStr,
+                    EventName = eventName ?? string.Empty,
+                    NewsCount = x["NewsCount"].AsInt32,
+                    ApprovedCount = x["ApprovedCount"].AsInt32,
+                    LastNewsDate = x["LastNewsDate"].ToUniversalTime()
+                };
+            }).ToList();
             return result;
         }
 
         public async Task<List<NewsByAuthorDto>> GetNewsByAuthorAsync(DateTime startDate, DateTime endDate, int limit = 3)
         {
-            var news = await _context.News
-                .Find(Builders<News>.Filter.And(
-                    Builders<News>.Filter.Gte(n => n.CreatedAt, startDate),
-                    Builders<News>.Filter.Lte(n => n.CreatedAt, endDate)
-                ))
-                .ToListAsync();
-            
-            var authorGroups = news.GroupBy(n => n.AuthorId)
-                .OrderByDescending(g => g.Count())
-                .Take(limit);
-            
-            var result = new List<NewsByAuthorDto>();
-            
-            foreach (var group in authorGroups)
+            var pipeline = new List<BsonDocument>
             {
-                var authorId = group.Key;
-                var authorNews = group.ToList();
-                
-                // Get author name from Users/Accounts
-                var authorUser = await _context.Users.Find(u => u.UserId.ToString() == authorId).FirstOrDefaultAsync();
-                var authorName = authorUser?.FullName ?? "Unknown Author";
-                
-                var totalNews = authorNews.Count;
-                var approvedNews = authorNews.Count(n => n.IsApprove == NewsStatus.Approved);
-                
-                result.Add(new NewsByAuthorDto
-                {
-                    AuthorId = authorId,
-                    AuthorName = authorName,
-                    TotalNews = totalNews,
-                    ApprovedNews = approvedNews,
-                    LastNewsDate = authorNews.Max(n => n.CreatedAt)
-                });
-            }
-            
+                new BsonDocument("$match", new BsonDocument {
+                    { "createdAt", new BsonDocument {
+                        { "$gte", startDate },
+                        { "$lte", endDate }
+                    }}
+                }),
+                new BsonDocument("$group", new BsonDocument {
+                    { "_id", "$authorId" },
+                    { "TotalNews", new BsonDocument("$sum", 1) },
+                    { "ApprovedNews", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray { new BsonDocument("$eq", new BsonArray { "$isApprove", NewsStatus.Approved.ToString() }), 1, 0 })) },
+                    { "PendingNews", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray { new BsonDocument("$eq", new BsonArray { "$isApprove", NewsStatus.Pending.ToString() }), 1, 0 })) },
+                    { "RejectedNews", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray { new BsonDocument("$eq", new BsonArray { "$isApprove", NewsStatus.Rejected.ToString() }), 1, 0 })) },
+                    { "LastNewsDate", new BsonDocument("$max", "$createdAt") }
+                }),
+                new BsonDocument("$sort", new BsonDocument("TotalNews", -1)),
+                new BsonDocument("$limit", limit),
+                new BsonDocument("$lookup", new BsonDocument {
+                    { "from", "Users" },
+                    { "localField", "_id" }, // authorId
+                    { "foreignField", "_id" }, // UserId
+                    { "as", "UserInfo" }
+                }),
+                new BsonDocument("$unwind", new BsonDocument {
+                    { "path", "$UserInfo" },
+                    { "preserveNullAndEmptyArrays", true }
+                }),
+                new BsonDocument("$addFields", new BsonDocument {
+                    { "AuthorName", "$UserInfo.fullName" },
+                    { "ApprovalRate", new BsonDocument("$cond", new BsonArray {
+                        new BsonDocument("$eq", new BsonArray { "$TotalNews", 0 }),
+                        0,
+                        new BsonDocument("$divide", new BsonArray { "$ApprovedNews", "$TotalNews" })
+                    }) }
+                }),
+                new BsonDocument("$project", new BsonDocument {
+                    { "AuthorId", "$_id" },
+                    { "AuthorName", 1 },
+                    { "TotalNews", 1 },
+                    { "ApprovedNews", 1 },
+                    { "PendingNews", 1 },
+                    { "RejectedNews", 1 },
+                    { "ApprovalRate", 1 },
+                    { "LastNewsDate", 1 },
+                    { "_id", 0 }
+                })
+            };
+            var result = await _context.News.Aggregate<NewsByAuthorDto>(pipeline).ToListAsync();
             return result;
         }
 
-        public async Task<List<RecentNewsDto>> GetRecentNewsAsync(DateTime startDate, DateTime endDate, int limit = 5)
+        public async Task<List<RecentNewsDto>> GetRecentNewsAsync(DateTime startDate, DateTime endDate, int limit = 3)
         {
-            var news = await _context.News
-                .Find(Builders<News>.Filter.And(
-                    Builders<News>.Filter.Gte(n => n.CreatedAt, startDate),
-                    Builders<News>.Filter.Lte(n => n.CreatedAt, endDate)
-                ))
-                .SortByDescending(n => n.CreatedAt)
-                .Limit(limit)
-                .ToListAsync();
-            
-            var result = new List<RecentNewsDto>();
-            
-            foreach (var newsItem in news)
+            var pipeline = new List<BsonDocument>
             {
-                // Get event name
-                var eventName = "No Event";
-                if (!string.IsNullOrEmpty(newsItem.EventId))
-                {
-                    var eventEntity = await _context.Events.Find(e => e.EventId.ToString() == newsItem.EventId).FirstOrDefaultAsync();
-                    eventName = eventEntity?.EventName ?? "Unknown Event";
-                }
-                
-                // Get author name
-                var authorUser = await _context.Users.Find(u => u.UserId.ToString() == newsItem.AuthorId).FirstOrDefaultAsync();
-                var authorName = authorUser?.FullName ?? "Unknown Author";
-                
-                result.Add(new RecentNewsDto
-                {
-                    NewsId = newsItem.NewsId,
-                    NewsTitle = newsItem.NewsTitle,
-                    EventName = eventName,
-                    AuthorName = authorName,
-                    Status = newsItem.IsApprove,
-                    CreatedAt = newsItem.CreatedAt,
-                    ApprovedAt = newsItem.IsApprove == NewsStatus.Approved ? newsItem.UpdatedAt : null
-                });
-            }
-            
+                new BsonDocument("$match", new BsonDocument {
+                    { "createdAt", new BsonDocument {
+                        { "$gte", startDate },
+                        { "$lte", endDate }
+                    }}
+                }),
+                new BsonDocument("$sort", new BsonDocument("createdAt", -1)),
+                new BsonDocument("$limit", limit),
+                new BsonDocument("$lookup", new BsonDocument {
+                    { "from", "Users" },
+                    { "localField", "authorId" },
+                    { "foreignField", "_id" },
+                    { "as", "UserInfo" }
+                }),
+                new BsonDocument("$unwind", new BsonDocument {
+                    { "path", "$UserInfo" },
+                    { "preserveNullAndEmptyArrays", true }
+                }),
+                new BsonDocument("$project", new BsonDocument {
+                    { "NewsId", "$newsId" },
+                    { "NewsTitle", "$newsTitle" },
+                    { "EventName", "$eventName" },
+                    { "AuthorName", "$UserInfo.fullName" },
+                    { "Status", "$isApprove" },
+                    { "CreatedAt", "$createdAt" },
+                    { "ApprovedAt", "$updatedAt" },
+                    { "_id", 0 }
+                })
+            };
+            var result = await _context.News.Aggregate<RecentNewsDto>(pipeline).ToListAsync();
             return result;
         }
 
         public async Task<NewsApprovalMetricsDto> GetNewsApprovalMetricsAsync(DateTime startDate, DateTime endDate, GroupBy groupBy)
-        { 
-            var news = await _context.News
-                .Find(Builders<News>.Filter.And(
-                    Builders<News>.Filter.Gte(n => n.CreatedAt, startDate),
-                    Builders<News>.Filter.Lte(n => n.CreatedAt, endDate)
-                ))
-                .ToListAsync();
-
-            var totalNews = news.Count;
-            var pendingApprovals = news.Count(n => n.IsApprove == NewsStatus.Pending);
-            var newsApproved = news.Count(n => n.IsApprove == NewsStatus.Approved);
-            var newsRejected = news.Count(n => n.IsApprove == NewsStatus.Rejected);
-            var visibleNews = news.Count(n => n.Status == true && n.IsApprove == NewsStatus.Approved);
-            var hiddenNews = news.Count(n => n.Status == false || n.IsApprove != NewsStatus.Approved);
-
-            // Calculate approval rate
-            var totalProcessed = (newsApproved + newsRejected);
-            var approvalRate = totalNews > 0 ? (decimal)newsApproved / totalProcessed * 100 : 0;
-            var averageApprovalTime = news
-                .Where(n => n.IsApprove == NewsStatus.Approved)
-                .Select(n => (n.UpdatedAt - n.CreatedAt).TotalHours)
-                .DefaultIfEmpty(0)
-                .Average();
-
-            // Generate approval trend
+        {
+            var match = new BsonDocument {
+                { "createdAt", new BsonDocument {
+                    { "$gte", startDate },
+                    { "$lte", endDate }
+                }}
+            };
+            var pipeline = new List<BsonDocument>
+            {
+                new BsonDocument("$match", match),
+                new BsonDocument("$facet", new BsonDocument
+                {
+                    { "totalNews", new BsonArray { new BsonDocument("$count", "count") } },
+                    { "pendingApprovals", new BsonArray { new BsonDocument("$match", new BsonDocument("isApprove", NewsStatus.Pending.ToString())), new BsonDocument("$count", "count") } },
+                    { "approvedNews", new BsonArray { new BsonDocument("$match", new BsonDocument("isApprove", NewsStatus.Approved.ToString())), new BsonDocument("$count", "count") } },
+                    { "rejectedNews", new BsonArray { new BsonDocument("$match", new BsonDocument("isApprove", NewsStatus.Rejected.ToString())), new BsonDocument("$count", "count") } },
+                    { "visibleNews", new BsonArray { new BsonDocument("$match", new BsonDocument { { "status", true }, { "isApprove", NewsStatus.Approved.ToString() } }), new BsonDocument("$count", "count") } },
+                    { "hiddenNews", new BsonArray { new BsonDocument("$match", new BsonDocument { { "$or", new BsonArray { new BsonDocument("status", false), new BsonDocument("isApprove", new BsonDocument("$ne", NewsStatus.Approved.ToString())) } } }), new BsonDocument("$count", "count") } }
+                })
+            };
+            var aggResult = await _context.News.Aggregate<BsonDocument>(pipeline).FirstOrDefaultAsync();
+            int GetCount(string key) => aggResult.Contains(key) && aggResult[key].AsBsonArray.Count > 0 ? aggResult[key][0]["count"].AsInt32 : 0;
             var approvalTrend = await GenerateNewsApprovalTrend(startDate, endDate, groupBy);
-            
+
+            // Tối ưu: dùng aggregation pipeline để tính averageApprovalTimeHours và approvalRate
+            var avgPipeline = new List<BsonDocument>
+            {
+                new BsonDocument("$match", new BsonDocument {
+                    { "createdAt", new BsonDocument { { "$gte", startDate }, { "$lte", endDate } } },
+                    { "isApprove", NewsStatus.Approved.ToString() }
+                }),
+                new BsonDocument("$project", new BsonDocument {
+                    { "approvalTimeHours", new BsonDocument("$divide", new BsonArray {
+                        new BsonDocument("$subtract", new BsonArray { "$updatedAt", "$createdAt" }),
+                        1000 * 60 * 60 // milliseconds to hours
+                    }) }
+                }),
+                new BsonDocument("$group", new BsonDocument {
+                    { "_id", BsonNull.Value },
+                    { "averageApprovalTimeHours", new BsonDocument("$avg", "$approvalTimeHours") },
+                    { "approvedCount", new BsonDocument("$sum", 1) }
+                })
+            };
+            var avgResult = await _context.News.Aggregate<BsonDocument>(avgPipeline).FirstOrDefaultAsync();
+            double averageApprovalTimeHours = avgResult != null && avgResult.Contains("averageApprovalTimeHours") ? avgResult["averageApprovalTimeHours"].ToDouble() : 0;
+            int approvedCount = avgResult != null && avgResult.Contains("approvedCount") ? avgResult["approvedCount"].ToInt32() : 0;
+            // Đếm tổng số news trong filter
+            var totalNews = await _context.News.CountDocumentsAsync(Builders<News>.Filter.And(
+                Builders<News>.Filter.Gte(n => n.CreatedAt, startDate),
+                Builders<News>.Filter.Lte(n => n.CreatedAt, endDate)
+            ));
+            decimal approvalRate = totalNews > 0 ? Math.Round((decimal)approvedCount / totalNews, 2) : 0;
+
             return new NewsApprovalMetricsDto
             {
-                TotalNews = (int)totalNews,
-                PendingApprovals = (int)pendingApprovals,
-                ApprovedNews = (int)newsApproved,
-                RejectedNews = (int)newsRejected,
-                VisibleNews = (int)visibleNews,
-                HiddenNews = (int)hiddenNews,
-                ApprovalRate = Math.Round(approvalRate, 2),
-                AverageApprovalTimeHours = Math.Round(averageApprovalTime, 2),
-                ApprovalTrend = approvalTrend
+                TotalNews = GetCount("totalNews"),
+                PendingApprovals = GetCount("pendingApprovals"),
+                ApprovedNews = GetCount("approvedNews"),
+                RejectedNews = GetCount("rejectedNews"),
+                VisibleNews = GetCount("visibleNews"),
+                HiddenNews = GetCount("hiddenNews"),
+                ApprovalTrend = approvalTrend,
+                AverageApprovalTimeHours = averageApprovalTimeHours,
+                ApprovalRate = approvalRate
             };
+        }
+
+        private async Task<List<NewsApprovalTrendDto>> GenerateNewsApprovalTrend(DateTime startDate, DateTime endDate, GroupBy groupBy)
+        {
+            var dateField = "$createdAt";
+            var groupId = new BsonDocument();
+            switch (groupBy)
+            {
+                case GroupBy.Day:
+                    groupId = new BsonDocument {
+                        { "year", new BsonDocument("$year", dateField) },
+                        { "month", new BsonDocument("$month", dateField) },
+                        { "day", new BsonDocument("$dayOfMonth", dateField) }
+                    };
+                    break;
+                case GroupBy.Month:
+                    groupId = new BsonDocument {
+                        { "year", new BsonDocument("$year", dateField) },
+                        { "month", new BsonDocument("$month", dateField) }
+                    };
+                    break;
+                case GroupBy.Year:
+                    groupId = new BsonDocument {
+                        { "year", new BsonDocument("$year", dateField) }
+                    };
+                    break;
+                case GroupBy.Week:
+                    groupId = new BsonDocument {
+                        { "year", new BsonDocument("$year", dateField) },
+                        { "week", new BsonDocument("$isoWeek", dateField) }
+                    };
+                    break;
+                default:
+                    groupId = new BsonDocument {
+                        { "year", new BsonDocument("$year", dateField) },
+                        { "month", new BsonDocument("$month", dateField) },
+                        { "day", new BsonDocument("$dayOfMonth", dateField) }
+                    };
+                    break;
+            }
+            var pipeline = new List<BsonDocument>
+            {
+                new BsonDocument("$match", new BsonDocument {
+                    { "createdAt", new BsonDocument {
+                        { "$gte", startDate },
+                        { "$lte", endDate }
+                    }}
+                }),
+                new BsonDocument("$group", new BsonDocument {
+                    { "_id", groupId },
+                    { "NewNews", new BsonDocument("$sum", 1) },
+                    { "Approved", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray { new BsonDocument("$eq", new BsonArray { "$isApprove", NewsStatus.Approved.ToString() }), 1, 0 })) },
+                    { "Rejected", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray { new BsonDocument("$eq", new BsonArray { "$isApprove", NewsStatus.Rejected.ToString() }), 1, 0 })) }
+                }),
+                new BsonDocument("$sort", new BsonDocument("_id", 1))
+            };
+            var trendDocs = await _context.News.Aggregate<BsonDocument>(pipeline).ToListAsync();
+            var result = new List<NewsApprovalTrendDto>();
+            foreach (var doc in trendDocs)
+            {
+                var id = doc["_id"].AsBsonDocument;
+                string periodLabel = "";
+                DateTime period = startDate;
+                if (id.Contains("year") && id.Contains("month") && id.Contains("day"))
+                {
+                    int year = id["year"].AsInt32;
+                    int month = id["month"].AsInt32;
+                    int day = id["day"].AsInt32;
+                    period = new DateTime(year, month, day);
+                    periodLabel = period.ToString("yyyy-MM-dd");
+                }
+                else if (id.Contains("year") && id.Contains("month"))
+                {
+                    int year = id["year"].AsInt32;
+                    int month = id["month"].AsInt32;
+                    period = new DateTime(year, month, 1);
+                    periodLabel = period.ToString("yyyy-MM");
+                }
+                else if (id.Contains("year") && id.Contains("week"))
+                {
+                    int year = id["year"].AsInt32;
+                    int week = id["week"].AsInt32;
+                    periodLabel = $"{year}-W{week:D2}";
+                }
+                else if (id.Contains("year"))
+                {
+                    int year = id["year"].AsInt32;
+                    period = new DateTime(year, 1, 1);
+                    periodLabel = period.ToString("yyyy");
+                }
+                result.Add(new NewsApprovalTrendDto
+                {
+                    Period = period,
+                    NewNews = doc.Contains("NewNews") ? doc["NewNews"].AsInt32 : 0,
+                    Approved = doc.Contains("Approved") ? doc["Approved"].AsInt32 : 0,
+                    Rejected = doc.Contains("Rejected") ? doc["Rejected"].AsInt32 : 0,
+                    PeriodLabel = periodLabel
+                });
+            }
+            return result;
         }
 
         public async Task<List<NewsGrowthByPeriodDto>> GetNewsGrowthAsync(DateTime startDate, DateTime endDate, GroupBy groupBy)
@@ -1949,83 +2163,6 @@ namespace AnalyticsService.Infrastructure.Repositories
                     Period = current,
                     NewNews = (int)newNews,
                     TotalNews = (int)totalNews,
-                    PeriodLabel = periodLabel
-                });
-                
-                current = periodEnd;
-            }
-            
-            return result;
-        }
-
-        private async Task<List<NewsApprovalTrendDto>> GenerateNewsApprovalTrend(DateTime startDate, DateTime endDate, GroupBy groupBy)
-        {
-            var result = new List<NewsApprovalTrendDto>();
-            var current = startDate;
-            
-            while (current <= endDate)
-            {
-                DateTime periodEnd;
-                string periodLabel;
-                
-                switch (groupBy)
-                {
-                    case GroupBy.Hour:
-                        periodEnd = current.AddHours(1);
-                        periodLabel = current.ToString("MMM dd, HH:00");
-                        break;
-                    case GroupBy.Day:
-                        periodEnd = current.AddDays(1);
-                        periodLabel = current.ToString("MMM dd");
-                        break;
-                    case GroupBy.Week:
-                        periodEnd = current.AddDays(7);
-                        periodLabel = $"Week {GetWeekOfYear(current)}, {current.Year}";
-                        break;
-                    case GroupBy.Month:
-                        periodEnd = current.AddMonths(1);
-                        periodLabel = current.ToString("MMM yyyy");
-                        break;
-                    case GroupBy.Year:
-                        periodEnd = current.AddYears(1);
-                        periodLabel = current.ToString("yyyy");
-                        break;
-                    default:
-                        periodEnd = current.AddDays(1);
-                        periodLabel = current.ToString("MMM dd");
-                        break;
-                }
-                
-                // Count approved news in this period
-                var approved = await _context.News.CountDocumentsAsync(
-                    Builders<News>.Filter.And(
-                        Builders<News>.Filter.Eq(n => n.IsApprove, NewsStatus.Approved),
-                        Builders<News>.Filter.Gte(n => n.UpdatedAt, current),
-                        Builders<News>.Filter.Lt(n => n.UpdatedAt, periodEnd)
-                    ));
-                
-                // Count rejected news in this period
-                var rejected = await _context.News.CountDocumentsAsync(
-                    Builders<News>.Filter.And(
-                        Builders<News>.Filter.Eq(n => n.IsApprove, NewsStatus.Rejected),
-                        Builders<News>.Filter.Gte(n => n.UpdatedAt, current),
-                        Builders<News>.Filter.Lt(n => n.UpdatedAt, periodEnd)
-                    ));
-                
-                // Count pending news created in this period
-                var pending = await _context.News.CountDocumentsAsync(
-                    Builders<News>.Filter.And(
-                        Builders<News>.Filter.Eq(n => n.IsApprove, NewsStatus.Pending),
-                        Builders<News>.Filter.Gte(n => n.CreatedAt, current),
-                        Builders<News>.Filter.Lt(n => n.CreatedAt, periodEnd)
-                    ));
-                
-                result.Add(new NewsApprovalTrendDto
-                {
-                    Period = current,
-                    Approved = (int)approved,
-                    Rejected = (int)rejected,
-                    Pending = (int)pending,
                     PeriodLabel = periodLabel
                 });
                 

@@ -29,7 +29,7 @@ namespace AnalyticsService.Application.Interfaces
         Task<PlatformFeeBreakdownDto> GetPlatformFeeBreakdownAsync(DateTime startDate, DateTime endDate);
         
         // News Analytics
-        Task<NewsOverviewDto> GetNewsOverviewAsync(DateTime startDate, DateTime endDate);
+        Task<(NewsOverviewDto overviewAllTime, NewsOverviewDto overviewFilter)> GetNewsOverviewAsync(DateTime? startDate, DateTime? endDate);
         Task<List<NewsByStatusDto>> GetNewsByStatusAsync(DateTime startDate, DateTime endDate);
         Task<List<NewsByEventDto>> GetNewsByEventAsync(DateTime startDate, DateTime endDate, int limit = 5);
         Task<List<NewsByAuthorDto>> GetNewsByAuthorAsync(DateTime startDate, DateTime endDate, int limit = 5);

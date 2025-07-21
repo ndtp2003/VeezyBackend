@@ -53,18 +53,16 @@ namespace AnalyticsService.Application.DTOs.Responses
         public decimal? YearRevenue { get; set; }
         public decimal TotalRevenue { get; set; }
         public decimal RevenueFilter { get; set; }
-
-        // Detailed revenue timeline
+        public decimal NetRevenue { get; set; }
+        public decimal NetRevenueFilter { get; set; }
+        public decimal PlatformFee { get; set; }
+        public decimal PlatformFeeFilter { get; set; }
         public List<RevenueByPeriodDto> RevenueTimeline { get; set; } = new();
-        
-        // Top performing events
         public List<TopEventRevenueDto> TopEventsByRevenue { get; set; } = new();
-        
-        // Withdrawal statistics
         public WithdrawalStatisticsDto WithdrawalStats { get; set; } = new();
-        
-        // Platform fee details
+        public WithdrawalStatisticsDto WithdrawalStatsAllTime { get; set; } = new();
         public PlatformFeeBreakdownDto PlatformFees { get; set; } = new();
+        public PlatformFeeBreakdownDto PlatformFeesAllTime { get; set; } = new();
     }
 
     public class RevenueByPeriodDto
@@ -359,9 +357,9 @@ namespace AnalyticsService.Application.DTOs.Responses
     public class NewsApprovalTrendDto
     {
         public DateTime Period { get; set; }
+        public int NewNews { get; set; }
         public int Approved { get; set; }
         public int Rejected { get; set; }
-        public int Pending { get; set; }
         public string PeriodLabel { get; set; } = string.Empty;
     }
 

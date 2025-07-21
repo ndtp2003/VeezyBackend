@@ -77,21 +77,21 @@ namespace AnalyticsService.Infrastructure.Services
                 };
 
                 // Get news statistics
-                var newsOverview = await _repository.GetNewsOverviewAsync(startDate, endDate);
+                var (overviewAllTime, overviewFilter) = await _repository.GetNewsOverviewAsync(startDate, endDate);
                 //var newsByStatus = await _repository.GetNewsByStatusAsync(startDate, endDate);
                 var newsByEvent = await _repository.GetNewsByEventAsync(startDate, endDate, 3);
                 var newsByAuthor = await _repository.GetNewsByAuthorAsync(startDate, endDate, 3);
-                var recentNews = await _repository.GetRecentNewsAsync(startDate, endDate, 3);
+                //var recentNews = await _repository.GetRecentNewsAsync(startDate, endDate, 5);
                 var newsApprovalMetrics = await _repository.GetNewsApprovalMetricsAsync(startDate, endDate, filter.GroupBy);
                 //var newsGrowthTrend = await _repository.GetNewsGrowthAsync(startDate, endDate, filter.GroupBy);
                 
                 var newsStatistics = new NewsStatisticsDto
                 {
-                    Overview = newsOverview,
+                    Overview = overviewFilter,
                     //NewsByStatus = newsByStatus,
                     NewsByEvent = newsByEvent,
                     NewsByAuthor = newsByAuthor,
-                    RecentNews = recentNews,
+                    //RecentNews = recentNews,
                     ApprovalMetrics = newsApprovalMetrics,
                     //GrowthTrend = newsGrowthTrend
                 };
@@ -773,26 +773,22 @@ namespace AnalyticsService.Infrastructure.Services
                 }
 
                 var (startDate, endDate) = DateRangeUtils.GetDateRange(filter.Period, filter.CustomStartDate, filter.CustomEndDate);
-                
-                var newsOverview = await _repository.GetNewsOverviewAsync(startDate, endDate);
+                var (overviewAllTime, overviewFilter) = await _repository.GetNewsOverviewAsync(startDate, endDate);
                 //var newsByStatus = await _repository.GetNewsByStatusAsync(startDate, endDate);
                 var newsByEvent = await _repository.GetNewsByEventAsync(startDate, endDate, 3);
                 var newsByAuthor = await _repository.GetNewsByAuthorAsync(startDate, endDate, 3);
-                //var recentNews = await _repository.GetRecentNewsAsync(startDate, endDate, 5);
-                var newsApprovalMetrics = await _repository.GetNewsApprovalMetricsAsync(startDate, endDate, filter.GroupBy);
                 //var newsGrowthTrend = await _repository.GetNewsGrowthAsync(startDate, endDate, filter.GroupBy);
+                var newsApprovalMetrics = await _repository.GetNewsApprovalMetricsAsync(startDate, endDate, filter.GroupBy);
                 
                 var newsStatistics = new NewsStatisticsDto
                 {
-                    Overview = newsOverview,
+                    Overview = overviewFilter,
                     //NewsByStatus = newsByStatus,
                     NewsByEvent = newsByEvent,
                     NewsByAuthor = newsByAuthor,
-                    //RecentNews = recentNews,
-                    ApprovalMetrics = newsApprovalMetrics,
-                    //GrowthTrend = newsGrowthTrend
+                    //GrowthTrend = newsGrowthTrend,
+                    ApprovalMetrics = newsApprovalMetrics
                 };
-
                 return ApiResponse<NewsStatisticsDto>.Success(newsStatistics);
             }
             catch (Exception ex)
