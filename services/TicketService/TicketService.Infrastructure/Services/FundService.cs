@@ -25,7 +25,7 @@ public class FundService : IFundService
         _emailService = emailService;
     }
 
-    public async Task<ApiResponse<EventFund>> CreateEventFundAsync(Guid eventId, Guid eventManagerId, decimal platformFeeRate = 0.05m)
+    public async Task<ApiResponse<EventFund>> CreateEventFundAsync(Guid eventId, Guid eventManagerId, decimal platformFeeRate = 0.01m)
     {
         try
         {
@@ -178,11 +178,14 @@ public class FundService : IFundService
             await _mongoDbContext.FundTransactions.InsertOneAsync(session, fundTransaction);
 
             // 3. Update event fund balances
+            var fee = amount * eventFund.PlatformFeeRate;
             var newTotalRevenue = eventFund.TotalRevenue + amount;
-            var newAvailableBalance = eventFund.CalculateAvailableForWithdrawal() + amount;
+            var newPlatformFeePaid = eventFund.PlatformFeePaid + fee;
+            var newAvailableBalance = newTotalRevenue - newPlatformFeePaid - eventFund.TotalWithdrawn - eventFund.PendingWithdrawalAmount;
 
             var update = Builders<EventFund>.Update
                 .Set(f => f.TotalRevenue, newTotalRevenue)
+                .Set(f => f.PlatformFeePaid, newPlatformFeePaid)
                 .Set(f => f.AvailableBalance, newAvailableBalance)
                 .Set(f => f.UpdatedAt, DateTime.UtcNow);
 
@@ -228,12 +231,8 @@ public class FundService : IFundService
                 return ApiResponse<bool>.Fail( "Event fund not found");
             }
 
-            if (!eventFund.IsWithdrawalEnabled)
-            {
-                return ApiResponse<bool>.Fail( "Withdrawal is not enabled for this event");
-            }
-
-            var availableForWithdrawal = eventFund.CalculateAvailableForWithdrawal();
+            // Tính số dư khả dụng thực sự (đã trừ locked và phí nền tảng)
+            var availableForWithdrawal = eventFund.TotalRevenue - eventFund.PlatformFeePaid - eventFund.TotalWithdrawn - eventFund.PendingWithdrawalAmount;
             if (amount > availableForWithdrawal)
             {
                 return ApiResponse<bool>.Fail( $"Insufficient balance. Available: {availableForWithdrawal}");
@@ -257,9 +256,13 @@ public class FundService : IFundService
 
             await _mongoDbContext.FundTransactions.InsertOneAsync(withdrawalTransaction);
 
-            // 3. Update fund withdrawal request timestamp
+            // 3. Update fund withdrawal request timestamp & tăng locked
+            var newPendingWithdrawalAmount = eventFund.PendingWithdrawalAmount + amount;
+            var newAvailableBalance = eventFund.TotalRevenue - eventFund.PlatformFeePaid - eventFund.TotalWithdrawn - newPendingWithdrawalAmount;
             var update = Builders<EventFund>.Update
                 .Set(f => f.WithdrawalRequestedAt, DateTime.UtcNow)
+                .Set(f => f.PendingWithdrawalAmount, newPendingWithdrawalAmount)
+                .Set(f => f.AvailableBalance, newAvailableBalance)
                 .Set(f => f.UpdatedAt, DateTime.UtcNow);
 
             await _mongoDbContext.EventFunds
@@ -471,10 +474,13 @@ public class FundService : IFundService
                 if (eventFund != null)
                 {
                     var newTotalWithdrawn = eventFund.TotalWithdrawn + transaction.Amount;
-                    var newAvailableBalance = eventFund.CalculateAvailableForWithdrawal() - transaction.Amount;
+                    var newPendingWithdrawalAmount = eventFund.PendingWithdrawalAmount - transaction.Amount;
+                    if (newPendingWithdrawalAmount < 0) newPendingWithdrawalAmount = 0;
+                    var newAvailableBalance = eventFund.TotalRevenue - eventFund.PlatformFeePaid - newTotalWithdrawn - newPendingWithdrawalAmount;
 
                     var fundUpdate = Builders<EventFund>.Update
                         .Set(f => f.TotalWithdrawn, newTotalWithdrawn)
+                        .Set(f => f.PendingWithdrawalAmount, newPendingWithdrawalAmount)
                         .Set(f => f.AvailableBalance, newAvailableBalance)
                         .Set(f => f.LastWithdrawalAt, DateTime.UtcNow)
                         .Set(f => f.UpdatedAt, DateTime.UtcNow);
@@ -567,6 +573,23 @@ public class FundService : IFundService
                 if (result.ModifiedCount == 0)
                 {
                     return ApiResponse<bool>.Fail( "Failed to update transaction");
+                }
+
+                // Giảm locked và cập nhật lại available balance
+                var eventFund = await _mongoDbContext.EventFunds
+                    .Find(f => f.EventId == transaction.EventId)
+                    .FirstOrDefaultAsync();
+                if (eventFund != null)
+                {
+                    var newPendingWithdrawalAmount = eventFund.PendingWithdrawalAmount - transaction.Amount;
+                    if (newPendingWithdrawalAmount < 0) newPendingWithdrawalAmount = 0;
+                    var newAvailableBalance = eventFund.TotalRevenue - eventFund.PlatformFeePaid - eventFund.TotalWithdrawn - newPendingWithdrawalAmount;
+                    var fundUpdate = Builders<EventFund>.Update
+                        .Set(f => f.PendingWithdrawalAmount, newPendingWithdrawalAmount)
+                        .Set(f => f.AvailableBalance, newAvailableBalance)
+                        .Set(f => f.UpdatedAt, DateTime.UtcNow);
+                    await _mongoDbContext.EventFunds
+                        .UpdateOneAsync(f => f.EventId == transaction.EventId, fundUpdate);
                 }
 
                 // 3. Send notification
@@ -889,6 +912,11 @@ public class FundService : IFundService
         {
             try
             {
+                // Chỉ cho phép cập nhật về 1%
+                if (Math.Abs(newFeeRate - 0.01m) > 0.00001m)
+                {
+                    newFeeRate = 0.01m;
+                }
                 var update = Builders<EventFund>.Update
                     .Set(f => f.PlatformFeeRate, newFeeRate)
                     .Set(f => f.UpdatedAt, DateTime.UtcNow);
@@ -957,4 +985,26 @@ public class FundService : IFundService
                 return ApiResponse<int>.Fail( "An error occurred while enabling withdrawal for completed events");
             }
         }
+
+    public async Task<ApiResponse<PlatformStatisticsDto>> GetPlatformStatisticsAsync()
+    {
+        try
+        {
+            var funds = await _mongoDbContext.EventFunds.Find(Builders<EventFund>.Filter.Empty).ToListAsync();
+            var stats = new PlatformStatisticsDto
+            {
+                TotalRevenue = funds.Sum(f => f.TotalRevenue),
+                TotalPlatformFee = funds.Sum(f => f.PlatformFeePaid),
+                TotalWithdrawn = funds.Sum(f => f.TotalWithdrawn),
+                TotalPendingWithdrawal = funds.Sum(f => f.PendingWithdrawalAmount),
+                TotalAvailableBalance = funds.Sum(f => f.AvailableBalance)
+            };
+            return ApiResponse<PlatformStatisticsDto>.Succeed(stats);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error getting platform statistics");
+            return ApiResponse<PlatformStatisticsDto>.Fail("An error occurred while getting platform statistics");
+        }
+    }
 } 

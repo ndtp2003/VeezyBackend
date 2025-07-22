@@ -25,11 +25,15 @@ namespace Data.Mongo.Entities
 
         [BsonElement("totalWithdrawn")]
         [BsonRepresentation(BsonType.Decimal128)]
-        public decimal TotalWithdrawn { get; set; } // Total money withdrawn by event manager
+        public decimal TotalWithdrawn { get; set; } // Tổng tiền đã rút thành công
 
         [BsonElement("availableBalance")]
         [BsonRepresentation(BsonType.Decimal128)]
-        public decimal AvailableBalance { get; set; } // Available for withdrawal (TotalRevenue - TotalWithdrawn)
+        public decimal AvailableBalance { get; set; } // Số dư khả dụng thực sự (TotalRevenue - TotalWithdrawn - PendingWithdrawalAmount)
+
+        [BsonElement("pendingWithdrawalAmount")]
+        [BsonRepresentation(BsonType.Decimal128)]
+        public decimal PendingWithdrawalAmount { get; set; } // Tổng số tiền đang chờ rút (locked)
 
         [BsonElement("platformFeeRate")]
         [BsonRepresentation(BsonType.Decimal128)]

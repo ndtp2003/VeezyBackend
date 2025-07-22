@@ -11,7 +11,7 @@ namespace TicketService.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
+//[Authorize]
 public class FundController : ControllerBase
 {
     private readonly IFundService _fundService;
@@ -190,6 +190,13 @@ public class FundController : ControllerBase
     public async Task<ApiResponse<int>> EnableWithdrawalForCompletedEvents()
     {
         return await _fundService.EnableWithdrawalForCompletedEventsAsync();
+    }
+
+    [HttpGet("platform-statistics")]
+    //[Authorize(Roles = "Admin")]
+    public async Task<ApiResponse<PlatformStatisticsDto>> GetPlatformStatistics()
+    {
+        return await _fundService.GetPlatformStatisticsAsync();
     }
 }
 

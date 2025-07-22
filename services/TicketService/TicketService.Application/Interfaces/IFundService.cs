@@ -27,6 +27,7 @@ namespace TicketService.Application.Interfaces
         Task<ApiResponse<List<WithdrawalRequestDto>>> GetPendingWithdrawalsWithDetailsAsync(int page = 1, int pageSize = 20);
         Task<ApiResponse<List<WithdrawalRequestDto>>> GetProcessingWithdrawalsWithDetailsAsync(int page = 1, int pageSize = 20);
         Task<ApiResponse<List<WithdrawalRequestDto>>> GetAllWithdrawalRequestsWithDetailsAsync(int page = 1, int pageSize = 20);
+        Task<ApiResponse<PlatformStatisticsDto>> GetPlatformStatisticsAsync();
 
         // Admin Operations
         Task<ApiResponse<List<EventFund>>> GetAllEventFundsAsync(int page = 1, int pageSize = 20);
