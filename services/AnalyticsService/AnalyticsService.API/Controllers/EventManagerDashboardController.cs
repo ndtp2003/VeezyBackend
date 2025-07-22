@@ -379,6 +379,68 @@ namespace AnalyticsService.API.Controllers
             return StatusCode(result.StatusCode, result);
         }
 
+        /// <summary>
+        /// Get news analytics for all news authored by current event manager
+        /// </summary>
+        [HttpGet("news/analytics")]
+        public async Task<IActionResult> GetEventManagerStaticNews([FromQuery] DashboardFilterDto filter)
+        {
+            var eventManagerId = GetCurrentEventManagerId();
+            var result = await _analyticsService.GetEventManagerStaticNewsAsync(eventManagerId, filter);
+            if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnEventManagerStaticNews", result.Data);
+                return Ok(result);
+            }
+            return StatusCode(result.StatusCode, result);
+        }
+
+        /// <summary>
+        /// Get check-in/attendance analytics for all events managed by current event manager
+        /// </summary>
+        [HttpGet("checkin/analytics")]
+        public async Task<IActionResult> GetEventManagerCheckInAnalytics([FromQuery] DashboardFilterDto filter)
+        {
+            var eventManagerId = GetCurrentEventManagerId();
+            var result = await _analyticsService.GetEventManagerCheckInAnalyticsAsync(eventManagerId, filter);
+            if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnEventManagerCheckInAnalytics", result.Data);
+                return Ok(result);
+            }
+            return StatusCode(result.StatusCode, result);
+        }
+
+        /// <summary>
+        /// Get all events where current event manager is owner or co-manager
+        /// </summary>
+        [HttpGet("events/list")]
+        public async Task<IActionResult> GetEventManagerEvents()
+        {
+            var eventManagerId = GetCurrentEventManagerId();
+            var result = await _analyticsService.GetEventManagerEventsAsync(eventManagerId);
+            if (result.IsSuccess)
+            {
+                return Ok(result);
+            }
+            return StatusCode(result.StatusCode, result);
+        }
+
+        /// <summary>
+        /// Get detailed analytics for a specific event (dashboard thu nhỏ)
+        /// </summary>
+        [HttpGet("events/{eventId}/analytics")]
+        public async Task<IActionResult> GetEventStatisticsByEventId(Guid eventId)
+        {
+            var eventManagerId = GetCurrentEventManagerId();
+            var result = await _analyticsService.GetEventStatisticsByEventIdAsync(eventManagerId, eventId);
+            if (result.IsSuccess)
+            {
+                return Ok(result);
+            }
+            return StatusCode(result.StatusCode, result);
+        }
+
 
 
         /// <summary>

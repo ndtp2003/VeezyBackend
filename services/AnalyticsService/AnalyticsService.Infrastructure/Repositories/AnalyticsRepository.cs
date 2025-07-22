@@ -212,9 +212,11 @@ namespace AnalyticsService.Infrastructure.Repositories
                 .ToListAsync();
                 
             var eventIds = events.Select(e => e.EventId.ToString()).ToList();
-            
+            //var eventIdsGuid = events.Select(e => e.EventId).ToList();
             // Get all ticket orders for their events
             var ticketFilter = Builders<TicketOrder>.Filter.In(t => t.EventId, eventIds);
+            var totalTicketCount = await _context.Tickets.CountDocumentsAsync(
+                Builders<Ticket>.Filter.In(t => t.EventId, eventIds));
             var ticketOrders = await _context.TicketOrders.Find(ticketFilter).ToListAsync();
             
             // Get successful payments for these orders
@@ -226,9 +228,9 @@ namespace AnalyticsService.Infrastructure.Repositories
             var allPayments = await _context.Payments.Find(paymentFilter).ToListAsync();
             
             // Filter payments by date range for period-specific calculations
-            var periodPayments = allPayments
-                .Where(p => p.PaidAt >= startDate && p.PaidAt <= endDate)
-                .ToList();
+            //var periodPayments = allPayments
+            //    .Where(p => p.PaidAt >= startDate && p.PaidAt <= endDate)
+            //    .ToList();
             
             var paidOrderIds = allPayments.Select(p => p.OrderId).ToList();
             
@@ -259,50 +261,144 @@ namespace AnalyticsService.Infrastructure.Repositories
                 EventManagerId = Guid.Parse(eventManagerId),
                 EventManagerName = await GetEventManagerNameAsync(eventManagerId),
                 TotalEvents = events.Count,
+                TotalTickets = (int)totalTicketCount,
                 ActiveEvents = activeEvents,
                 CompletedEvents = completedEvents,
                 TotalTicketsSold = totalTicketsSold,
-                TotalAttendees = totalTicketsSold, // Same as tickets sold for now
+                //TotalAttendees = totalTicketsSold, // Same as tickets sold for now
                 TotalRevenue = totalRevenue,
                 AvailableBalance = availableBalance
             };
         }
 
-        public async Task<List<RevenueByEventDto>> GetEventManagerRevenueAsync(string eventManagerId, DateTime startDate, DateTime endDate)
+        public async Task<EventManagerRevenueAnalyticsDto> GetEventManagerRevenueAsync(string eventManagerId, DateTime startDate, DateTime endDate, GroupBy groupBy)
         {
-            // ONLY get events they created (not co-managed events)
-            var events = await _context.Events
-                .Find(e => e.CreatedBy == eventManagerId)
-                .ToListAsync();
-                
-            var result = new List<RevenueByEventDto>();
-            
-            foreach (var eventEntity in events)
+            // Lấy tất cả event của owner
+            var events = await _context.Events.Find(e => e.CreatedBy == eventManagerId).ToListAsync();
+            var eventIds = events.Select(e => e.EventId.ToString()).ToList();
+            // Lấy tất cả orderId của các event này
+            var ticketOrders = await _context.TicketOrders.Find(Builders<TicketOrder>.Filter.In("eventId", eventIds)).ToListAsync();
+            var orderIds = ticketOrders.Select(o => o.OrderId).ToList();
+            // Lấy tất cả payment thành công
+            var paymentAllTimeFilter = Builders<Payment>.Filter.And(
+                Builders<Payment>.Filter.In("orderId", orderIds),
+                Builders<Payment>.Filter.Eq("paymentStatus", PaymentStatus.Success.ToString())
+            );
+            var paymentFilter = Builders<Payment>.Filter.And(
+                Builders<Payment>.Filter.In("orderId", orderIds),
+                Builders<Payment>.Filter.Eq("paymentStatus", PaymentStatus.Success.ToString()),
+                Builders<Payment>.Filter.Gte("paidAt", startDate),
+                Builders<Payment>.Filter.Lte("paidAt", endDate)
+            );
+            var paymentsAllTime = await _context.Payments.Find(paymentAllTimeFilter).ToListAsync();
+            var paymentsFilter = await _context.Payments.Find(paymentFilter).ToListAsync();
+            // Overview alltime
+            var ticketsSoldAllTime = ticketOrders.Count;
+            var totalRevenueAllTime = paymentsAllTime.Sum(p => p.Amount);
+            var netRevenueAllTime = totalRevenueAllTime * 0.99m;
+            var platformFeeAllTime = totalRevenueAllTime * 0.01m;
+            var overviewAllTime = new EventManagerRevenueOverviewDto
             {
-                var ticketOrders = await _context.TicketOrders
-                    .Find(t => t.EventId == eventEntity.EventId.ToString())
-                    .ToListAsync();
-                    
-                var eventOrderIds = ticketOrders.Select(t => t.OrderId).ToList();
-                var eventPayments = await _context.Payments
-                    .Find(p => eventOrderIds.Contains(p.OrderId) && p.PaymentStatus == PaymentStatus.Success)
-                    .ToListAsync();
-                    
+                TotalRevenue = totalRevenueAllTime,
+                NetRevenue = netRevenueAllTime,
+                PlatformFee = platformFeeAllTime,
+                TicketsSold = ticketsSoldAllTime,
+                TransactionCount = paymentsAllTime.Count
+            };
+            // Overview filter
+            var ticketsSoldFilter = ticketOrders.Where(o => paymentsFilter.Any(p => p.OrderId == o.OrderId)).Count();
+            var totalRevenueFilter = paymentsFilter.Sum(p => p.Amount);
+            var netRevenueFilter = totalRevenueFilter * 0.99m;
+            var platformFeeFilter = totalRevenueFilter * 0.01m;
+            var overviewFilter = new EventManagerRevenueOverviewDto
+            {
+                TotalRevenue = totalRevenueFilter,
+                NetRevenue = netRevenueFilter,
+                PlatformFee = platformFeeFilter,
+                TicketsSold = ticketsSoldFilter,
+                TransactionCount = paymentsFilter.Count
+            };
+            // Revenue trend theo groupBy
+            var groupId = groupBy switch
+            {
+                GroupBy.Day => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$paidAt") },
+                    { "month", new BsonDocument("$month", "$paidAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$paidAt") }
+                },
+                GroupBy.Week => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$paidAt") },
+                    { "week", new BsonDocument("$week", "$paidAt") }
+                },
+                GroupBy.Month => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$paidAt") },
+                    { "month", new BsonDocument("$month", "$paidAt") }
+                },
+                GroupBy.Year => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$paidAt") }
+                },
+                _ => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$paidAt") },
+                    { "month", new BsonDocument("$month", "$paidAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$paidAt") }
+                }
+            };
+            var trendPipeline = new List<BsonDocument>
+            {
+                new BsonDocument("$match", new BsonDocument {
+                    { "orderId", new BsonDocument("$in", new BsonArray(orderIds)) },
+                    { "paymentStatus", PaymentStatus.Success.ToString() },
+                    { "paidAt", new BsonDocument {
+                        { "$gte", startDate },
+                        { "$lte", endDate }
+                    }}
+                }),
+                new BsonDocument("$group", new BsonDocument {
+                    { "_id", groupId },
+                    { "revenue", new BsonDocument("$sum", "$amount") },
+                    { "transactionCount", new BsonDocument("$sum", 1) }
+                }),
+                new BsonDocument("$sort", new BsonDocument("_id", 1))
+            };
+            var trendAgg = await _context.Payments.Aggregate<BsonDocument>(trendPipeline).ToListAsync();
+            var revenueTrend = trendAgg.Select(doc => new RevenueByPeriodDto
+            {
+                Period = ParsePeriodFromBson(doc["_id"].AsBsonDocument, groupBy),
+                Revenue = doc["revenue"].ToDecimal(),
+                PlatformFee = doc["revenue"].ToDecimal() * 0.01m,
+                TransactionCount = doc["transactionCount"].ToInt32(),
+                PeriodLabel = FormatPeriodLabel(ParsePeriodFromBson(doc["_id"].AsBsonDocument, groupBy), groupBy)
+            }).ToList();
+            // Revenue by event: trả về đủ tất cả event owner sở hữu, kể cả khi không có payment
+            var result = new List<RevenueByEventDto>();
+            foreach (var evt in events)
+            {
+                var eventTicketOrders = ticketOrders.Where(o => o.EventId == evt.EventId.ToString()).ToList();
+                var eventOrderIds = eventTicketOrders.Select(o => o.OrderId).ToList();
+                var eventPayments = paymentsFilter.Where(p => eventOrderIds.Contains(p.OrderId)).ToList();
                 var revenue = eventPayments.Sum(p => p.Amount);
-                
+                var platformFee = revenue * 0.01m;
+                var netRevenue = revenue - platformFee;
+                var ticketsSold = eventPayments.Count;
                 result.Add(new RevenueByEventDto
                 {
-                    EventId = eventEntity.EventId,
-                    EventName = eventEntity.EventName,
+                    EventId = evt.EventId,
+                    EventName = evt.EventName,
                     Revenue = revenue,
-                    NetRevenue = revenue * 0.99m,
-                    TicketsSold = ticketOrders.Where(t => eventPayments.Any(p => p.OrderId == t.OrderId)).Sum(t => t.Items.Sum(i => i.Quantity)),
-                    EventDate = eventEntity.StartAt,
-                    Status = GetEventStatus(eventEntity)
+                    NetRevenue = netRevenue,
+                    PlatformFee = platformFee,
+                    TicketsSold = ticketsSold,
+                    EventDate = evt.StartAt,
+                    Status = GetEventStatus(evt)
                 });
             }
-            
-            return result.OrderByDescending(r => r.Revenue).ToList();
+            return new EventManagerRevenueAnalyticsDto
+            {
+                OverviewAllTime = overviewAllTime,
+                OverviewFilter = overviewFilter,
+                RevenueTrend = revenueTrend,
+                RevenueByEvent = result
+            };
         }
 
         public async Task<string> GetUserIdAsync(string eventManagerId)
@@ -528,35 +624,36 @@ namespace AnalyticsService.Infrastructure.Repositories
                 .Sort(new BsonDocument("_id", 1))
                 .ToListAsync();
 
-            // 2. Aggregation pipeline cho activeUsers (LastActiveAt) theo ngày/tuần/tháng
+            // 2. Aggregation pipeline cho activeUsers (NewActiveAccount) theo ngày/tuần/tháng
             var groupIdActive = groupBy switch
             {
                 GroupBy.Day => new BsonDocument {
-                    { "year", new BsonDocument("$year", "$lastActiveAt") },
-                    { "month", new BsonDocument("$month", "$lastActiveAt") },
-                    { "day", new BsonDocument("$dayOfMonth", "$lastActiveAt") }
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "month", new BsonDocument("$month", "$createdAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$createdAt") }
                 },
                 GroupBy.Week => new BsonDocument {
-                    { "year", new BsonDocument("$year", "$lastActiveAt") },
-                    { "week", new BsonDocument("$week", "$lastActiveAt") }
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "week", new BsonDocument("$week", "$createdAt") }
                 },
                 GroupBy.Month => new BsonDocument {
-                    { "year", new BsonDocument("$year", "$lastActiveAt") },
-                    { "month", new BsonDocument("$month", "$lastActiveAt") }
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "month", new BsonDocument("$month", "$createdAt") }
                 },
                 GroupBy.Year => new BsonDocument {
-                    { "year", new BsonDocument("$year", "$lastActiveAt") }
+                    { "year", new BsonDocument("$year", "$createdAt") }
                 },
                 _ => new BsonDocument {
-                    { "year", new BsonDocument("$year", "$lastActiveAt") },
-                    { "month", new BsonDocument("$month", "$lastActiveAt") },
-                    { "day", new BsonDocument("$dayOfMonth", "$lastActiveAt") }
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "month", new BsonDocument("$month", "$createdAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$createdAt") }
                 }
             };
             var activeUsersAgg = await _context.Accounts.Aggregate()
                 .Match(Builders<Account>.Filter.And(
-                    Builders<Account>.Filter.Gte(a => a.LastActiveAt, startDate),
-                    Builders<Account>.Filter.Lte(a => a.LastActiveAt, endDate)
+                Builders<Account>.Filter.Eq(a => a.IsActive, true),
+                Builders<Account>.Filter.Gte(a => a.CreatedAt, startDate),
+                    Builders<Account>.Filter.Lte(a => a.CreatedAt, endDate)
                 ))
                 .Group(new BsonDocument {
                     { "_id", groupIdActive },
@@ -568,8 +665,8 @@ namespace AnalyticsService.Infrastructure.Repositories
             var inactiveUsersAgg = await _context.Accounts.Aggregate()
                 .Match(Builders<Account>.Filter.And(
                     Builders<Account>.Filter.Eq(a => a.IsActive, false),
-                    Builders<Account>.Filter.Gte(a => a.LastActiveAt, startDate),
-                    Builders<Account>.Filter.Lte(a => a.LastActiveAt, endDate)
+                    Builders<Account>.Filter.Gte(a => a.CreatedAt, startDate),
+                    Builders<Account>.Filter.Lte(a => a.CreatedAt, endDate)
                 ))
                 .Group(new BsonDocument {
                     { "_id", groupIdActive },
@@ -1412,66 +1509,106 @@ namespace AnalyticsService.Infrastructure.Repositories
             };
         }
 
-        public async Task<TicketStatisticsDto> GetEventManagerTicketStatsAsync(string eventManagerId, DateTime startDate, DateTime endDate)
+        public async Task<EventManagerTicketStatsAnalyticsDto> GetEventManagerTicketStatsAsync(string eventManagerId, DateTime startDate, DateTime endDate, GroupBy groupBy)
         {
-            // Get all events for this event manager
-            var events = await _context.Events
-                .Find(e => e.CreatedBy == eventManagerId)
-                .ToListAsync();
-                
+            // Lấy tất cả event của owner
+            var events = await _context.Events.Find(e => e.CreatedBy == eventManagerId).ToListAsync();
             var eventIds = events.Select(e => e.EventId.ToString()).ToList();
-            
-            // Get all tickets for their events
-            var tickets = await _context.Tickets
-                .Find(Builders<Ticket>.Filter.In(t => t.EventId, eventIds))
-                .ToListAsync();
-                
-            var totalTicketsCreated = tickets.Sum(t => t.QuantityAvailable);
-            var totalTicketsSold = await CalculateTicketsSoldForEvents(eventIds, startDate, endDate);
-            
-            var overallSoldPercentage = totalTicketsCreated > 0 
-                ? (decimal)totalTicketsSold / totalTicketsCreated * 100 
-                : 0;
-                
-            var averageTicketPrice = tickets.Any() ? tickets.Average(t => t.TicketPrice) : 0;
-            
-            // Generate sales trend
-            var salesTrend = await GenerateTicketSalesTrend(eventIds, startDate, endDate);
-
-            return new TicketStatisticsDto
+            // Lấy tất cả tickets của các event này
+            var tickets = await _context.Tickets.Find(Builders<Ticket>.Filter.In("eventId", eventIds)).ToListAsync();
+            // Lấy tất cả ticketOrders của các event này
+            var ticketOrders = await _context.TicketOrders.Find(Builders<TicketOrder>.Filter.In("eventId", eventIds)).ToListAsync();
+            // All-time
+            var totalTicketsCount = tickets.Count;
+            var totalTicketsCreatedAllTime = tickets.Sum(t => t.QuantityAvailable);
+            var totalTicketsSoldAllTime = ticketOrders.Sum(o => o.Items.Sum(i => i.Quantity));
+            var overallSoldPercentageAllTime = totalTicketsCreatedAllTime > 0 ? (decimal)totalTicketsSoldAllTime / totalTicketsCreatedAllTime * 100 : 0;
+            var averageTicketPriceAllTime = tickets.Any() ? tickets.Average(t => t.TicketPrice) : 0;
+            var overviewAllTime = new EventManagerTicketStatsOverviewDto
             {
-                TotalTicketsCreated = totalTicketsCreated,
-                TotalTicketsSold = totalTicketsSold,
-                OverallSoldPercentage = Math.Round(overallSoldPercentage, 2),
-                AverageTicketPrice = averageTicketPrice,
+                TotalTicketsCount = totalTicketsCount,
+                TotalTicketsCreated = totalTicketsCreatedAllTime,
+                TotalTicketsSold = totalTicketsSoldAllTime,
+                OverallSoldPercentage = Math.Round(overallSoldPercentageAllTime, 2),
+                AverageTicketPrice = averageTicketPriceAllTime
+            };
+            // Filter
+            var ticketOrdersFilter = ticketOrders.Where(o => o.CreatedAt >= startDate && o.CreatedAt <= endDate).ToList();
+            var totalTicketsCountFilter = tickets.Count(t => t.CreatedAt >= startDate && t.CreatedAt <= endDate);
+            var totalTicketsCreatedFilter = tickets.Where(t => t.CreatedAt >= startDate && t.CreatedAt <= endDate).Sum(t => t.QuantityAvailable);
+            var totalTicketsSoldFilter = ticketOrdersFilter.Sum(o => o.Items.Sum(i => i.Quantity));
+            var overallSoldPercentageFilter = totalTicketsCreatedFilter > 0 ? (decimal)totalTicketsSoldFilter / totalTicketsCreatedFilter * 100 : 0;
+            var averageTicketPriceFilter = tickets.Where(t => t.CreatedAt >= startDate && t.CreatedAt <= endDate).Any() ? tickets.Where(t => t.CreatedAt >= startDate && t.CreatedAt <= endDate).Average(t => t.TicketPrice) : 0;
+            var overviewFilter = new EventManagerTicketStatsOverviewDto
+            {
+                TotalTicketsCount = totalTicketsCountFilter,
+                TotalTicketsCreated = totalTicketsCreatedFilter,
+                TotalTicketsSold = totalTicketsSoldFilter,
+                OverallSoldPercentage = Math.Round(overallSoldPercentageFilter, 2),
+                AverageTicketPrice = averageTicketPriceFilter
+            };
+            // Sales trend theo groupBy (chỉ trả về những ngày có giao dịch)
+            var groupId = groupBy switch
+            {
+                GroupBy.Day => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "month", new BsonDocument("$month", "$createdAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$createdAt") }
+                },
+                GroupBy.Week => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "week", new BsonDocument("$week", "$createdAt") }
+                },
+                GroupBy.Month => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "month", new BsonDocument("$month", "$createdAt") }
+                },
+                GroupBy.Year => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") }
+                },
+                _ => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "month", new BsonDocument("$month", "$createdAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$createdAt") }
+                }
+            };
+            var trendPipeline = new List<BsonDocument>
+            {
+                new BsonDocument("$match", new BsonDocument {
+                    { "eventId", new BsonDocument("$in", new BsonArray(eventIds)) },
+                    { "createdAt", new BsonDocument {
+                        { "$gte", startDate },
+                        { "$lte", endDate }
+                    }}
+                }),
+                new BsonDocument("$unwind", "$items"),
+                new BsonDocument("$group", new BsonDocument {
+                    { "_id", groupId },
+                    { "ticketsSold", new BsonDocument("$sum", "$items.quantity") },
+                    { "revenue", new BsonDocument("$sum", "$items.subtotal") }
+                }),
+                new BsonDocument("$match", new BsonDocument {
+                    { "$or", new BsonArray {
+                        new BsonDocument("ticketsSold", new BsonDocument("$gt", 0)),
+                        new BsonDocument("revenue", new BsonDocument("$gt", 0))
+                    }}
+                }),
+                new BsonDocument("$sort", new BsonDocument("_id", 1))
+            };
+            var trendAgg = await _context.TicketOrders.Aggregate<BsonDocument>(trendPipeline).ToListAsync();
+            var salesTrend = trendAgg.Select(doc => new TicketSalesTrendDto
+            {
+                Period = ParsePeriodFromBson(doc["_id"].AsBsonDocument, groupBy),
+                TicketsSold = doc["ticketsSold"].ToInt32(),
+                Revenue = doc["revenue"].ToDecimal(),
+                PeriodLabel = FormatPeriodLabel(ParsePeriodFromBson(doc["_id"].AsBsonDocument, groupBy), groupBy)
+            }).ToList();
+            return new EventManagerTicketStatsAnalyticsDto
+            {
+                OverviewAllTime = overviewAllTime,
+                OverviewFilter = overviewFilter,
                 SalesTrend = salesTrend
             };
-        }
-        
-        private async Task<List<TicketSalesTrendDto>> GenerateTicketSalesTrend(List<string> eventIds, DateTime startDate, DateTime endDate)
-        {
-            var result = new List<TicketSalesTrendDto>();
-            var current = startDate;
-            
-            while (current <= endDate)
-            {
-                var nextDay = current.AddDays(1);
-                
-                var dayTicketsSold = await CalculateTicketsSoldForEvents(eventIds, current, nextDay);
-                var dayRevenue = await CalculateRevenueForEvents(eventIds, current, nextDay);
-                
-                result.Add(new TicketSalesTrendDto
-                {
-                    Period = current,
-                    TicketsSold = dayTicketsSold,
-                    Revenue = dayRevenue,
-                    PeriodLabel = current.ToString("MMM dd")
-                });
-                
-                current = nextDay;
-            }
-            
-            return result;
         }
 
         public async Task<List<UpcomingEventDto>> GetEventManagerUpcomingEventsAsync(string eventManagerId)
@@ -1766,8 +1903,8 @@ namespace AnalyticsService.Infrastructure.Repositories
             NewsOverviewDto ParseOverview(BsonDocument doc)
             {
                 int GetCount(string key) => doc.Contains(key) && doc[key].AsBsonArray.Count > 0 ? doc[key][0]["count"].AsInt32 : 0;
-                return new NewsOverviewDto
-                {
+            return new NewsOverviewDto
+            {
                     TotalNews = GetCount("totalNews"),
                     TotalNewsActive = GetCount("totalNewsActive"),
                     PendingNews = GetCount("pendingNews"),
@@ -2005,8 +2142,8 @@ namespace AnalyticsService.Infrastructure.Repositories
             int approvedCount = avgResult != null && avgResult.Contains("approvedCount") ? avgResult["approvedCount"].ToInt32() : 0;
             // Đếm tổng số news trong filter
             var totalNews = await _context.News.CountDocumentsAsync(Builders<News>.Filter.And(
-                Builders<News>.Filter.Gte(n => n.CreatedAt, startDate),
-                Builders<News>.Filter.Lte(n => n.CreatedAt, endDate)
+                    Builders<News>.Filter.Gte(n => n.CreatedAt, startDate),
+                    Builders<News>.Filter.Lte(n => n.CreatedAt, endDate)
             ));
             decimal approvalRate = totalNews > 0 ? Math.Round((decimal)approvedCount / totalNews, 2) : 0;
 
@@ -2229,5 +2366,496 @@ namespace AnalyticsService.Infrastructure.Repositories
         }
 
         #endregion
+
+        // New: EventManager analytics endpoints
+        public async Task<EventManagerEventsDto> GetEventManagerEventsAsync(string eventManagerId)
+        {
+            // Owner events
+            var ownerEvents = await _context.Events.Find(e => e.CreatedBy == eventManagerId).ToListAsync();
+            var ownerList = ownerEvents.Select(e => new EventSummaryDto
+            {
+                EventId = e.EventId.ToString(),
+                EventName = e.EventName,
+                StartAt = e.StartAt,
+                EndAt = e.EndAt,
+                Role = "Owner",
+                Status = GetEventStatus(e)
+            }).ToList();
+            // Co-manager events
+            var coManagerEventIds = await _context.EventManagers.Find(em => em.AccountId == eventManagerId).Project(em => em.EventId).ToListAsync();
+            var coManagerEvents = await _context.Events.Find(e => coManagerEventIds.Contains(e.EventId.ToString()) && e.CreatedBy != eventManagerId).ToListAsync();
+            var coManagerList = coManagerEvents.Select(e => new EventSummaryDto
+            {
+                EventId = e.EventId.ToString(),
+                EventName = e.EventName,
+                StartAt = e.StartAt,
+                EndAt = e.EndAt,
+                Role = "CoManager",
+                Status = GetEventStatus(e)
+            }).ToList();
+            return new EventManagerEventsDto
+            {
+                OwnerEvents = ownerList,
+                CoManagerEvents = coManagerList
+            };
+        }
+
+        public async Task<EventStatisticsByEventIdDto> GetEventStatisticsByEventIdAsync(string eventManagerId, Guid eventId)
+        {
+            // Lấy event
+            var evt = await _context.Events.Find(e => e.EventId == eventId).FirstOrDefaultAsync();
+            if (evt == null) return new EventStatisticsByEventIdDto();
+            // Overview
+            var overview = new EventManagerOverviewDto
+            {
+                EventManagerId = Guid.TryParse(evt.CreatedBy, out var emid) ? emid : Guid.Empty,
+                EventManagerName = await GetEventManagerNameAsync(evt.CreatedBy),
+                TotalEvents = 1,
+                ActiveEvents = evt.IsActive ? 1 : 0,
+                CompletedEvents = evt.EndAt < DateTime.UtcNow ? 1 : 0,
+                TotalTickets = 0, // sẽ tính ở dưới
+                TotalTicketsSold = evt.SoldTicketsCount,
+                TotalAttendees = evt.SoldTicketsCount,
+                TotalRevenue = 0, // sẽ tính ở dưới
+                AvailableBalance = 0 // sẽ tính ở dưới
+            };
+            // Ticket stats (chuẩn hóa)
+            var ticketStats = await GetEventTicketStatsAnalyticsAsync(eventId);
+            // Financial (chuẩn hóa)
+            var financial = await GetEventRevenueAnalyticsAsync(eventId);
+            // News analytics (chuẩn hóa)
+            var newsAnalytics = await GetEventNewsAnalyticsAsync(eventId);
+            // Check-in analytics (chuẩn hóa)
+            var checkInAnalytics = await GetEventCheckInAnalyticsAsync(eventId);
+            // Collaborator analytics
+            var collaboratorCount = await _context.EventCollaborators.CountDocumentsAsync(
+                Builders<EventCollaborator>.Filter.ElemMatch(ec => ec.EventId, eid => eid == evt.EventId.ToString())
+            );
+            var collaboratorAnalytics = new CollaboratorAnalyticsDto
+            {
+                TotalCollaborators = (int)collaboratorCount,
+                CollaboratorsByEvent = new List<CollaboratorByEventDto> {
+                    new CollaboratorByEventDto {
+                        EventId = evt.EventId.ToString(),
+                        EventName = evt.EventName,
+                        CollaboratorCount = (int)collaboratorCount
+                    }
+                }
+            };
+            // Attendance by role
+            var attendance = await _context.Attendances.Find(a => a.EventId == evt.EventId.ToString()).ToListAsync();
+            var attendanceByRole = new AttendanceByRoleDto
+            {
+                TotalEventManagers = attendance.Count(a => a.Role == Role.EventManager),
+                TotalCollaborators = attendance.Count(a => a.Role == Role.Collaborator),
+                TotalCustomers = attendance.Count(a => a.Role == Role.Customer)
+            };
+            return new EventStatisticsByEventIdDto
+            {
+                EventId = evt.EventId.ToString(),
+                EventName = evt.EventName,
+                StartAt = evt.StartAt,
+                EndAt = evt.EndAt,
+                Status = GetEventStatus(evt),
+                Overview = overview,
+                Financial = financial,
+                TicketStats = ticketStats,
+                NewsAnalytics = newsAnalytics,
+                CollaboratorAnalytics = collaboratorAnalytics,
+                AttendanceByRole = attendanceByRole,
+                //CheckInAnalytics = checkInAnalytics // nếu muốn trả về riêng
+            };
+        }
+
+        // Các method con chuẩn hóa cho từng analytics theo eventId
+        private async Task<EventManagerTicketStatsAnalyticsDto> GetEventTicketStatsAnalyticsAsync(Guid eventId)
+        {
+            var tickets = await _context.Tickets.Find(t => t.EventId == eventId.ToString()).ToListAsync();
+            var ticketOrders = await _context.TicketOrders.Find(t => t.EventId == eventId.ToString()).ToListAsync();
+            var totalTicketsCount = tickets.Count;
+            var totalTicketsCreatedAllTime = tickets.Sum(t => t.QuantityAvailable);
+            var totalTicketsSoldAllTime = ticketOrders.Sum(o => o.Items.Sum(i => i.Quantity));
+            var overallSoldPercentageAllTime = totalTicketsCreatedAllTime > 0 ? (decimal)totalTicketsSoldAllTime / totalTicketsCreatedAllTime * 100 : 0;
+            var averageTicketPriceAllTime = tickets.Any() ? tickets.Average(t => t.TicketPrice) : 0;
+            var overviewAllTime = new EventManagerTicketStatsOverviewDto
+            {
+                TotalTicketsCount = totalTicketsCount,
+                TotalTicketsCreated = totalTicketsCreatedAllTime,
+                TotalTicketsSold = totalTicketsSoldAllTime,
+                OverallSoldPercentage = Math.Round(overallSoldPercentageAllTime, 2),
+                AverageTicketPrice = averageTicketPriceAllTime
+            };
+            // Không filter, không trend (alltime)
+            return new EventManagerTicketStatsAnalyticsDto
+            {
+                OverviewAllTime = overviewAllTime,
+                OverviewFilter = overviewAllTime,
+                SalesTrend = new List<TicketSalesTrendDto>()
+            };
+        }
+        private async Task<EventManagerRevenueAnalyticsDto> GetEventRevenueAnalyticsAsync(Guid eventId)
+        {
+            var ticketOrders = await _context.TicketOrders.Find(t => t.EventId == eventId.ToString()).ToListAsync();
+            var orderIds = ticketOrders.Select(t => t.OrderId).ToList();
+            var payments = await _context.Payments.Find(p => orderIds.Contains(p.OrderId) && p.PaymentStatus == PaymentStatus.Success).ToListAsync();
+            var totalRevenue = payments.Sum(p => p.Amount);
+            var netRevenue = totalRevenue * 0.99m;
+            var platformFee = totalRevenue * 0.01m;
+            var overviewAllTime = new EventManagerRevenueOverviewDto
+            {
+                TotalRevenue = totalRevenue,
+                NetRevenue = netRevenue,
+                PlatformFee = platformFee,
+                TicketsSold = ticketOrders.Sum(o => o.Items.Sum(i => i.Quantity)),
+                TransactionCount = payments.Count
+            };
+            return new EventManagerRevenueAnalyticsDto
+            {
+                OverviewAllTime = overviewAllTime,
+                OverviewFilter = overviewAllTime,
+                RevenueTrend = new List<RevenueByPeriodDto>(),
+                RevenueByEvent = new List<RevenueByEventDto> {
+                    new RevenueByEventDto {
+                        EventId = eventId,
+                        EventName = "",
+                        Revenue = totalRevenue,
+                        NetRevenue = netRevenue,
+                        PlatformFee = platformFee,
+                        TicketsSold = ticketOrders.Sum(o => o.Items.Sum(i => i.Quantity)),
+                        EventDate = DateTime.MinValue,
+                        Status = EventStatus.Draft
+                    }
+                }
+            };
+        }
+        private async Task<EventManagerStaticNewsAnalyticsDto> GetEventNewsAnalyticsAsync(Guid eventId)
+        {
+            var news = await _context.News.Find(n => n.EventId == eventId.ToString()).ToListAsync();
+            var overviewAllTime = new NewsOverviewDto
+            {
+                TotalNews = news.Count,
+                PendingNews = news.Count(n => n.IsApprove == NewsStatus.Pending),
+                ApprovedNews = news.Count(n => n.IsApprove == NewsStatus.Approved),
+                RejectedNews = news.Count(n => n.IsApprove == NewsStatus.Rejected),
+                VisibleNews = news.Count(n => n.Status),
+                HiddenNews = news.Count(n => !n.Status)
+            };
+            return new EventManagerStaticNewsAnalyticsDto
+            {
+                OverviewAllTime = overviewAllTime,
+                OverviewFilter = overviewAllTime,
+                NewsTrend = new List<NewsTrendDto>(),
+                GroupBy = GroupBy.Day
+            };
+        }
+        private async Task<EventManagerCheckInAnalyticsDto> GetEventCheckInAnalyticsAsync(Guid eventId)
+        {
+            var ticketsIssued = await _context.TicketsIssued.Find(ti => ti.EventId == eventId.ToString()).ToListAsync();
+            var ticketIssuedIds = ticketsIssued.Select(ti => ti.IssuedId.ToString()).ToList();
+            var checkInLogs = await _context.CheckInLogs.Find(c => ticketIssuedIds.Contains(c.TicketIssuedId)).ToListAsync();
+            var attendances = await _context.Attendances.Find(a => a.EventId == eventId.ToString()).ToListAsync();
+            var collaborators = await _context.EventCollaborators.Find(Builders<EventCollaborator>.Filter.ElemMatch(ec => ec.EventId, eid => eid == eventId.ToString())).ToListAsync();
+            var overviewAllTime = new CheckInOverviewDto
+            {
+                TotalCheckIns = checkInLogs.Count(),
+                UniqueUsersCheckedIn = checkInLogs.Select(c => c.CheckInBy).Distinct().Count(),
+                TotalAttendance = attendances.Count(),
+                TotalTicketsSold = ticketsIssued.Count(),
+                CheckInRate = ticketsIssued.Count() > 0 ? Math.Round((decimal)checkInLogs.Count() / ticketsIssued.Count() * 100, 2) : 0,
+                TotalCollaborators = collaborators.Count()
+            };
+            return new EventManagerCheckInAnalyticsDto
+            {
+                OverviewAllTime = overviewAllTime,
+                OverviewFilter = overviewAllTime,
+                CheckInTrend = new List<CheckInTrendDto>(),
+                GroupBy = GroupBy.Day
+            };
+        }
+
+        public async Task<EventManagerStaticNewsAnalyticsDto> GetEventManagerStaticNewsAsync(string eventManagerId, DateTime startDate, DateTime endDate, GroupBy groupBy)
+        {
+            // All-time
+            var allTimeMatch = Builders<News>.Filter.Eq("authorId", eventManagerId);
+            var allTimeAgg = await _context.News.Aggregate()
+                .Match(allTimeMatch)
+                .Group(new BsonDocument {
+                    { "_id", BsonNull.Value },
+                    { "totalNews", new BsonDocument("$sum", 1) },
+                    { "pendingNews", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray { new BsonDocument("$eq", new BsonArray { "$isApprove", "Pending" }), 1, 0 })) },
+                    { "approvedNews", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray { new BsonDocument("$eq", new BsonArray { "$isApprove", "Approved" }), 1, 0 })) },
+                    { "rejectedNews", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray { new BsonDocument("$eq", new BsonArray { "$isApprove", "Rejected" }), 1, 0 })) },
+                    { "visibleNews", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray { new BsonDocument("$eq", new BsonArray { "$status", true }), 1, 0 })) },
+                    { "hiddenNews", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray { new BsonDocument("$eq", new BsonArray { "$status", false }), 1, 0 })) }
+                })
+                .FirstOrDefaultAsync();
+            var overviewAllTime = new NewsOverviewDto
+            {
+                TotalNews = allTimeAgg? ["totalNews"]?.ToInt32() ?? 0,
+                PendingNews = allTimeAgg? ["pendingNews"]?.ToInt32() ?? 0,
+                ApprovedNews = allTimeAgg? ["approvedNews"]?.ToInt32() ?? 0,
+                RejectedNews = allTimeAgg? ["rejectedNews"]?.ToInt32() ?? 0,
+                VisibleNews = allTimeAgg? ["visibleNews"]?.ToInt32() ?? 0,
+                HiddenNews = allTimeAgg? ["hiddenNews"]?.ToInt32() ?? 0
+            };
+            // Filter
+            var filterMatch = Builders<News>.Filter.And(
+                Builders<News>.Filter.Eq("authorId", eventManagerId),
+                Builders<News>.Filter.Gte("createdAt", startDate),
+                Builders<News>.Filter.Lte("createdAt", endDate)
+            );
+            var filterAgg = await _context.News.Aggregate()
+                .Match(filterMatch)
+                .Group(new BsonDocument {
+                    { "_id", BsonNull.Value },
+                    { "totalNews", new BsonDocument("$sum", 1) },
+                    { "pendingNews", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray { new BsonDocument("$eq", new BsonArray { "$isApprove", "Pending" }), 1, 0 })) },
+                    { "approvedNews", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray { new BsonDocument("$eq", new BsonArray { "$isApprove", "Approved" }), 1, 0 })) },
+                    { "rejectedNews", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray { new BsonDocument("$eq", new BsonArray { "$isApprove", "Rejected" }), 1, 0 })) },
+                    { "visibleNews", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray { new BsonDocument("$eq", new BsonArray { "$status", true }), 1, 0 })) },
+                    { "hiddenNews", new BsonDocument("$sum", new BsonDocument("$cond", new BsonArray { new BsonDocument("$eq", new BsonArray { "$status", false }), 1, 0 })) }
+                })
+                .FirstOrDefaultAsync();
+            var overviewFilter = new NewsOverviewDto
+            {
+                TotalNews = filterAgg? ["totalNews"]?.ToInt32() ?? 0,
+                PendingNews = filterAgg? ["pendingNews"]?.ToInt32() ?? 0,
+                ApprovedNews = filterAgg? ["approvedNews"]?.ToInt32() ?? 0,
+                RejectedNews = filterAgg? ["rejectedNews"]?.ToInt32() ?? 0,
+                VisibleNews = filterAgg? ["visibleNews"]?.ToInt32() ?? 0,
+                HiddenNews = filterAgg? ["hiddenNews"]?.ToInt32() ?? 0
+            };
+            // Trend (group theo createdAt, đếm trạng thái tại thời điểm tạo)
+            var groupIdCreated = groupBy switch
+            {
+                GroupBy.Day => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "month", new BsonDocument("$month", "$createdAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$createdAt") }
+                },
+                GroupBy.Week => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "week", new BsonDocument("$week", "$createdAt") }
+                },
+                GroupBy.Month => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "month", new BsonDocument("$month", "$createdAt") }
+                },
+                GroupBy.Year => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") }
+                },
+                _ => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$createdAt") },
+                    { "month", new BsonDocument("$month", "$createdAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$createdAt") }
+                }
+            };
+            var groupIdUpdated = groupBy switch
+            {
+                GroupBy.Day => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$updatedAt") },
+                    { "month", new BsonDocument("$month", "$updatedAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$updatedAt") }
+                },
+                GroupBy.Week => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$updatedAt") },
+                    { "week", new BsonDocument("$week", "$updatedAt") }
+                },
+                GroupBy.Month => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$updatedAt") },
+                    { "month", new BsonDocument("$month", "$updatedAt") }
+                },
+                GroupBy.Year => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$updatedAt") }
+                },
+                _ => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$updatedAt") },
+                    { "month", new BsonDocument("$month", "$updatedAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$updatedAt") }
+                }
+            };
+            var facetPipeline = new List<BsonDocument>
+            {
+                new BsonDocument("$match", new BsonDocument {
+                    { "authorId", eventManagerId },
+                    { "createdAt", new BsonDocument {
+                        { "$gte", startDate },
+                        { "$lte", endDate }
+                    }}
+                }),
+                new BsonDocument("$facet", new BsonDocument {
+                    { "newNews", new BsonArray {
+                        new BsonDocument("$group", new BsonDocument {
+                            { "_id", groupIdCreated },
+                            { "count", new BsonDocument("$sum", 1) }
+                        })
+                    }},
+                    { "approvedNews", new BsonArray {
+                        new BsonDocument("$match", new BsonDocument {
+                            { "isApprove", "Approved" },
+                            { "updatedAt", new BsonDocument {
+                                { "$gte", startDate },
+                                { "$lte", endDate }
+                            }}
+                        }),
+                        new BsonDocument("$group", new BsonDocument {
+                            { "_id", groupIdUpdated },
+                            { "count", new BsonDocument("$sum", 1) }
+                        })
+                    }},
+                    { "rejectedNews", new BsonArray {
+                        new BsonDocument("$match", new BsonDocument {
+                            { "isApprove", "Rejected" },
+                            { "updatedAt", new BsonDocument {
+                                { "$gte", startDate },
+                                { "$lte", endDate }
+                            }}
+                        }),
+                        new BsonDocument("$group", new BsonDocument {
+                            { "_id", groupIdUpdated },
+                            { "count", new BsonDocument("$sum", 1) }
+                        })
+                    }}
+                })
+            };
+            var facetResult = await _context.News.Aggregate<BsonDocument>(facetPipeline).FirstOrDefaultAsync();
+            var newNewsList = facetResult?["newNews"]?.AsBsonArray?.Select(x => x.AsBsonDocument).ToList() ?? new List<BsonDocument>();
+            var approvedNewsList = facetResult?["approvedNews"]?.AsBsonArray?.Select(x => x.AsBsonDocument).ToList() ?? new List<BsonDocument>();
+            var rejectedNewsList = facetResult?["rejectedNews"]?.AsBsonArray?.Select(x => x.AsBsonDocument).ToList() ?? new List<BsonDocument>();
+            // Merge theo period
+            var allPeriods = new HashSet<string>(newNewsList.Select(x => x["_id"].ToJson()));
+            allPeriods.UnionWith(approvedNewsList.Select(x => x["_id"].ToJson()));
+            allPeriods.UnionWith(rejectedNewsList.Select(x => x["_id"].ToJson()));
+            var newsTrend = allPeriods.Select(periodJson => {
+                var periodId = MongoDB.Bson.Serialization.BsonSerializer.Deserialize<BsonDocument>(periodJson);
+                var newNews = newNewsList.FirstOrDefault(x => x["_id"].ToJson() == periodJson)?["count"].ToInt32() ?? 0;
+                var approvedNews = approvedNewsList.FirstOrDefault(x => x["_id"].ToJson() == periodJson)?["count"].ToInt32() ?? 0;
+                var rejectedNews = rejectedNewsList.FirstOrDefault(x => x["_id"].ToJson() == periodJson)?["count"].ToInt32() ?? 0;
+                var period = ParsePeriodFromBson(periodId, groupBy);
+                return new NewsTrendDto
+                {
+                    Period = period,
+                    NewNews = newNews,
+                    ApprovedNews = approvedNews,
+                    RejectedNews = rejectedNews,
+                    PeriodLabel = FormatPeriodLabel(period, groupBy)
+                };
+            })
+            .OrderBy(x => x.Period)
+            .ToList();
+            return new EventManagerStaticNewsAnalyticsDto
+            {
+                OverviewAllTime = overviewAllTime,
+                OverviewFilter = overviewFilter,
+                NewsTrend = newsTrend,
+                GroupBy = groupBy
+            };
+        }
+
+        public async Task<EventManagerCheckInAnalyticsDto> GetEventManagerCheckInAnalyticsAsync(string eventManagerId, DateTime startDate, DateTime endDate, GroupBy groupBy)
+        {
+            // Lấy tất cả event của owner
+            var events = await _context.Events.Find(e => e.CreatedBy == eventManagerId).ToListAsync();
+            var eventIds = events.Select(e => e.EventId.ToString()).ToList();
+            // Lấy tất cả ticketIssued của các event này
+            var ticketsIssued = await _context.TicketsIssued.Find(Builders<TicketIssued>.Filter.In("eventId", eventIds)).ToListAsync();
+            var ticketIssuedIds = ticketsIssued.Select(ti => ti.IssuedId.ToString()).ToList();
+            var checkInLogs = await _context.CheckInLogs.Find(Builders<CheckInLog>.Filter.In("ticketIssuedId", ticketIssuedIds)).ToListAsync();
+            var attendances = await _context.Attendances.Find(Builders<Attendance>.Filter.In("eventId", eventIds)).ToListAsync();
+            var collaborators = await _context.EventCollaborators.Find(Builders<EventCollaborator>.Filter.In("eventId", eventIds)).ToListAsync();
+            // All-time
+            var overviewAllTime = new CheckInOverviewDto
+            {
+                TotalCheckIns = checkInLogs.Count(),
+                UniqueUsersCheckedIn = checkInLogs.Select(c => c.CheckInBy).Distinct().Count(),
+                TotalAttendance = attendances.Count(),
+                TotalTicketsSold = ticketsIssued.Count(),
+                CheckInRate = ticketsIssued.Count() > 0 ? Math.Round((decimal)checkInLogs.Count() / ticketsIssued.Count() * 100, 2) : 0,
+                TotalCollaborators = collaborators.Count()
+            };
+            // Filter
+            var ticketsIssuedFilter = ticketsIssued.Where(ti => ti.CreatedAt >= startDate && ti.CreatedAt <= endDate).ToList();
+            var ticketIssuedIdsFilter = ticketsIssuedFilter.Select(ti => ti.IssuedId.ToString()).ToList();
+            var checkInLogsFilter = checkInLogs.Where(c => c.CheckInAt >= startDate && c.CheckInAt <= endDate).ToList();
+            var attendancesFilter = attendances.Where(a => a.JoinedAt.HasValue && a.JoinedAt.Value >= startDate && a.JoinedAt.Value <= endDate).ToList();
+            var collaboratorsFilter = collaborators.Where(c => c.AddedAt >= startDate && c.AddedAt <= endDate).ToList();
+            var overviewFilter = new CheckInOverviewDto
+            {
+                TotalCheckIns = checkInLogsFilter.Count(),
+                UniqueUsersCheckedIn = checkInLogsFilter.Select(c => c.CheckInBy).Distinct().Count(),
+                TotalAttendance = attendancesFilter.Count(),
+                TotalTicketsSold = ticketsIssuedFilter.Count(),
+                CheckInRate = ticketsIssuedFilter.Count() > 0 ? Math.Round((decimal)checkInLogsFilter.Count() / ticketsIssuedFilter.Count() * 100, 2) : 0,
+                TotalCollaborators = collaboratorsFilter.Count()
+            };
+            // Trend
+            var groupId = groupBy switch
+            {
+                GroupBy.Day => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$checkInAt") },
+                    { "month", new BsonDocument("$month", "$checkInAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$checkInAt") }
+                },
+                GroupBy.Week => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$checkInAt") },
+                    { "week", new BsonDocument("$week", "$checkInAt") }
+                },
+                GroupBy.Month => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$checkInAt") },
+                    { "month", new BsonDocument("$month", "$checkInAt") }
+                },
+                GroupBy.Year => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$checkInAt") }
+                },
+                _ => new BsonDocument {
+                    { "year", new BsonDocument("$year", "$checkInAt") },
+                    { "month", new BsonDocument("$month", "$checkInAt") },
+                    { "day", new BsonDocument("$dayOfMonth", "$checkInAt") }
+                }
+            };
+            var trendPipeline = new List<BsonDocument>
+            {
+                new BsonDocument("$match", new BsonDocument {
+                    { "ticketIssuedId", new BsonDocument("$in", new BsonArray(ticketIssuedIds)) },
+                    { "checkInAt", new BsonDocument {
+                        { "$gte", startDate },
+                        { "$lte", endDate }
+                    }}
+                }),
+                new BsonDocument("$group", new BsonDocument {
+                    { "_id", groupId },
+                    { "checkInCount", new BsonDocument("$sum", 1) },
+                    { "uniqueUserCount", new BsonDocument("$addToSet", "$checkInBy") }
+                }),
+                new BsonDocument("$sort", new BsonDocument("_id", 1))
+            };
+            var trendAgg = await _context.CheckInLogs.Aggregate<BsonDocument>(trendPipeline).ToListAsync();
+            var checkInTrend = trendAgg.Select(doc => new CheckInTrendDto
+            {
+                Period = ParsePeriodFromBson(doc["_id"].AsBsonDocument, groupBy),
+                CheckInCount = doc["checkInCount"].ToInt32(),
+                UniqueUserCount = doc["uniqueUserCount"].AsBsonArray.Count,
+                PeriodLabel = FormatPeriodLabel(ParsePeriodFromBson(doc["_id"].AsBsonDocument, groupBy), groupBy)
+            }).ToList();
+            return new EventManagerCheckInAnalyticsDto
+            {
+                OverviewAllTime = overviewAllTime,
+                OverviewFilter = overviewFilter,
+                CheckInTrend = checkInTrend,
+                GroupBy = groupBy
+            };
+        }
+
+        public async Task<List<CollaboratorByEventDto>> GetCollaboratorsByEventIdsAsync(List<string> eventIds)
+        {
+            if (eventIds == null || !eventIds.Any()) return new List<CollaboratorByEventDto>();
+            var collaborators = await _context.EventCollaborators.Find(Builders<EventCollaborator>.Filter.In("eventId", eventIds)).ToListAsync();
+            var result = eventIds.Select(eventId => new CollaboratorByEventDto {
+                EventId = eventId,
+                EventName = _context.Events.Find(e => e.EventId.ToString() == eventId).FirstOrDefault()?.EventName ?? string.Empty,
+                CollaboratorCount = collaborators.Count(c => c.EventId != null && c.EventId.Equals(eventId))
+            }).ToList();
+            return result;
+        }
     }
 } 

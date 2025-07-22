@@ -16,9 +16,15 @@ namespace AnalyticsService.Application.Interfaces
         
         // Event Manager Dashboard Methods
         Task<ApiResponse<EventManagerDashboardDto>> GetEventManagerDashboardAsync(string eventManagerId, DashboardFilterDto filter);
-        Task<ApiResponse<List<RevenueByEventDto>>> GetEventManagerRevenueAsync(string eventManagerId, RevenueFilterDto filter);
-        Task<ApiResponse<TicketStatisticsDto>> GetEventManagerTicketStatsAsync(string eventManagerId, AnalyticsFilterDto filter);
+        Task<ApiResponse<EventManagerRevenueAnalyticsDto>> GetEventManagerRevenueAsync(string eventManagerId, RevenueFilterDto filter);
+        Task<ApiResponse<EventManagerTicketStatsAnalyticsDto>> GetEventManagerTicketStatsAsync(string eventManagerId, AnalyticsFilterDto filter);
         Task<ApiResponse<List<UpcomingEventDto>>> GetEventManagerUpcomingEventsAsync(string eventManagerId);
+
+        // New: EventManager analytics endpoints
+        Task<ApiResponse<EventManagerStaticNewsAnalyticsDto>> GetEventManagerStaticNewsAsync(string eventManagerId, AnalyticsFilterDto filter);
+        Task<ApiResponse<EventManagerCheckInAnalyticsDto>> GetEventManagerCheckInAnalyticsAsync(string eventManagerId, AnalyticsFilterDto filter);
+        Task<ApiResponse<EventManagerEventsDto>> GetEventManagerEventsAsync(string eventManagerId);
+        Task<ApiResponse<EventStatisticsByEventIdDto>> GetEventStatisticsByEventIdAsync(string eventManagerId, Guid eventId);
         
         // Event-Specific Analytics (for detailed event dashboard)
         Task<ApiResponse<RevenueByEventDto>> GetEventRevenueAnalyticsAsync(Guid eventId, AnalyticsFilterDto filter);

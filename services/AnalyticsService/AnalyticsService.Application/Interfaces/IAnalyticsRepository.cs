@@ -39,8 +39,8 @@ namespace AnalyticsService.Application.Interfaces
         
         // Event Manager Specific Data
         Task<EventManagerOverviewDto> GetEventManagerOverviewAsync(string eventManagerId, DateTime startDate, DateTime endDate);
-        Task<List<RevenueByEventDto>> GetEventManagerRevenueAsync(string eventManagerId, DateTime startDate, DateTime endDate);
-        Task<TicketStatisticsDto> GetEventManagerTicketStatsAsync(string eventManagerId, DateTime startDate, DateTime endDate);
+        Task<EventManagerRevenueAnalyticsDto> GetEventManagerRevenueAsync(string eventManagerId, DateTime startDate, DateTime endDate, GroupBy groupBy);
+        Task<EventManagerTicketStatsAnalyticsDto> GetEventManagerTicketStatsAsync(string eventManagerId, DateTime startDate, DateTime endDate, GroupBy groupBy);
         Task<List<UpcomingEventDto>> GetEventManagerUpcomingEventsAsync(string eventManagerId);
         Task<List<EventManagerActivityDto>> GetEventManagerActivitiesAsync(string eventManagerId, DateTime startDate, DateTime endDate, int limit = 20);
         
@@ -74,5 +74,12 @@ namespace AnalyticsService.Application.Interfaces
             Dictionary<string, object>? parameters = null);
 
         Task<string> GetUserIdAsync(string eventManagerId);
+
+        // New: EventManager analytics endpoints
+        Task<EventManagerStaticNewsAnalyticsDto> GetEventManagerStaticNewsAsync(string eventManagerId, DateTime startDate, DateTime endDate, GroupBy groupBy);
+        Task<EventManagerCheckInAnalyticsDto> GetEventManagerCheckInAnalyticsAsync(string eventManagerId, DateTime startDate, DateTime endDate, GroupBy groupBy);
+        Task<EventManagerEventsDto> GetEventManagerEventsAsync(string eventManagerId);
+        Task<EventStatisticsByEventIdDto> GetEventStatisticsByEventIdAsync(string eventManagerId, Guid eventId);
+        Task<List<CollaboratorByEventDto>> GetCollaboratorsByEventIdsAsync(List<string> eventIds);
     }
 } 
