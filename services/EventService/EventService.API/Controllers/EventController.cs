@@ -789,5 +789,51 @@ namespace EventService.API.Controllers
                 return StatusCode(500, ApiResponse<List<EventResponseDto>>.Fail(500, "An error occurred while recommending events"));
             }
         }
+
+        [HttpGet("suggest-quantity")]
+        [Authorize]
+        public async Task<ActionResult<ApiResponse<SuggestQuantityResponseDto>>> SuggestQuantity([FromQuery] string eventId)
+        {
+            try
+            {
+                var subClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(subClaim))
+                {
+                    return ApiResponse<SuggestQuantityResponseDto>.Fail(401, "Unauthorized: Missing user id in token");
+                }
+                if (string.IsNullOrEmpty(eventId))
+                {
+                    return ApiResponse<SuggestQuantityResponseDto>.Fail(400, "eventId is required");
+                }
+                var aiServiceUrl = "https://lovely-integral-buck.ngrok-free.app/ai/suggest-quantity";
+                using var httpClient = new HttpClient();
+                httpClient.Timeout = TimeSpan.FromSeconds(30);
+                var aiRequest = new { eventId = eventId };
+                var content = new System.Net.Http.StringContent(System.Text.Json.JsonSerializer.Serialize(aiRequest), System.Text.Encoding.UTF8, "application/json");
+                var response = await httpClient.PostAsync(aiServiceUrl, content);
+                var jsonResponse = await response.Content.ReadAsStringAsync();
+                if (response.IsSuccessStatusCode)
+                {
+                    var resultObj = System.Text.Json.JsonSerializer.Deserialize<SuggestQuantityResponseDto>(jsonResponse, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    return Ok(ApiResponse<SuggestQuantityResponseDto>.Success(resultObj));
+                }
+                else
+                {
+                    return StatusCode((int)response.StatusCode, ApiResponse<SuggestQuantityResponseDto>.Fail((int)response.StatusCode, $"AI service error: {jsonResponse}"));
+                }
+            }
+            catch (HttpRequestException)
+            {
+                return StatusCode(503, ApiResponse<SuggestQuantityResponseDto>.Fail(503, "AI service not responding"));
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                return StatusCode(500, ApiResponse<SuggestQuantityResponseDto>.Fail(500, "Error parsing AI service response"));
+            }
+            catch (Exception)
+            {
+                return StatusCode(500, ApiResponse<SuggestQuantityResponseDto>.Fail(500, "An error occurred while suggesting quantity"));
+            }
+        }
     }
 } 
