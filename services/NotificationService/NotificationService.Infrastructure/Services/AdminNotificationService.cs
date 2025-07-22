@@ -51,8 +51,14 @@ namespace NotificationService.Infrastructure.Services
                 await _mongoContext.AdminNotifications.InsertOneAsync(notification);
                 _logger.LogInformation("Created admin notification: {NotificationId}, Type: {Type}", 
                     notification.NotificationId, type);
+                    
+                Console.WriteLine($"[AdminNotificationService] Sending ReceiveAdminNotification to Admins group");
+                Console.WriteLine($"[AdminNotificationService] Notification data: Id={notification.NotificationId}, Title={notification.Title}, Type={notification.Type}");
+                    
                 // Gửi realtime cho tất cả admin
                 await _hubContext.Clients.Group("Admins").SendAsync("ReceiveAdminNotification", notification);
+                
+                Console.WriteLine($"[AdminNotificationService] Successfully sent ReceiveAdminNotification event");
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)

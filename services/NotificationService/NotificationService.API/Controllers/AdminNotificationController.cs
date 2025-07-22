@@ -4,12 +4,12 @@ using NotificationService.Application.Common;
 using NotificationService.Application.DTOs.Responses;
 using NotificationService.Application.Interfaces;
 using Data.Mongo.Entities;
+using SharedPref.Enums;
 
 namespace NotificationService.API.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
-    [Authorize(Roles = "Admin")]
     public class AdminNotificationController : ControllerBase
     {
         private readonly IAdminNotificationService _adminNotificationService;
@@ -19,7 +19,21 @@ namespace NotificationService.API.Controllers
             _adminNotificationService = adminNotificationService;
         }
 
+        [HttpPost]
+        public async Task<ActionResult<ApiResponse<bool>>> CreateAdminNotification(CreateAdminNotificationRequest request)
+        {
+            var result = await _adminNotificationService.CreateAdminNotificationAsync(
+                request.Title,
+                request.Message,
+                request.Type,
+                request.TargetId,
+                request.TargetType,
+                request.SenderId);
+            return Ok(result);
+        }
+
         [HttpGet]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<ApiResponse<List<AdminNotificationResponseDto>>>> GetAdminNotifications(
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 10,
@@ -30,6 +44,7 @@ namespace NotificationService.API.Controllers
         }
 
         [HttpGet("unread-count")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<ApiResponse<int>>> GetUnreadCount()
         {
             var result = await _adminNotificationService.GetUnreadCountAsync();
@@ -37,6 +52,7 @@ namespace NotificationService.API.Controllers
         }
 
         [HttpPut("{notificationId}/mark-read")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<ApiResponse<bool>>> MarkAsRead(Guid notificationId)
         {
             var result = await _adminNotificationService.MarkAsReadAsync(notificationId);
@@ -44,6 +60,7 @@ namespace NotificationService.API.Controllers
         }
 
         [HttpPut("mark-all-read")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<ApiResponse<bool>>> MarkAllAsRead()
         {
             var result = await _adminNotificationService.MarkAllAsReadAsync();
@@ -51,10 +68,21 @@ namespace NotificationService.API.Controllers
         }
 
         [HttpDelete("{notificationId}")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<ApiResponse<bool>>> DeleteNotification(Guid notificationId)
         {
             var result = await _adminNotificationService.DeleteNotificationAsync(notificationId);
             return Ok(result);
         }
     }
-} 
+
+    public class CreateAdminNotificationRequest
+    {
+        public string Title { get; set; } = string.Empty;
+        public string Message { get; set; } = string.Empty;
+        public AdminNotificationType Type { get; set; }
+        public string? TargetId { get; set; }
+        public string? TargetType { get; set; }
+        public string? SenderId { get; set; }
+    }
+}

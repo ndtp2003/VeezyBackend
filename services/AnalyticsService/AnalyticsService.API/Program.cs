@@ -66,13 +66,16 @@ var jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSetting
 //              .SetPreflightMaxAge(TimeSpan.FromSeconds(3600));
 //    });
 //});
+// Add CORS - Compatible with SignalR and credentials
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowAll", builder =>
+    options.AddPolicy("AllowAll", policy =>
     {
-        builder.AllowAnyOrigin()
-               .AllowAnyMethod()
-               .AllowAnyHeader();
+        policy.WithOrigins("http://localhost:3000", "http://localhost:5173", "http://localhost:5174")
+              .AllowAnyMethod()
+              .AllowAnyHeader()
+              .AllowCredentials()
+              .SetPreflightMaxAge(TimeSpan.FromSeconds(3600));
     });
 });
 // Add Authentication

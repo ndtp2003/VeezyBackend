@@ -5,6 +5,7 @@ using Ocelot.DependencyInjection;
 using Ocelot.Middleware;
 using System.Text;
 using System.Text.Json;
+using System.Security.Claims;
 using Gateway.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -54,7 +55,7 @@ builder.Services.AddAuthentication(options =>
         ClockSkew = TimeSpan.Zero,
         RequireExpirationTime = true,
         IssuerSigningKey = new SymmetricSecurityKey(secret),
-        RoleClaimType = "roles"
+        RoleClaimType = ClaimTypes.Role
     };
 
     o.Events = new JwtBearerEvents

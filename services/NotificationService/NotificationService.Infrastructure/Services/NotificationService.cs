@@ -287,24 +287,10 @@ namespace NotificationService.Infrastructure.Services
 
                 await _mongoDbContext.AdminNotifications.InsertOneAsync(adminNotification);
 
-                // Send real-time notification to all admin users
-                var adminAccounts = await _mongoDbContext.Accounts
-                    .Find(a => a.Role == SharedPref.Enums.Role.Admin)
-                    .ToListAsync();
-
-                var notificationTasks = new List<Task>();
-                foreach (var admin in adminAccounts)
-                {
-                    var adminUser = await ConvertAccountIdToUserIdAsync(admin.AccountId);
-                    if (adminUser != null)
-                    {
-                        notificationTasks.Add(_hubContext.Clients
-                            .Group($"User_{adminUser}")
-                            .SendAsync("ReceiveAdminNotification", adminNotification));
-                    }
-                }
-
-                await Task.WhenAll(notificationTasks);
+                // Send real-time notification to Admins group instead of individual users
+                await _hubContext.Clients.Group("Admins").SendAsync("ReceiveAdminNotification", adminNotification);
+                
+                Console.WriteLine($"[NotificationService] Sent admin notification to Admins group: {title}");
 
                 return ApiResponse<bool>.Success(true);
             }
@@ -927,18 +913,10 @@ namespace NotificationService.Infrastructure.Services
                 };
                 await _mongoDbContext.AdminNotifications.InsertOneAsync(adminNotification);
 
-                var notificationTasks = new List<Task>();
-                foreach (var admin in adminAccounts)
-                {
-                    var adminUser = await ConvertAccountIdToUserIdAsync(admin.AccountId);
-                    if (adminUser != null)
-                    {
-                        notificationTasks.Add(_hubContext.Clients
-                            .Group($"User_{adminUser}")
-                            .SendAsync("ReceiveAdminNotification", adminNotification));
-                    }
-                }
-                await Task.WhenAll(notificationTasks);
+                // Send real-time notification to Admins group
+                await _hubContext.Clients.Group("Admins").SendAsync("ReceiveAdminNotification", adminNotification);
+                
+                Console.WriteLine($"[SendAdminWithdrawalRequestNotificationAsync] Sent admin notification to Admins group");
 
                 return ApiResponse<bool>.Success(true);
             }
@@ -1022,24 +1000,10 @@ namespace NotificationService.Infrastructure.Services
 
                 await _mongoDbContext.AdminNotifications.InsertOneAsync(adminNotification);
 
-                // Send real-time notification to all admin users
-                var adminAccounts = await _mongoDbContext.Accounts
-                    .Find(a => a.Role == SharedPref.Enums.Role.Admin && a.IsActive)
-                    .ToListAsync();
-
-                var notificationTasks = new List<Task>();
-                foreach (var admin in adminAccounts)
-                {
-                    var adminUser = await ConvertAccountIdToUserIdAsync(admin.AccountId);
-                    if (adminUser != null)
-                    {
-                        notificationTasks.Add(_hubContext.Clients
-                            .Group($"User_{adminUser}")
-                            .SendAsync("ReceiveAdminNotification", adminNotification));
-                    }
-                }
-
-                await Task.WhenAll(notificationTasks);
+                // Send real-time notification to Admins group
+                await _hubContext.Clients.Group("Admins").SendAsync("ReceiveAdminNotification", adminNotification);
+                
+                Console.WriteLine($"[SendAdminNewReportNotificationAsync] Sent admin notification to Admins group");
 
                 return ApiResponse<bool>.Success(true);
             }
@@ -1099,29 +1063,10 @@ namespace NotificationService.Infrastructure.Services
                 await _mongoDbContext.AdminNotifications.InsertOneAsync(adminNotification);
                 Console.WriteLine($"[SendAdminNewPostNotificationAsync] AdminNotification saved to database");
 
-                // Gửi realtime cho tất cả admin
-                var adminAccounts = await _mongoDbContext.Accounts
-                    .Find(a => a.Role == SharedPref.Enums.Role.Admin)
-                    .ToListAsync();
-
-                Console.WriteLine($"[SendAdminNewPostNotificationAsync] Found {adminAccounts.Count} admin accounts");
-
-                var notificationTasks = new List<Task>();
-                foreach (var admin in adminAccounts)
-                {
-                    var adminUser = await ConvertAccountIdToUserIdAsync(admin.AccountId);
-                    Console.WriteLine($"[SendAdminNewPostNotificationAsync] Admin AccountId: {admin.AccountId}, UserId: {adminUser}");
-                    if (adminUser != null)
-                    {
-                        notificationTasks.Add(_hubContext.Clients
-                            .Group($"User_{adminUser}")
-                            .SendAsync("ReceiveAdminNotification", adminNotification));
-                    }
-                }
-
-                Console.WriteLine($"[SendAdminNewPostNotificationAsync] Sending {notificationTasks.Count} real-time notifications");
-                await Task.WhenAll(notificationTasks);
-                Console.WriteLine($"[SendAdminNewPostNotificationAsync] All real-time notifications sent successfully");
+                // Send real-time notification to Admins group
+                await _hubContext.Clients.Group("Admins").SendAsync("ReceiveAdminNotification", adminNotification);
+                
+                Console.WriteLine($"[SendAdminNewPostNotificationAsync] Sent admin notification to Admins group");
 
                 return ApiResponse<bool>.Success(true);
             }

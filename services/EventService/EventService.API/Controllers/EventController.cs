@@ -46,6 +46,7 @@ namespace EventService.API.Controllers
             if (result.Flag)
             {
                 await hubContext.Clients.All.SendAsync("OnEventCreated", result.Data);
+                // Admin notification is already handled in EventService, no need to duplicate here
             }
             return Ok(result);
         }
