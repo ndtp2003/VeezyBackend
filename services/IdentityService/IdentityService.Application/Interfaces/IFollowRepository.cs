@@ -26,4 +26,5 @@ public interface IFollowRepository
     Task<bool> UnfollowEventAsync(Guid wishListId);
     Task<WishList> CreateFollowEventAsync(WishList follow);
     Task<Event?> GetEventByIdAsync(Guid eventId);
+    Task<List<WishList>> GetFollowersByEventAsync(Guid eventId);
 } 

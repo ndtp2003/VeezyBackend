@@ -69,12 +69,9 @@ public class FollowController : ControllerBase
     {
         try
         {
-            _logger.LogInformation("Starting unfollow process for followingAccountId: {FollowingAccountId}", followingAccountId);
-
             var followerAccountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(followerAccountId))
             {
-                _logger.LogWarning("Unfollow failed: Invalid token - missing user id");
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
 
@@ -85,9 +82,6 @@ public class FollowController : ControllerBase
             if (followerUserId == null || followingUserId == null)
                 return BadRequest(ApiResponse<bool>.Fail(400, "User not found"));
 
-            _logger.LogInformation("Unfollow request from followerUserId: {FollowerUserId} to followingUserId: {FollowingUserId}", 
-                followerUserId, followingUserId);
-
             var result = await _followService.UnfollowEventManagerAsync(followerUserId.Value, followingUserId.Value);
             
             if (result.Flag)
@@ -95,21 +89,14 @@ public class FollowController : ControllerBase
                 await _hubContext.Clients.User(followingUserId.ToString()).SendAsync("UserUnfollowed", followerUserId);
                 await _hubContext.Clients.User(followerUserId.ToString()).SendAsync("UnfollowedEventManager", followingUserId);
             }
-
             if (!result.Flag)
             {
-                _logger.LogWarning("Unfollow failed with code {Code}: {Message}", 
-                    result.Code, result.Message);
                 return StatusCode(result.Code, result);
             }
-
-            _logger.LogInformation("Successfully unfollowed. FollowerUserId: {FollowerUserId}, FollowingUserId: {FollowingUserId}", 
-                followerUserId, followingUserId);
             return Ok(result);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Unexpected error during unfollow process. FollowingAccountId: {FollowingAccountId}", followingAccountId);
             return StatusCode(500, ApiResponse<bool>.Fail(500, "An unexpected error occurred during unfollow process"));
         }
     }
@@ -185,7 +172,7 @@ public class FollowController : ControllerBase
     }
 
     [HttpGet("followingEventByUserId")]
-    [Authorize(Roles = "Customer")]
+    [Authorize]
     public async Task<ActionResult<ApiResponse<PaginatedResponseDto<WishListResponseDto>>>> GetFollowingEventByUserId(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 10)
@@ -194,9 +181,12 @@ public class FollowController : ControllerBase
         if (string.IsNullOrEmpty(accountId))
             return BadRequest(ApiResponse<PaginatedResponseDto<WishListResponseDto>>.Fail(400, "Invalid token: missing account id"));
 
-        var result = await _followService.GetFollowingEventByUserIdAsync(Guid.Parse(accountId), page, pageSize);
+        var userId = await GetUserIdFromAccountIdAsync(Guid.Parse(accountId));
+        if (userId == null)
+            return BadRequest(ApiResponse<PaginatedResponseDto<WishListResponseDto>>.Fail(400, "User not found"));
+        var result = await _followService.GetFollowingEventByUserIdAsync(Guid.Parse(userId.ToString()), page, pageSize);
         if (result.Flag)
-            await _hubContext.Clients.User(accountId).SendAsync("FollowingEventFetched", result.Data);
+            await _hubContext.Clients.User(userId.ToString()).SendAsync("FollowingEventFetched", result.Data);
         if (!result.Flag)
             return StatusCode(result.Code, result);
 
@@ -204,15 +194,18 @@ public class FollowController : ControllerBase
     }
 
     [HttpPost("followEvent")]
-    [Authorize(Roles = "Customer")]
+    [Authorize]
     public async Task<ActionResult<ApiResponse<WishListResponseDto>>> FollowEvent(Guid eventId)
     {
         var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (string.IsNullOrEmpty(accountId))
             return BadRequest(ApiResponse<WishListResponseDto>.Fail(400, "Invalid token: missing account id"));
-        var result = await _followService.FollowEventAsync(Guid.Parse(accountId), eventId);
+        var userId = await GetUserIdFromAccountIdAsync(Guid.Parse(accountId));
+        if (userId == null)
+            return BadRequest(ApiResponse<WishListResponseDto>.Fail(400, "User not found"));
+        var result = await _followService.FollowEventAsync(Guid.Parse(userId.ToString()), eventId);
         if (result.Flag)
-            await _hubContext.Clients.User(accountId).SendAsync("EventFollowed", eventId);
+            await _hubContext.Clients.User(userId.ToString()).SendAsync("EventFollowed", eventId);
         if (!result.Flag)
             return StatusCode(result.Code, result);
         return Ok(result);
@@ -229,10 +222,15 @@ public class FollowController : ControllerBase
             {
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing account id"));
             }
-            var result = await _followService.UnfollowEventAsync(Guid.Parse(accountId), eventId);
+            var userId = await GetUserIdFromAccountIdAsync(Guid.Parse(accountId));
+            if (userId == null)
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "User not found"));
+            }
+            var result = await _followService.UnfollowEventAsync(Guid.Parse(userId.ToString()), eventId);
 
             if (result.Flag)
-                await _hubContext.Clients.User(accountId).SendAsync("EventUnfollowed", eventId);
+                await _hubContext.Clients.User(userId.ToString()).SendAsync("EventUnfollowed", eventId);
 
             if (!result.Flag)
             {
@@ -244,5 +242,29 @@ public class FollowController : ControllerBase
         {
             return StatusCode(500, ex);
         }
+    }
+
+    [HttpGet("getFollowersByEvent")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse<PaginatedResponseDto<WishListResponseDto>>>> GetFollowersByEventId(Guid eventId,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10)
+    {
+        var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrEmpty(accountId))
+            return BadRequest(ApiResponse<PaginatedResponseDto<WishListResponseDto>>.Fail(400, "Invalid token: missing user id"));
+
+        // Convert accountId to userId
+        var userId = await GetUserIdFromAccountIdAsync(Guid.Parse(accountId));
+        if (userId == null)
+            return BadRequest(ApiResponse<PaginatedResponseDto<WishListResponseDto>>.Fail(400, "User not found"));
+
+        var result = await _followService.GetFollowersByEventAsync(eventId, page, pageSize);
+        if (result.Flag)
+            await _hubContext.Clients.User(userId.ToString()).SendAsync("FollowersByEventFetched", result.Data);
+        if (!result.Flag)
+            return StatusCode(result.Code, result);
+
+        return Ok(result);
     }
 } 

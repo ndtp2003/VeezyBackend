@@ -13,7 +13,8 @@ public interface IFollowService
     Task<ApiResponse<bool>> IsFollowingAsync(Guid followerUserId, Guid followingUserId);
     
     // Follow Event methods (using accountId for API compatibility)
-    Task<ApiResponse<WishListResponseDto>> FollowEventAsync(Guid accountId, Guid eventId);
-    Task<ApiResponse<bool>> UnfollowEventAsync(Guid accountId, Guid eventId);
-    Task<ApiResponse<PaginatedResponseDto<WishListResponseDto>>> GetFollowingEventByUserIdAsync(Guid accountId, int page, int pageSize);
+    Task<ApiResponse<WishListResponseDto>> FollowEventAsync(Guid userId, Guid eventId);
+    Task<ApiResponse<bool>> UnfollowEventAsync(Guid userId, Guid eventId);
+    Task<ApiResponse<PaginatedResponseDto<WishListResponseDto>>> GetFollowingEventByUserIdAsync(Guid userId, int page, int pageSize);
+    Task<ApiResponse<PaginatedResponseDto<WishListResponseDto>>> GetFollowersByEventAsync(Guid eventId, int page, int pageSize);
 } 

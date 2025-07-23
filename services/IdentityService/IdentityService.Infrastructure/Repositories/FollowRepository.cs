@@ -148,4 +148,8 @@ public class FollowRepository : IFollowRepository
     {
         return await _events.Find(e => e.EventId == eventId).FirstOrDefaultAsync();
     }
+    public async Task<List<WishList>> GetFollowersByEventAsync(Guid eventId)
+    {
+        return await _wishList.Find(w => w.EventId == eventId).ToListAsync();
+    }
 } 
