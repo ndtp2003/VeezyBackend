@@ -625,7 +625,10 @@
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatMessage/{everything}",
-            "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ]
+            "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
+            "QoSOptions": {
+                "TimeoutValue": 200000
+            }
         },
         {
             "DownstreamPathTemplate": "/api/ChatMessage",
@@ -637,7 +640,10 @@
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatMessage",
-            "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ]
+            "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
+            "QoSOptions": {
+                "TimeoutValue": 200000
+            }
         },
         {
             "DownstreamPathTemplate": "/api/UserSync/{everything}",

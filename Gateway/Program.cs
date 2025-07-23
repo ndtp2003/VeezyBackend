@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Ocelot.DependencyInjection;
 using Ocelot.Middleware;
 using System.Text;
@@ -12,6 +13,13 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Configure default URLs to accept connections from all interfaces
 builder.WebHost.UseUrls("http://0.0.0.0:5000");
+
+// Configure Kestrel server options for longer timeouts
+builder.Services.Configure<KestrelServerOptions>(options =>
+{
+    options.Limits.KeepAliveTimeout = TimeSpan.FromMinutes(5);
+    options.Limits.RequestHeadersTimeout = TimeSpan.FromMinutes(5);
+});
 
 // Add Ocelot
 builder.Services.AddOcelot();

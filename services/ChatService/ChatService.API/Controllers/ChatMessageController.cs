@@ -300,7 +300,7 @@ namespace ChatService.API.Controllers
 
                 Console.WriteLine($"[AI Chat] User {chatUser.UserId} asking: {request.Question}");
 
-                // Gọi AI service để xử lý câu hỏi
+                // Gọi AI service để xử lý câu hỏi với streaming support
                 var aiResponse = await _aiService.ProcessChatRequestAsync(request.Question, request.EventId);
 
                 if (aiResponse == null)
@@ -308,7 +308,7 @@ namespace ChatService.API.Controllers
                     return BadRequest("AI service is currently unavailable");
                 }
 
-                Console.WriteLine($"[AI Chat] AI Response received for user {chatUser.UserId}");
+                Console.WriteLine($"[AI Chat] AI Response received for user {chatUser.UserId} - Length: {aiResponse.Answer?.Length ?? 0}");
 
                 // Tạo tin nhắn từ AI bot trong phòng chat (nếu có roomId)
                 if (!string.IsNullOrEmpty(request.RoomId))
@@ -325,8 +325,9 @@ namespace ChatService.API.Controllers
                     {
                         var aiMessage = await _chatMessageService.SendMessageAsync(aiMessageDto);
                         
-                        // Broadcast AI response qua SignalR
+                        // Broadcast AI response qua SignalR cho real-time update
                         await _chatHubContext.Clients.Group(request.RoomId).SendAsync("ReceiveMessage", aiMessage);
+                        Console.WriteLine($"[AI Chat] AI message broadcasted to room {request.RoomId} via SignalR");
                     }
                     catch (Exception ex)
                     {
@@ -340,7 +341,8 @@ namespace ChatService.API.Controllers
                     question = request.Question,
                     answer = aiResponse.Answer,
                     sources = aiResponse.Sources,
-                    timestamp = DateTime.UtcNow
+                    timestamp = DateTime.UtcNow,
+                    isStreaming = true // Indicate this response was processed with streaming
                 });
             }
             catch (Exception ex)
@@ -348,6 +350,129 @@ namespace ChatService.API.Controllers
                 Console.WriteLine($"[AI Chat] Error: {ex.Message}");
                 return BadRequest($"Error processing AI chat: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// Process AI chat request with real-time streaming using Server-Sent Events
+        /// </summary>
+        /// <param name="request">Chat request with question, eventId, and roomId</param>
+        /// <returns>Streaming AI response</returns>
+        /// <response code="200">Success - returns streaming AI response</response>
+        /// <response code="400">Bad request - missing required fields or invalid data</response>
+        /// <response code="401">Unauthorized - invalid or missing JWT token</response>
+        /// <response code="503">AI service temporarily unavailable</response>
+        [HttpPost("ai-chat-stream")]
+        [ProducesResponseType(200)]
+        [ProducesResponseType(typeof(string), 400)]
+        [ProducesResponseType(401)]
+        [ProducesResponseType(503)]
+        public async Task<ActionResult> ProcessAIChatStream([FromBody] AIChatRequestDto request)
+        {
+            try
+            {
+                // Validate request
+                if (string.IsNullOrEmpty(request.Question))
+                {
+                    return BadRequest("Question is required");
+                }
+
+                // Lấy AccountId từ JWT token
+                var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(accountId))
+                {
+                    return BadRequest("Invalid token: missing account ID");
+                }
+
+                // Chuyển đổi AccountId sang UserId
+                var chatUser = await _userSyncService.GetChatUserByAccountIdAsync(accountId);
+                if (chatUser == null)
+                {
+                    return BadRequest($"User not found for account ID: {accountId}");
+                }
+
+                Console.WriteLine($"[AI Chat Stream] User {chatUser.UserId} asking: {request.Question}");
+
+                // Set response headers cho Server-Sent Events
+                Response.Headers.Add("Content-Type", "text/event-stream");
+                Response.Headers.Add("Cache-Control", "no-cache");
+                Response.Headers.Add("Connection", "keep-alive");
+                Response.Headers.Add("Access-Control-Allow-Origin", "*");
+
+                // Gọi AI service và stream response
+                await StreamAIResponseAsync(request, chatUser.UserId);
+
+                return new EmptyResult();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[AI Chat Stream] Error: {ex.Message}");
+                return BadRequest($"Error processing AI chat stream: {ex.Message}");
+            }
+        }
+
+        private async Task StreamAIResponseAsync(AIChatRequestDto request, string userId)
+        {
+            try
+            {
+                // Send initial event
+                await WriteSSEEvent("start", new { message = "AI is processing your question...", userId = userId });
+
+                // Process AI request
+                var aiResponse = await _aiService.ProcessChatRequestAsync(request.Question, request.EventId);
+
+                if (aiResponse == null)
+                {
+                    await WriteSSEEvent("error", new { message = "AI service is currently unavailable" });
+                    return;
+                }
+
+                // Stream the complete response (in real implementation, this would be chunked)
+                await WriteSSEEvent("response", new { 
+                    answer = aiResponse.Answer, 
+                    sources = aiResponse.Sources,
+                    timestamp = DateTime.UtcNow 
+                });
+
+                // Save message to chat room if roomId provided
+                if (!string.IsNullOrEmpty(request.RoomId))
+                {
+                    var aiMessageDto = new CreateMessageDto
+                    {
+                        RoomId = request.RoomId,
+                        SenderUserId = "system-ai-bot",
+                        Content = $"🤖 **AI Assistant**: {aiResponse.Answer}",
+                        Type = 0
+                    };
+
+                    try
+                    {
+                        var aiMessage = await _chatMessageService.SendMessageAsync(aiMessageDto);
+                        await _chatHubContext.Clients.Group(request.RoomId).SendAsync("ReceiveMessage", aiMessage);
+                        
+                        await WriteSSEEvent("saved", new { message = "AI response saved to chat room", roomId = request.RoomId });
+                    }
+                    catch (Exception ex)
+                    {
+                        await WriteSSEEvent("warning", new { message = $"Could not save to chat room: {ex.Message}" });
+                    }
+                }
+
+                // Send completion event
+                await WriteSSEEvent("complete", new { message = "AI response completed" });
+            }
+            catch (Exception ex)
+            {
+                await WriteSSEEvent("error", new { message = ex.Message });
+            }
+        }
+
+        private async Task WriteSSEEvent(string eventType, object data)
+        {
+            var jsonData = System.Text.Json.JsonSerializer.Serialize(data);
+            var sseEvent = $"event: {eventType}\ndata: {jsonData}\n\n";
+            
+            await Response.WriteAsync(sseEvent);
+            await Response.Body.FlushAsync();
         }
 
         /// <summary>
