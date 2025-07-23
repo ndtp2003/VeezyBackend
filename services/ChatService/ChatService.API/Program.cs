@@ -77,7 +77,10 @@ builder.Services.AddHttpClient<ChatService.Application.Interfaces.INotificationS
 builder.Services.AddScoped<ChatService.Application.Interfaces.INotificationService, ChatService.Infrastructure.Services.NotificationService>();
 
 // Add HttpClient for AI Service
-builder.Services.AddHttpClient<IAIService, AIService>();
+builder.Services.AddHttpClient<IAIService, AIService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(200); // 200 seconds timeout for AI requests
+});
 
 // Configure Background Services
 builder.Services.AddHostedService<UserSyncBackgroundService>();

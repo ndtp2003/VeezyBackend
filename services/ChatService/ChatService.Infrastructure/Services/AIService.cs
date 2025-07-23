@@ -47,8 +47,8 @@ namespace ChatService.Infrastructure.Services
                 
                 if (response.IsSuccessStatusCode)
                 {
-                    // Read streaming response - endpoint trả về text/plain, không phải JSON
-                    var responseContent = await response.Content.ReadAsStringAsync();
+                    // Read streaming response - xử lý streaming data từ AI service
+                    var responseContent = await ReadStreamingResponseAsync(response, timeoutCts.Token);
                     _logger.LogInformation("[AIService] AI streaming response received successfully - Length: {Length}", responseContent?.Length ?? 0);
                     
                     // Endpoint trả về streaming text, không phải JSON object
@@ -83,6 +83,55 @@ namespace ChatService.Infrastructure.Services
             {
                 _logger.LogError(ex, "[AIService] Unexpected error processing chat request");
                 return null;
+            }
+        }
+
+        private async Task<string> ReadStreamingResponseAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var contentType = response.Content.Headers.ContentType?.MediaType;
+                _logger.LogInformation("[AIService] Response Content-Type: {ContentType}", contentType);
+
+                // Nếu là streaming response (text/plain hoặc text/event-stream)
+                if (contentType == "text/plain" || contentType == "text/event-stream" || contentType == "application/octet-stream")
+                {
+                    using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                    using var reader = new StreamReader(stream);
+                    
+                    var stringBuilder = new StringBuilder();
+                    var buffer = new char[1024];
+                    int bytesRead;
+                    
+                    _logger.LogInformation("[AIService] Starting to read streaming response...");
+                    
+                    while ((bytesRead = await reader.ReadAsync(buffer, 0, buffer.Length, cancellationToken)) > 0)
+                    {
+                        var chunk = new string(buffer, 0, bytesRead);
+                        stringBuilder.Append(chunk);
+                        
+                        // Log progress cho streaming dài
+                        if (stringBuilder.Length % 1000 == 0)
+                        {
+                            _logger.LogInformation("[AIService] Streaming progress: {Length} characters received", stringBuilder.Length);
+                        }
+                    }
+                    
+                    var result = stringBuilder.ToString();
+                    _logger.LogInformation("[AIService] Streaming complete. Total length: {Length}", result.Length);
+                    return result;
+                }
+                else
+                {
+                    // Fallback: đọc như regular response
+                    _logger.LogInformation("[AIService] Non-streaming response, reading normally");
+                    return await response.Content.ReadAsStringAsync(cancellationToken);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[AIService] Error reading streaming response");
+                return await response.Content.ReadAsStringAsync(cancellationToken); // Fallback
             }
         }
 
