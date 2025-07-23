@@ -17,5 +17,8 @@ namespace ChatService.Infrastructure.Repositories
         Task<bool> UpdateLastMessageAsync(string roomId, string messageId, DateTime timestamp);
         Task<ChatRoom?> GetByEventIdAsync(string eventId);
         Task<List<ChatRoom>> GetAllPrivateRoomsAsync();
+        Task<List<ChatRoom>> GetAllAsync();
+        Task<int> GetTotalCountAsync();
+        Task<int> GetActiveCountAsync();
     }
 } 
