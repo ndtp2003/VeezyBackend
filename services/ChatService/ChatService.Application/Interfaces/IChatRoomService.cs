@@ -22,5 +22,10 @@ namespace ChatService.Application.Interfaces
         Task<ChatRoomResponseDto> CreatePrivateRoomWithAllAdminsAsync(string userId);
         // NEW: Get all chat rooms between user and admin (admin only)
         Task<List<ChatRoomWithUserRoleDto>> GetAllUserAdminChatRoomsAsync();
+        
+        // Admin methods
+        Task<List<ChatRoomResponseDto>> GetAllChatRoomsAsync();
+        Task<int> GetTotalRoomsCountAsync();
+        Task<int> GetActiveRoomsCountAsync();
     }
 } 

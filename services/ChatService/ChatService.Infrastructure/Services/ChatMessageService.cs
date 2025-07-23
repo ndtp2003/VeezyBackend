@@ -11,15 +11,18 @@ namespace ChatService.Infrastructure.Services
         private readonly IChatMessageRepository _messageRepository;
         private readonly IChatRoomRepository _roomRepository;
         private readonly IUserSyncService _userSyncService;
+        private readonly ChatService.Application.Interfaces.INotificationService _notificationService;
 
         public ChatMessageService(
             IChatMessageRepository messageRepository,
             IChatRoomRepository roomRepository,
-            IUserSyncService userSyncService)
+            IUserSyncService userSyncService,
+            ChatService.Application.Interfaces.INotificationService notificationService)
         {
             _messageRepository = messageRepository;
             _roomRepository = roomRepository;
             _userSyncService = userSyncService;
+            _notificationService = notificationService;
         }
 
         public async Task<ChatMessageDto> SendMessageAsync(CreateMessageDto createDto)
@@ -59,6 +62,10 @@ namespace ChatService.Infrastructure.Services
             // Update room's last message
             await _roomRepository.UpdateLastMessageAsync(roomId, createdMessage.Id, createdMessage.CreatedAt);
             var messageDto = await MapToResponseDto(createdMessage);
+            
+            // Send notification to other participants in the room
+            await SendChatNotificationAsync(roomId, createDto.SenderUserId, messageDto);
+            
             return messageDto;
         }
 
@@ -193,6 +200,45 @@ namespace ChatService.Infrastructure.Services
                 ReadByUserIds = message.ReadByUserIds,
                 MentionedUserIds = message.MentionedUserIds
             };
+        }
+
+        private async Task SendChatNotificationAsync(string roomId, string senderId, ChatMessageDto messageDto)
+        {
+            try
+            {
+                // Get room participants
+                var room = await _roomRepository.GetByIdAsync(roomId);
+                if (room == null) return;
+
+                // Get all participants except the sender
+                var participantUserIds = room.ParticipantIds.Where(userId => userId != senderId).ToList();
+                
+                if (!participantUserIds.Any()) return;
+
+                // Get sender info
+                var senderUser = await _userSyncService.GetChatUserAsync(senderId);
+                var senderName = senderUser?.UserName ?? "Unknown User";
+
+                // Create message preview (limit to 100 characters)
+                var messagePreview = messageDto.Content.Length > 100 
+                    ? messageDto.Content.Substring(0, 100) + "..." 
+                    : messageDto.Content;
+
+                // Send notification
+                await _notificationService.SendChatMessageNotificationAsync(
+                    participantUserIds,
+                    roomId,
+                    senderId,
+                    senderName,
+                    messagePreview,
+                    $"/chat/{roomId}"
+                );
+            }
+            catch (Exception ex)
+            {
+                // Log error but don't throw - notifications are not critical for chat functionality
+                Console.WriteLine($"[ChatMessageService] Error sending notification: {ex.Message}");
+            }
         }
     }
 } 

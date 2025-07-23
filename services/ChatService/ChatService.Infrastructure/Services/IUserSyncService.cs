@@ -1,4 +1,5 @@
 using ChatService.Domain.Entities;
+using ChatService.Application.DTOs;
 
 namespace ChatService.Infrastructure.Services
 {
@@ -13,5 +14,11 @@ namespace ChatService.Infrastructure.Services
         Task<List<ChatUser>> GetOnlineUsersAsync();
         Task<bool> DeleteUserAsync(string userId);
         Task<List<ChatUser>> GetAllAdminsAsync();
+        
+        // Admin methods
+        Task<List<ChatUser>> GetOnlineUsersForAdminAsync();
+        Task<int> GetTotalUsersCountAsync();
+        Task<int> GetOnlineUsersCountAsync();
+        Task<UserDto?> GetUserByIdAsync(string userId);
     }
 } 

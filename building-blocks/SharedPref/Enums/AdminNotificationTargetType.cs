@@ -6,6 +6,7 @@ namespace SharedPref.Enums
         Event = 1,
         News = 2,
         Report = 3,
-        User = 4
+        User = 4,
+        Chat = 5
     }
 } 

@@ -73,5 +73,43 @@ namespace NotificationService.API.Controllers
             }
             return Ok(result);
         }
+
+        // NEW: Send chat message notification (for ChatService)
+        [HttpPost("chat-message")]
+        [AllowAnonymous] // Allow ChatService to call without auth
+        public async Task<ActionResult<ApiResponse<bool>>> SendChatMessageNotification([FromBody] ChatMessageNotificationRequest request)
+        {
+            try
+            {
+                var result = await _notificationService.SendChatMessageNotificationAsync(
+                    request.UserIds,
+                    request.ChatRoomId,
+                    request.SenderId,
+                    request.SenderName,
+                    request.MessagePreview,
+                    request.RedirectUrl);
+
+                if (result.Flag)
+                {
+                    return Ok(result);
+                }
+                return StatusCode(result.Code, result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<bool>.Fail(500, $"Error sending chat message notification: {ex.Message}"));
+            }
+        }
+    }
+
+    // DTO for chat message notification request
+    public class ChatMessageNotificationRequest
+    {
+        public IEnumerable<string> UserIds { get; set; } = new List<string>();
+        public string ChatRoomId { get; set; } = string.Empty;
+        public string SenderId { get; set; } = string.Empty;
+        public string SenderName { get; set; } = string.Empty;
+        public string MessagePreview { get; set; } = string.Empty;
+        public string? RedirectUrl { get; set; }
     }
 } 

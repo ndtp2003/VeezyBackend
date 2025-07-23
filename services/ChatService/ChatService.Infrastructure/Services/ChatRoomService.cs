@@ -378,5 +378,28 @@ namespace ChatService.Infrastructure.Services
                 ReadByUserIds = message.ReadByUserIds
             };
         }
+
+        public async Task<List<ChatRoomResponseDto>> GetAllChatRoomsAsync()
+        {
+            var chatRooms = await _chatRoomRepository.GetAllAsync();
+            var result = new List<ChatRoomResponseDto>();
+
+            foreach (var room in chatRooms)
+            {
+                result.Add(await MapToResponseDto(room));
+            }
+
+            return result;
+        }
+
+        public async Task<int> GetTotalRoomsCountAsync()
+        {
+            return await _chatRoomRepository.GetTotalCountAsync();
+        }
+
+        public async Task<int> GetActiveRoomsCountAsync()
+        {
+            return await _chatRoomRepository.GetActiveCountAsync();
+        }
     }
 } 

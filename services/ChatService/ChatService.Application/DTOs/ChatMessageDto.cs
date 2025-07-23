@@ -8,7 +8,7 @@ namespace ChatService.Application.DTOs
         [Required]
         public string RoomId { get; set; } = string.Empty;
         
-        [Required]
+        // SenderUserId will be set by the controller from JWT token, not required from client
         public string SenderUserId { get; set; } = string.Empty;
         
         [Required]

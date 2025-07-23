@@ -11,7 +11,30 @@ public class NotificationHub : Hub
         if (!string.IsNullOrEmpty(userId))
         {
             await Groups.AddToGroupAsync(Context.ConnectionId, userId);
+            await Groups.AddToGroupAsync(Context.ConnectionId, $"User_{userId}");
         }
+
+        // Auto-join admin to Admins group if they are admin
+        var roleStr = Context.User?.FindFirst(ClaimTypes.Role)?.Value ?? 
+                     Context.User?.FindFirst("role")?.Value ?? 
+                     Context.User?.FindFirst("roles")?.Value;
+        
+        bool isAdmin = false;
+        if (int.TryParse(roleStr, out int role) && role == 0)
+        {
+            isAdmin = true;
+        }
+        else if (string.Equals(roleStr, "Admin", StringComparison.OrdinalIgnoreCase))
+        {
+            isAdmin = true;
+        }
+        
+        if (isAdmin)
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, "Admins");
+            Console.WriteLine($"[NotificationHub] Admin user {userId} auto-joined Admins group on connect");
+        }
+
         await base.OnConnectedAsync();
     }
 
@@ -21,7 +44,30 @@ public class NotificationHub : Hub
         if (!string.IsNullOrEmpty(userId))
         {
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, userId);
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"User_{userId}");
         }
+
+        // Remove admin from Admins group if they are admin
+        var roleStr = Context.User?.FindFirst(ClaimTypes.Role)?.Value ?? 
+                     Context.User?.FindFirst("role")?.Value ?? 
+                     Context.User?.FindFirst("roles")?.Value;
+        
+        bool isAdmin = false;
+        if (int.TryParse(roleStr, out int role) && role == 0)
+        {
+            isAdmin = true;
+        }
+        else if (string.Equals(roleStr, "Admin", StringComparison.OrdinalIgnoreCase))
+        {
+            isAdmin = true;
+        }
+        
+        if (isAdmin)
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, "Admins");
+            Console.WriteLine($"[NotificationHub] Admin user {userId} removed from Admins group on disconnect");
+        }
+
         await base.OnDisconnectedAsync(exception);
     }
 
