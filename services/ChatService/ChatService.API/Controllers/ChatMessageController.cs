@@ -300,6 +300,32 @@ namespace ChatService.API.Controllers
 
                 Console.WriteLine($"[AI Chat] User {chatUser.UserId} asking: {request.Question}");
 
+                // Lưu câu hỏi của user vào database (nếu có roomId)
+                if (!string.IsNullOrEmpty(request.RoomId))
+                {
+                    var userMessageDto = new CreateMessageDto
+                    {
+                        RoomId = request.RoomId,
+                        SenderUserId = chatUser.UserId, // User's ID
+                        Content = request.Question,
+                        Type = 0 // Text message type
+                    };
+
+                    try
+                    {
+                        var userMessage = await _chatMessageService.SendMessageAsync(userMessageDto);
+                        
+                        // Broadcast user question qua SignalR cho real-time update
+                        await _chatHubContext.Clients.Group(request.RoomId).SendAsync("ReceiveMessage", userMessage);
+                        Console.WriteLine($"[AI Chat] User message saved and broadcasted to room {request.RoomId}");
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[AI Chat] Warning: Could not save user message to room: {ex.Message}");
+                        // Continue execution even if saving user message fails
+                    }
+                }
+
                 // Gọi AI service để xử lý câu hỏi với streaming support
                 var aiResponse = await _aiService.ProcessChatRequestAsync(request.Question, request.EventId);
 
@@ -310,7 +336,7 @@ namespace ChatService.API.Controllers
 
                 Console.WriteLine($"[AI Chat] AI Response received for user {chatUser.UserId} - Length: {aiResponse.Answer?.Length ?? 0}");
 
-                // Tạo tin nhắn từ AI bot trong phòng chat (nếu có roomId)
+                // Lưu tin nhắn AI response vào database (nếu có roomId)
                 if (!string.IsNullOrEmpty(request.RoomId))
                 {
                     var aiMessageDto = new CreateMessageDto
@@ -327,11 +353,11 @@ namespace ChatService.API.Controllers
                         
                         // Broadcast AI response qua SignalR cho real-time update
                         await _chatHubContext.Clients.Group(request.RoomId).SendAsync("ReceiveMessage", aiMessage);
-                        Console.WriteLine($"[AI Chat] AI message broadcasted to room {request.RoomId} via SignalR");
+                        Console.WriteLine($"[AI Chat] AI message saved and broadcasted to room {request.RoomId}");
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine($"[AI Chat] Warning: Could not send AI message to room: {ex.Message}");
+                        Console.WriteLine($"[AI Chat] Warning: Could not save AI message to room: {ex.Message}");
                         // Continue execution even if saving to chat fails
                     }
                 }
@@ -417,6 +443,30 @@ namespace ChatService.API.Controllers
                 // Send initial event
                 await WriteSSEEvent("start", new { message = "AI is processing your question...", userId = userId });
 
+                // Save user question to chat room first (if roomId provided)
+                if (!string.IsNullOrEmpty(request.RoomId))
+                {
+                    var userMessageDto = new CreateMessageDto
+                    {
+                        RoomId = request.RoomId,
+                        SenderUserId = userId, // User's ID
+                        Content = request.Question,
+                        Type = 0 // Text message type
+                    };
+
+                    try
+                    {
+                        var userMessage = await _chatMessageService.SendMessageAsync(userMessageDto);
+                        await _chatHubContext.Clients.Group(request.RoomId).SendAsync("ReceiveMessage", userMessage);
+                        
+                        await WriteSSEEvent("user_saved", new { message = "User question saved to chat room", roomId = request.RoomId });
+                    }
+                    catch (Exception ex)
+                    {
+                        await WriteSSEEvent("warning", new { message = $"Could not save user question: {ex.Message}" });
+                    }
+                }
+
                 // Process AI request
                 var aiResponse = await _aiService.ProcessChatRequestAsync(request.Question, request.EventId);
 
@@ -433,7 +483,7 @@ namespace ChatService.API.Controllers
                     timestamp = DateTime.UtcNow 
                 });
 
-                // Save message to chat room if roomId provided
+                // Save AI response to chat room if roomId provided
                 if (!string.IsNullOrEmpty(request.RoomId))
                 {
                     var aiMessageDto = new CreateMessageDto
@@ -449,11 +499,11 @@ namespace ChatService.API.Controllers
                         var aiMessage = await _chatMessageService.SendMessageAsync(aiMessageDto);
                         await _chatHubContext.Clients.Group(request.RoomId).SendAsync("ReceiveMessage", aiMessage);
                         
-                        await WriteSSEEvent("saved", new { message = "AI response saved to chat room", roomId = request.RoomId });
+                        await WriteSSEEvent("ai_saved", new { message = "AI response saved to chat room", roomId = request.RoomId });
                     }
                     catch (Exception ex)
                     {
-                        await WriteSSEEvent("warning", new { message = $"Could not save to chat room: {ex.Message}" });
+                        await WriteSSEEvent("warning", new { message = $"Could not save AI response to chat room: {ex.Message}" });
                     }
                 }
 
