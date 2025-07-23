@@ -60,7 +60,7 @@ builder.Services.AddAuthentication(options =>
 });
 
 // Đăng ký Infrastructure services (includes IFundRepository)
-builder.Services.AddInfrastructureServices();
+builder.Services.AddInfrastructureServices(builder.Configuration);
 
 // Đăng ký external services
 builder.Services.AddScoped<INotificationService, NotificationServiceImpl>();

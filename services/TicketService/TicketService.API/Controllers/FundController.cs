@@ -69,12 +69,11 @@ public class FundController : ControllerBase
 
     [HttpGet("event/{eventId}/transactions")]
     [Authorize(Roles = "Admin,EventManager")]
-    public async Task<ApiResponse<List<FundTransaction>>> GetFundTransactions(
-        Guid eventId, 
-        [FromQuery] int page = 1, 
-        [FromQuery] int pageSize = 20)
+    public async Task<ApiResponse<PaginatedResponseDto<FundTransaction>>> GetFundTransactions(
+        Guid eventId,
+        [FromQuery] PaginationRequestDto pagination)
     {
-        return await _fundService.GetFundTransactionsAsync(eventId, page, pageSize);
+        return await _fundService.GetFundTransactionsAsync(eventId, pagination);
     }
 
     // Withdrawal Operations
@@ -135,47 +134,42 @@ public class FundController : ControllerBase
 
     [HttpGet("pending-withdrawals")]
     [Authorize(Roles = "Admin")]
-    public async Task<ApiResponse<List<FundTransaction>>> GetPendingWithdrawals(
-        [FromQuery] int page = 1, 
-        [FromQuery] int pageSize = 20)
+    public async Task<ApiResponse<PaginatedResponseDto<FundTransaction>>> GetPendingWithdrawals(
+        [FromQuery] PaginationRequestDto pagination)
     {
-        return await _fundService.GetPendingWithdrawalsAsync(page, pageSize);
+        return await _fundService.GetPendingWithdrawalsAsync(pagination);
     }
 
     [HttpGet("pending-withdrawals-details")]
     [Authorize(Roles = "Admin")]
-    public async Task<ApiResponse<List<WithdrawalRequestDto>>> GetPendingWithdrawalsWithDetails(
-        [FromQuery] int page = 1, 
-        [FromQuery] int pageSize = 20)
+    public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetPendingWithdrawalsWithDetails(
+        [FromQuery] PaginationRequestDto pagination)
     {
-        return await _fundService.GetPendingWithdrawalsWithDetailsAsync(page, pageSize);
+        return await _fundService.GetPendingWithdrawalsWithDetailsAsync(pagination);
     }
 
     [HttpGet("processing-withdrawals-details")]
     [Authorize(Roles = "Admin")]
-    public async Task<ApiResponse<List<WithdrawalRequestDto>>> GetProcessingWithdrawalsWithDetails(
-        [FromQuery] int page = 1, 
-        [FromQuery] int pageSize = 20)
+    public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetProcessingWithdrawalsWithDetails(
+        [FromQuery] PaginationRequestDto pagination)
     {
-        return await _fundService.GetProcessingWithdrawalsWithDetailsAsync(page, pageSize);
+        return await _fundService.GetProcessingWithdrawalsWithDetailsAsync(pagination);
     }
 
     [HttpGet("all-withdrawal-requests-details")]
     [Authorize(Roles = "Admin")]
-    public async Task<ApiResponse<List<WithdrawalRequestDto>>> GetAllWithdrawalRequestsWithDetails(
-        [FromQuery] int page = 1, 
-        [FromQuery] int pageSize = 20)
+    public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetAllWithdrawalRequestsWithDetails(
+        [FromQuery] PaginationRequestDto pagination)
     {
-        return await _fundService.GetAllWithdrawalRequestsWithDetailsAsync(page, pageSize);
+        return await _fundService.GetAllWithdrawalRequestsWithDetailsAsync(pagination);
     }
 
     [HttpGet("all")]
     [Authorize(Roles = "Admin")]
-    public async Task<ApiResponse<List<EventFund>>> GetAllEventFunds(
-        [FromQuery] int page = 1, 
-        [FromQuery] int pageSize = 20)
+    public async Task<ApiResponse<PaginatedResponseDto<EventFund>>> GetAllEventFunds(
+        [FromQuery] PaginationRequestDto pagination)
     {
-        return await _fundService.GetAllEventFundsAsync(page, pageSize);
+        return await _fundService.GetAllEventFundsAsync(pagination);
     }
 
     [HttpPut("event/{eventId}/platform-fee")]
@@ -197,6 +191,35 @@ public class FundController : ControllerBase
     public async Task<ApiResponse<PlatformStatisticsDto>> GetPlatformStatistics()
     {
         return await _fundService.GetPlatformStatisticsAsync();
+    }
+
+    [HttpGet("successful-withdrawals-details")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetSuccessfulWithdrawalsWithDetails(
+        [FromQuery] PaginationRequestDto pagination)
+    {
+        return await _fundService.GetSuccessfulWithdrawalsWithDetailsAsync(pagination);
+    }
+
+    [HttpGet("withdrawals-by-user/{userId}")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetWithdrawalsByUserId(Guid userId, [FromQuery] PaginationRequestDto pagination)
+    {
+        return await _fundService.GetWithdrawalsByUserIdAsync(userId, pagination);
+    }
+
+    [HttpGet("withdrawals-by-event/{eventId}")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetWithdrawalsByEventId(Guid eventId, [FromQuery] PaginationRequestDto pagination)
+    {
+        return await _fundService.GetWithdrawalsByEventIdAsync(eventId, pagination);
+    }
+
+    [HttpGet("by-user/{userId}")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ApiResponse<PaginatedResponseDto<EventFund>>> GetFundsByUserId(Guid userId, [FromQuery] PaginationRequestDto pagination)
+    {
+        return await _fundService.GetFundsByUserIdAsync(userId, pagination);
     }
 }
 

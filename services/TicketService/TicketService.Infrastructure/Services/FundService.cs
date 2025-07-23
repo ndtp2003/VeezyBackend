@@ -707,118 +707,239 @@ public class FundService : IFundService
         }
     }
 
-    public async Task<ApiResponse<List<FundTransaction>>> GetFundTransactionsAsync(Guid eventId, int page = 1, int pageSize = 20)
+    public async Task<ApiResponse<PaginatedResponseDto<FundTransaction>>> GetFundTransactionsAsync(Guid eventId, PaginationRequestDto pagination)
     {
         try
         {
-            var skip = (page - 1) * pageSize;
-            
+            var skip = (pagination.PageNumber - 1) * pagination.PageSize;
             var transactions = await _mongoDbContext.FundTransactions
                 .Find(t => t.EventId == eventId)
                 .SortByDescending(t => t.CreatedAt)
                 .Skip(skip)
-                .Limit(pageSize)
+                .Limit(pagination.PageSize)
                 .ToListAsync();
-
-            return ApiResponse<List<FundTransaction>>.Succeed(transactions);
+            var totalCount = (int)await _mongoDbContext.FundTransactions.CountDocumentsAsync(t => t.EventId == eventId);
+            var response = new PaginatedResponseDto<FundTransaction>(transactions, pagination.PageNumber, pagination.PageSize, totalCount);
+            return ApiResponse<PaginatedResponseDto<FundTransaction>>.Succeed(response);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error getting fund transactions for EventId: {EventId}", eventId);
-            return ApiResponse<List<FundTransaction>>.Fail( "An error occurred while getting fund transactions");
+            return ApiResponse<PaginatedResponseDto<FundTransaction>>.Fail("An error occurred while getting fund transactions");
         }
     }
 
-            public async Task<ApiResponse<List<FundTransaction>>> GetPendingWithdrawalsAsync(int page = 1, int pageSize = 20)
+            public async Task<ApiResponse<PaginatedResponseDto<FundTransaction>>> GetPendingWithdrawalsAsync(PaginationRequestDto pagination)
         {
             try
             {
-                var skip = (page - 1) * pageSize;
+                var skip = (pagination.PageNumber - 1) * pagination.PageSize;
                 
+                var filter = Builders<FundTransaction>.Filter.And(
+                    Builders<FundTransaction>.Filter.Eq(t => t.TransactionType, TransactionType.Payout),
+                    Builders<FundTransaction>.Filter.Eq(t => t.TransactionStatus, TransactionStatus.Pending)
+                );
                 var transactions = await _mongoDbContext.FundTransactions
-                    .Find(t => t.TransactionType == TransactionType.Payout && t.TransactionStatus == TransactionStatus.Pending)
+                    .Find(filter)
                     .SortByDescending(t => t.CreatedAt)
                     .Skip(skip)
-                    .Limit(pageSize)
+                    .Limit(pagination.PageSize)
                     .ToListAsync();
-
-                return ApiResponse<List<FundTransaction>>.Succeed(transactions);
+                var totalCount = (int)await _mongoDbContext.FundTransactions.CountDocumentsAsync(filter);
+                var response = new PaginatedResponseDto<FundTransaction>(transactions, pagination.PageNumber, pagination.PageSize, totalCount);
+                return ApiResponse<PaginatedResponseDto<FundTransaction>>.Succeed(response);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting pending withdrawals");
-                return ApiResponse<List<FundTransaction>>.Fail( "An error occurred while getting pending withdrawals");
+                return ApiResponse<PaginatedResponseDto<FundTransaction>>.Fail( "An error occurred while getting pending withdrawals");
             }
         }
 
-        public async Task<ApiResponse<List<WithdrawalRequestDto>>> GetPendingWithdrawalsWithDetailsAsync(int page = 1, int pageSize = 20)
+        public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetPendingWithdrawalsWithDetailsAsync(PaginationRequestDto pagination)
         {
             try
             {
-                var skip = (page - 1) * pageSize;
+                var skip = (pagination.PageNumber - 1) * pagination.PageSize;
                 
+                var filter = Builders<FundTransaction>.Filter.And(
+                    Builders<FundTransaction>.Filter.Eq(t => t.TransactionType, TransactionType.Payout),
+                    Builders<FundTransaction>.Filter.Eq(t => t.TransactionStatus, TransactionStatus.Pending)
+                );
                 var transactions = await _mongoDbContext.FundTransactions
-                    .Find(t => t.TransactionType == TransactionType.Payout && t.TransactionStatus == TransactionStatus.Pending)
+                    .Find(filter)
                     .SortByDescending(t => t.CreatedAt)
                     .Skip(skip)
-                    .Limit(pageSize)
+                    .Limit(pagination.PageSize)
                     .ToListAsync();
-
+                var totalCount = (int)await _mongoDbContext.FundTransactions.CountDocumentsAsync(filter);
                 var withdrawalRequests = await ConvertToWithdrawalRequestDtos(transactions);
-                return ApiResponse<List<WithdrawalRequestDto>>.Succeed(withdrawalRequests);
+                var response = new PaginatedResponseDto<WithdrawalRequestDto>(withdrawalRequests, pagination.PageNumber, pagination.PageSize, totalCount);
+                return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Succeed(response);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting pending withdrawals with details");
-                return ApiResponse<List<WithdrawalRequestDto>>.Fail( "An error occurred while getting pending withdrawals with details");
+                return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Fail( "An error occurred while getting pending withdrawals with details");
             }
         }
 
-        public async Task<ApiResponse<List<WithdrawalRequestDto>>> GetProcessingWithdrawalsWithDetailsAsync(int page = 1, int pageSize = 20)
+        public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetProcessingWithdrawalsWithDetailsAsync(PaginationRequestDto pagination)
         {
             try
             {
-                var skip = (page - 1) * pageSize;
+                var skip = (pagination.PageNumber - 1) * pagination.PageSize;
                 
+                var filter = Builders<FundTransaction>.Filter.And(
+                    Builders<FundTransaction>.Filter.Eq(t => t.TransactionType, TransactionType.Payout),
+                    Builders<FundTransaction>.Filter.Eq(t => t.TransactionStatus, TransactionStatus.Processing)
+                );
                 var transactions = await _mongoDbContext.FundTransactions
-                    .Find(t => t.TransactionType == TransactionType.Payout && t.TransactionStatus == TransactionStatus.Processing)
+                    .Find(filter)
                     .SortByDescending(t => t.CreatedAt)
                     .Skip(skip)
-                    .Limit(pageSize)
+                    .Limit(pagination.PageSize)
                     .ToListAsync();
-
+                var totalCount = (int)await _mongoDbContext.FundTransactions.CountDocumentsAsync(filter);
                 var withdrawalRequests = await ConvertToWithdrawalRequestDtos(transactions);
-                return ApiResponse<List<WithdrawalRequestDto>>.Succeed(withdrawalRequests);
+                var response = new PaginatedResponseDto<WithdrawalRequestDto>(withdrawalRequests, pagination.PageNumber, pagination.PageSize, totalCount);
+                return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Succeed(response);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting processing withdrawals with details");
-                return ApiResponse<List<WithdrawalRequestDto>>.Fail( "An error occurred while getting processing withdrawals with details");
+                return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Fail( "An error occurred while getting processing withdrawals with details");
             }
         }
 
-        public async Task<ApiResponse<List<WithdrawalRequestDto>>> GetAllWithdrawalRequestsWithDetailsAsync(int page = 1, int pageSize = 20)
+        public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetSuccessfulWithdrawalsWithDetailsAsync(PaginationRequestDto pagination)
         {
             try
             {
-                var skip = (page - 1) * pageSize;
-                
+                var skip = (pagination.PageNumber - 1) * pagination.PageSize;
+                var filter = Builders<FundTransaction>.Filter.And(
+                    Builders<FundTransaction>.Filter.Eq(t => t.TransactionType, TransactionType.Payout),
+                    Builders<FundTransaction>.Filter.Eq(t => t.TransactionStatus, TransactionStatus.Paid)
+                );
                 var transactions = await _mongoDbContext.FundTransactions
-                    .Find(t => t.TransactionType == TransactionType.Payout)
+                    .Find(filter)
                     .SortByDescending(t => t.CreatedAt)
                     .Skip(skip)
-                    .Limit(pageSize)
+                    .Limit(pagination.PageSize)
                     .ToListAsync();
-
+                var totalCount = (int)await _mongoDbContext.FundTransactions.CountDocumentsAsync(filter);
                 var withdrawalRequests = await ConvertToWithdrawalRequestDtos(transactions);
-                return ApiResponse<List<WithdrawalRequestDto>>.Succeed(withdrawalRequests);
+                var response = new PaginatedResponseDto<WithdrawalRequestDto>(withdrawalRequests, pagination.PageNumber, pagination.PageSize, totalCount);
+                return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Succeed(response);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting successful withdrawals with details");
+                return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Fail("An error occurred while getting successful withdrawals with details");
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetAllWithdrawalRequestsWithDetailsAsync(PaginationRequestDto pagination)
+        {
+            try
+            {
+                var skip = (pagination.PageNumber - 1) * pagination.PageSize;
+                
+                var filter = Builders<FundTransaction>.Filter.Eq(t => t.TransactionType, TransactionType.Payout);
+                var transactions = await _mongoDbContext.FundTransactions
+                    .Find(filter)
+                    .SortByDescending(t => t.CreatedAt)
+                    .Skip(skip)
+                    .Limit(pagination.PageSize)
+                    .ToListAsync();
+                var totalCount = (int)await _mongoDbContext.FundTransactions.CountDocumentsAsync(filter);
+                var withdrawalRequests = await ConvertToWithdrawalRequestDtos(transactions);
+                var response = new PaginatedResponseDto<WithdrawalRequestDto>(withdrawalRequests, pagination.PageNumber, pagination.PageSize, totalCount);
+                return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Succeed(response);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting all withdrawal requests with details");
-                return ApiResponse<List<WithdrawalRequestDto>>.Fail( "An error occurred while getting all withdrawal requests with details");
+                return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Fail( "An error occurred while getting all withdrawal requests with details");
             }
         }
+
+        public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetWithdrawalsByUserIdAsync(Guid userId, PaginationRequestDto pagination)
+        {
+            try
+            {
+                var skip = (pagination.PageNumber - 1) * pagination.PageSize;
+                var filter = Builders<FundTransaction>.Filter.And(
+                    Builders<FundTransaction>.Filter.Eq(t => t.TransactionType, TransactionType.Payout),
+                    Builders<FundTransaction>.Filter.Eq(t => t.InitiatedBy, userId)
+                );
+                var transactions = await _mongoDbContext.FundTransactions
+                    .Find(filter)
+                    .SortByDescending(t => t.CreatedAt)
+                    .Skip(skip)
+                    .Limit(pagination.PageSize)
+                    .ToListAsync();
+                var totalCount = (int)await _mongoDbContext.FundTransactions.CountDocumentsAsync(filter);
+                var withdrawalRequests = await ConvertToWithdrawalRequestDtos(transactions);
+                var response = new PaginatedResponseDto<WithdrawalRequestDto>(withdrawalRequests, pagination.PageNumber, pagination.PageSize, totalCount);
+                return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Succeed(response);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting withdrawals by userId");
+                return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Fail("An error occurred while getting withdrawals by userId");
+            }
+        }
+
+    public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetWithdrawalsByEventIdAsync(Guid eventId, PaginationRequestDto pagination)
+    {
+        try
+        {
+            var skip = (pagination.PageNumber - 1) * pagination.PageSize;
+            var filter = Builders<FundTransaction>.Filter.And(
+                Builders<FundTransaction>.Filter.Eq(t => t.TransactionType, TransactionType.Payout),
+                Builders<FundTransaction>.Filter.Eq(t => t.EventId, eventId)
+            );
+            var transactions = await _mongoDbContext.FundTransactions
+                .Find(filter)
+                .SortByDescending(t => t.CreatedAt)
+                .Skip(skip)
+                .Limit(pagination.PageSize)
+                .ToListAsync();
+            var totalCount = (int)await _mongoDbContext.FundTransactions.CountDocumentsAsync(filter);
+            var withdrawalRequests = await ConvertToWithdrawalRequestDtos(transactions);
+            var response = new PaginatedResponseDto<WithdrawalRequestDto>(withdrawalRequests, pagination.PageNumber, pagination.PageSize, totalCount);
+            return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Succeed(response);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error getting withdrawals by eventId");
+            return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Fail("An error occurred while getting withdrawals by eventId");
+        }
+    }
+
+    public async Task<ApiResponse<PaginatedResponseDto<EventFund>>> GetFundsByUserIdAsync(Guid userId, PaginationRequestDto pagination)
+    {
+        try
+        {
+            var skip = (pagination.PageNumber - 1) * pagination.PageSize;
+            var filter = Builders<EventFund>.Filter.Eq(f => f.EventManagerId, userId);
+            var funds = await _mongoDbContext.EventFunds
+                .Find(filter)
+                .SortByDescending(f => f.CreatedAt)
+                .Skip(skip)
+                .Limit(pagination.PageSize)
+                .ToListAsync();
+            var totalCount = (int)await _mongoDbContext.EventFunds.CountDocumentsAsync(filter);
+            var response = new PaginatedResponseDto<EventFund>(funds, pagination.PageNumber, pagination.PageSize, totalCount);
+            return ApiResponse<PaginatedResponseDto<EventFund>>.Succeed(response);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error getting funds by userId");
+            return ApiResponse<PaginatedResponseDto<EventFund>>.Fail("An error occurred while getting funds by userId");
+        }
+    }
 
         private async Task<List<WithdrawalRequestDto>> ConvertToWithdrawalRequestDtos(List<FundTransaction> transactions)
         {
@@ -886,25 +1007,25 @@ public class FundService : IFundService
             return withdrawalRequests;
         }
 
-    public async Task<ApiResponse<List<EventFund>>> GetAllEventFundsAsync(int page = 1, int pageSize = 20)
+    public async Task<ApiResponse<PaginatedResponseDto<EventFund>>> GetAllEventFundsAsync(PaginationRequestDto pagination)
     {
         try
         {
-            var skip = (page - 1) * pageSize;
-            
+            var skip = (pagination.PageNumber - 1) * pagination.PageSize;
             var funds = await _mongoDbContext.EventFunds
                 .Find(Builders<EventFund>.Filter.Empty)
                 .SortByDescending(f => f.CreatedAt)
                 .Skip(skip)
-                .Limit(pageSize)
+                .Limit(pagination.PageSize)
                 .ToListAsync();
-
-            return ApiResponse<List<EventFund>>.Succeed(funds);
+            var totalCount = (int)await _mongoDbContext.EventFunds.CountDocumentsAsync(Builders<EventFund>.Filter.Empty);
+            var response = new PaginatedResponseDto<EventFund>(funds, pagination.PageNumber, pagination.PageSize, totalCount);
+            return ApiResponse<PaginatedResponseDto<EventFund>>.Succeed(response);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error getting all event funds");
-            return ApiResponse<List<EventFund>>.Fail( "An error occurred while getting all event funds");
+            return ApiResponse<PaginatedResponseDto<EventFund>>.Fail( "An error occurred while getting all event funds");
         }
     }
 

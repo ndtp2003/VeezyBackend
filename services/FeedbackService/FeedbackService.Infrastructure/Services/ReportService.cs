@@ -123,11 +123,12 @@ namespace FeedbackService.Infrastructure.Services
             }
         }
 
-        public async Task<ApiResponse<List<ReportResponseDto>>> GetReportsByTargetIdAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType)
+        public async Task<ApiResponse<List<ReportResponseDto>>> GetReportsByTargetIdAsync(string targetId, SharedPref.Enums.ReportTargetType targetType)
         {
             try
             {
-                var reports = await _reportRepository.GetReportsByTargetIdAsync(targetId, targetType);
+                var dbTargetType = (Data.Mongo.Entities.ReportTargetType)targetType;
+                var reports = await _reportRepository.GetReportsByTargetIdAsync(targetId, dbTargetType);
                 return ApiResponse<List<ReportResponseDto>>.Success(reports.Select(MapToReportResponseDto).ToList());
             }
             catch (Exception ex)
@@ -136,71 +137,98 @@ namespace FeedbackService.Infrastructure.Services
             }
         }
 
-        public async Task<ApiResponse<List<ReportResponseDto>>> GetReportsByReporterIdAsync(string reporterId)
+        public async Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetReportsByReporterIdAsync(string reporterId, PaginationRequestDto pagination)
         {
             try
             {
                 var reports = await _reportRepository.GetReportsByReporterIdAsync(reporterId);
-                return ApiResponse<List<ReportResponseDto>>.Success(reports.Select(MapToReportResponseDto).ToList());
+                var paginatedReports = reports
+                    .Skip((pagination.Page - 1) * pagination.PageSize)
+                    .Take(pagination.PageSize)
+                    .Select(MapToReportResponseDto)
+                    .ToList();
+                return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Success(
+                    new PaginatedResponseDto<ReportResponseDto>(paginatedReports, pagination.Page, pagination.PageSize, reports.Count));
             }
             catch (Exception ex)
             {
-                return ApiResponse<List<ReportResponseDto>>.Fail(500, "An error occurred while retrieving reports.");
+                return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Fail(500, "An error occurred while retrieving reports.");
             }
         }
 
-        public async Task<ApiResponse<List<ReportResponseDto>>> GetAllReportsAsync()
+        public async Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetAllReportsAsync(PaginationRequestDto pagination)
         {
             try
             {
                 var reports = await _reportRepository.GetAllReportsAsync();
-                return ApiResponse<List<ReportResponseDto>>.Success(reports.Select(MapToReportResponseDto).ToList());
+                var paginatedReports = reports
+                    .Skip((pagination.Page - 1) * pagination.PageSize)
+                    .Take(pagination.PageSize)
+                    .Select(MapToReportResponseDto)
+                    .ToList();
+                return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Success(
+                    new PaginatedResponseDto<ReportResponseDto>(paginatedReports, pagination.Page, pagination.PageSize, reports.Count));
             }
             catch (Exception ex)
             {
-                return ApiResponse<List<ReportResponseDto>>.Fail(500, "An error occurred while retrieving reports.");
+                return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Fail(500, "An error occurred while retrieving reports.");
             }
         }
 
-        public async Task<ApiResponse<List<ReportResponseDto>>> GetPendingReportsAsync()
+        public async Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetPendingReportsAsync(PaginationRequestDto pagination)
         {
             try
             {
                 var reports = await _reportRepository.GetReportsByStatusAsync(Data.Mongo.Entities.ReportStatus.Pending);
-                return ApiResponse<List<ReportResponseDto>>.Success(reports.Select(MapToReportResponseDto).ToList());
+                var paginatedReports = reports
+                    .Skip((pagination.Page - 1) * pagination.PageSize)
+                    .Take(pagination.PageSize)
+                    .Select(MapToReportResponseDto)
+                    .ToList();
+                return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Success(
+                    new PaginatedResponseDto<ReportResponseDto>(paginatedReports, pagination.Page, pagination.PageSize, reports.Count));
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error retrieving pending reports");
-                return ApiResponse<List<ReportResponseDto>>.Fail(500, "An error occurred while retrieving pending reports.");
+                return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Fail(500, "An error occurred while retrieving pending reports.");
             }
         }
 
-        public async Task<ApiResponse<List<ReportResponseDto>>> GetResolvedReportsAsync()
+        public async Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetResolvedReportsAsync(PaginationRequestDto pagination)
         {
             try
             {
                 var reports = await _reportRepository.GetReportsByStatusAsync(Data.Mongo.Entities.ReportStatus.Resolved);
-                return ApiResponse<List<ReportResponseDto>>.Success(reports.Select(MapToReportResponseDto).ToList());
+                var paginatedReports = reports
+                    .Skip((pagination.Page - 1) * pagination.PageSize)
+                    .Take(pagination.PageSize)
+                    .Select(MapToReportResponseDto)
+                    .ToList();
+                return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Success(
+                    new PaginatedResponseDto<ReportResponseDto>(paginatedReports, pagination.Page, pagination.PageSize, reports.Count));
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error retrieving resolved reports");
-                return ApiResponse<List<ReportResponseDto>>.Fail(500, "An error occurred while retrieving resolved reports.");
+                return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Fail(500, "An error occurred while retrieving resolved reports.");
             }
         }
 
-        public async Task<ApiResponse<List<ReportResponseDto>>> GetRejectedReportsAsync()
+        public async Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetRejectedReportsAsync(PaginationRequestDto pagination)
         {
             try
             {
                 var reports = await _reportRepository.GetReportsByStatusAsync(Data.Mongo.Entities.ReportStatus.Rejected);
-                return ApiResponse<List<ReportResponseDto>>.Success(reports.Select(MapToReportResponseDto).ToList());
+                var paginatedReports = reports
+                    .Skip((pagination.Page - 1) * pagination.PageSize)
+                    .Take(pagination.PageSize)
+                    .Select(MapToReportResponseDto)
+                    .ToList();
+                return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Success(
+                    new PaginatedResponseDto<ReportResponseDto>(paginatedReports, pagination.Page, pagination.PageSize, reports.Count));
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error retrieving rejected reports");
-                return ApiResponse<List<ReportResponseDto>>.Fail(500, "An error occurred while retrieving rejected reports.");
+                return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Fail(500, "An error occurred while retrieving rejected reports.");
             }
         }
 
@@ -265,11 +293,11 @@ namespace FeedbackService.Infrastructure.Services
             {
                 ReportId = report.ReportId,
                 TargetId = report.TargetId,
-                TargetType = report.TargetType,
+                TargetType = (SharedPref.Enums.ReportTargetType)report.TargetType,
                 ReporterId = report.ReporterId,
                 Reason = report.Reason,
                 Description = report.Description,
-                Status = report.Status,
+                Status = (SharedPref.Enums.ReportStatus)report.Status,
                 CreatedAt = report.CreatedAt,
                 UpdatedAt = report.UpdatedAt,
                 Note = report.Note

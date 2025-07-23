@@ -150,7 +150,7 @@ namespace FeedbackService.API.Controllers
         {
             try
             {
-                var result = await _reportService.GetReportsByTargetIdAsync(targetId, (Data.Mongo.Entities.ReportTargetType)targetType);
+                var result = await _reportService.GetReportsByTargetIdAsync(targetId, targetType);
                 return Ok(result);
             }
             catch (Exception ex)
@@ -162,7 +162,7 @@ namespace FeedbackService.API.Controllers
 
         [HttpGet("my-reports")]
         [Authorize]
-        public async Task<IActionResult> GetMyReports()
+        public async Task<IActionResult> GetMyReports([FromQuery] PaginationRequestDto pagination)
         {
             try
             {
@@ -172,7 +172,7 @@ namespace FeedbackService.API.Controllers
                     return Unauthorized();
                 }
 
-                var result = await _reportService.GetReportsByReporterIdAsync(reporterId);
+                var result = await _reportService.GetReportsByReporterIdAsync(reporterId, pagination);
                 return Ok(result);
             }
             catch (Exception ex)
@@ -182,66 +182,62 @@ namespace FeedbackService.API.Controllers
             }
         }
 
-        [HttpGet]
+        [HttpGet("allReports")]
         [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> GetAllReports()
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<ReportResponseDto>>>> GetAllReports([FromQuery] PaginationRequestDto pagination)
         {
             try
             {
-                var result = await _reportService.GetAllReportsAsync();
+                var result = await _reportService.GetAllReportsAsync(pagination);
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[GetAllReports] Error occurred while retrieving reports");
                 return StatusCode(500, "An error occurred while retrieving reports");
             }
         }
 
         [HttpGet("pending")]
         [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> GetPendingReports()
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<ReportResponseDto>>>> GetPendingReports([FromQuery] PaginationRequestDto pagination)
         {
             try
             {
-                var result = await _reportService.GetPendingReportsAsync();
+                var result = await _reportService.GetPendingReportsAsync(pagination);
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[GetPendingReports] Error occurred while retrieving pending reports");
                 return StatusCode(500, "An error occurred while retrieving reports");
             }
         }
 
         [HttpGet("resolved")]
         [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> GetResolvedReports()
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<ReportResponseDto>>>> GetResolvedReports([FromQuery] PaginationRequestDto pagination)
         {
             try
             {
-                var result = await _reportService.GetResolvedReportsAsync();
+                var result = await _reportService.GetResolvedReportsAsync(pagination);
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[GetResolvedReports] Error occurred while retrieving resolved reports");
                 return StatusCode(500, "An error occurred while retrieving reports");
             }
         }
 
         [HttpGet("rejected")]
         [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> GetRejectedReports()
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<ReportResponseDto>>>> GetRejectedReports([FromQuery] PaginationRequestDto pagination)
         {
             try
             {
-                var result = await _reportService.GetRejectedReportsAsync();
+                var result = await _reportService.GetRejectedReportsAsync(pagination);
                 return Ok(result);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[GetRejectedReports] Error occurred while retrieving rejected reports");
                 return StatusCode(500, "An error occurred while retrieving reports");
             }
         }
@@ -287,7 +283,7 @@ namespace FeedbackService.API.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> GetEventReports()
         {
-            var result = await _reportService.GetReportsByTargetIdAsync(string.Empty, Data.Mongo.Entities.ReportTargetType.Event);
+            var result = await _reportService.GetReportsByTargetIdAsync(string.Empty, SharedPref.Enums.ReportTargetType.Event);
             return Ok(result);
         }
 
@@ -295,7 +291,7 @@ namespace FeedbackService.API.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> GetCommentReports()
         {
-            var result = await _reportService.GetReportsByTargetIdAsync(string.Empty, Data.Mongo.Entities.ReportTargetType.Comment);
+            var result = await _reportService.GetReportsByTargetIdAsync(string.Empty, SharedPref.Enums.ReportTargetType.Comment);
             return Ok(result);
         }
 
@@ -303,7 +299,7 @@ namespace FeedbackService.API.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> GetNewsReports()
         {
-            var result = await _reportService.GetReportsByTargetIdAsync(string.Empty, Data.Mongo.Entities.ReportTargetType.News);
+            var result = await _reportService.GetReportsByTargetIdAsync(string.Empty, SharedPref.Enums.ReportTargetType.News);
             return Ok(result);
         }
 
@@ -311,7 +307,7 @@ namespace FeedbackService.API.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> GetEventManagerReports()
         {
-            var result = await _reportService.GetReportsByTargetIdAsync(string.Empty, Data.Mongo.Entities.ReportTargetType.EventManager);
+            var result = await _reportService.GetReportsByTargetIdAsync(string.Empty, SharedPref.Enums.ReportTargetType.EventManager);
             return Ok(result);
         }
 

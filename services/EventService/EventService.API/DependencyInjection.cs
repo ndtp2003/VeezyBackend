@@ -5,10 +5,10 @@ namespace EventService.API
 {
     public static class DependencyInjection
     {
-        public static IServiceCollection AddApiServices(this IServiceCollection services)
+        public static IServiceCollection AddApiServices(this IServiceCollection services, IConfiguration configuration)
         {
             // Đăng ký các service từ Infrastructure
-            services.AddInfrastructureServices();
+            services.AddInfrastructureServices(configuration);
             return services;
         }
     }

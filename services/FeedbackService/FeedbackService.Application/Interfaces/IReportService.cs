@@ -13,14 +13,14 @@ namespace FeedbackService.Application.Interfaces
         Task<ApiResponse<ReportResponseDto>> ReportNewsAsync(Guid newsId, ReportDto reportDto, string reporterId);
         
         // Get reports methods
-        Task<ApiResponse<List<ReportResponseDto>>> GetReportsByTargetIdAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType);
-        Task<ApiResponse<List<ReportResponseDto>>> GetReportsByReporterIdAsync(string reporterId);
-        Task<ApiResponse<List<ReportResponseDto>>> GetAllReportsAsync();
-        Task<ApiResponse<List<ReportResponseDto>>> GetPendingReportsAsync();
-        Task<ApiResponse<List<ReportResponseDto>>> GetResolvedReportsAsync();
-        Task<ApiResponse<List<ReportResponseDto>>> GetRejectedReportsAsync();
+        Task<ApiResponse<List<ReportResponseDto>>> GetReportsByTargetIdAsync(string targetId, SharedPref.Enums.ReportTargetType targetType);
+        Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetAllReportsAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetPendingReportsAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetResolvedReportsAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetRejectedReportsAsync(PaginationRequestDto pagination);
         Task<ApiResponse<ReportResponseDto>> ResolveReportAsync(Guid reportId, string note);
         Task<ApiResponse<ReportResponseDto>> RejectReportAsync(Guid reportId, string note);
         Task<ApiResponse<bool>> DeleteReportAsync(Guid reportId, string userId, bool isAdmin);
+        Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetReportsByReporterIdAsync(string reporterId, PaginationRequestDto pagination);
     }
 } 

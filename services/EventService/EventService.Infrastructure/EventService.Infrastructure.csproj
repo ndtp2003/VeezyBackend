@@ -27,6 +27,7 @@
     <ProjectReference Include="..\..\..\building-blocks\Data.Postgre\Data.Postgre.csproj" />
     <ProjectReference Include="..\..\..\building-blocks\SharedPref\SharedPref.csproj" />
     <ProjectReference Include="..\..\NotificationService\NotificationService.Application\NotificationService.Application.csproj" />
+    <ProjectReference Include="..\..\NotificationService\NotificationService.Infrastructure\NotificationService.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

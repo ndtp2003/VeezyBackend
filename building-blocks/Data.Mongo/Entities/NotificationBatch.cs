@@ -44,6 +44,18 @@ namespace Data.Mongo.Entities
         [BsonIgnoreIfNull]
         public List<CustomNotification>? CustomNotifications { get; set; }
 
+        [BsonElement("senderId")]
+        [BsonIgnoreIfNull]
+        public string? SenderId { get; set; }
+
+        [BsonElement("senderName")]
+        [BsonIgnoreIfNull]
+        public string? SenderName { get; set; }
+
+        [BsonElement("userIds")]
+        [BsonIgnoreIfNull]
+        public List<string>? UserIds { get; set; }
+
         [BsonElement("createdAt")]
         public DateTime CreatedAt { get; set; }
 

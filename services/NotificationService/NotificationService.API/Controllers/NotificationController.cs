@@ -19,6 +19,19 @@ namespace NotificationService.API.Controllers
             _notificationService = notificationService;
         }
 
+        private (string? senderId, string? senderName) GetSenderInfo()
+        {
+            var account = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(account))
+            {
+                return (null, null);
+            }
+            var accountId = account.ToString();
+            var user = _notificationService.GetUserByAccountId(accountId).Result;
+            if (user == null) return (null, null);
+            return (user.Value.UserId, user.Value.FullName);
+        }
+
         [HttpGet("user/{userId}")]
         [Authorize]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NotificationResponseDto>>>> GetUserNotifications(
@@ -71,6 +84,123 @@ namespace NotificationService.API.Controllers
             {
                 return StatusCode(result.Code, result);
             }
+            return Ok(result);
+        }
+
+        // Model cho request gửi thông báo theo vai trò
+        public class SendNotificationByRolesRequest
+        {
+            public string Title { get; set; } = string.Empty;
+            public string Message { get; set; } = string.Empty;
+            public List<int>? Roles { get; set; } = new(); // List<int> theo enum Role
+            public bool SendEmail { get; set; } = false;
+        }
+
+        [HttpPost("roles")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<string>>> SendNotificationByRoles([FromBody] SendNotificationByRolesRequest request)
+        {
+            var userIds = await _notificationService.GetUserIdsByRolesAsync(request.Roles);
+            if (!userIds.Any())
+                return Ok(ApiResponse<string>.Success("", "No users found for the selected roles"));
+            var (senderId, senderName) = GetSenderInfo();
+            var result = await _notificationService.QueueNotificationBatchAsync(
+                userIds,
+                request.Title,
+                request.Message,
+                SharedPref.Enums.NotificationType.Other,
+                senderId,
+                senderName,
+                200
+            );
+            return Ok(result);
+        }
+
+        // Model cho request gửi thông báo cho các vai trò trong event
+        public class SendNotificationByEventAttendanceRequest
+        {
+            public string EventId { get; set; } = string.Empty;
+            public string Title { get; set; } = string.Empty;
+            public string Message { get; set; } = string.Empty;
+            public List<int>? Roles { get; set; } = new(); // List<int> theo enum Role
+            public bool SendEmail { get; set; } = false;
+        }
+
+        [HttpPost("event-attendance")]
+        [Authorize]
+        public async Task<ActionResult<ApiResponse<string>>> SendNotificationByEventAttendance([FromBody] SendNotificationByEventAttendanceRequest request)
+        {
+            var userIds = await _notificationService.GetUserIdsByEventAttendanceAsync(request.EventId, request.Roles);
+            if (!userIds.Any())
+                return Ok(ApiResponse<string>.Success("", "No users found for the selected roles in this event"));
+            var (senderId, senderName) = GetSenderInfo();
+            var result = await _notificationService.QueueNotificationBatchAsync(
+                userIds,
+                request.Title,
+                request.Message,
+                SharedPref.Enums.NotificationType.Other,
+                senderId,
+                senderName,
+                200
+            );
+            return Ok(result);
+        }
+
+        // Model cho request gửi thông báo cho user follow event (wishlist)
+        public class SendNotificationByEventWishlistRequest
+        {
+            public string EventId { get; set; } = string.Empty;
+            public string Title { get; set; } = string.Empty;
+            public string Message { get; set; } = string.Empty;
+            public bool SendEmail { get; set; } = false;
+        }
+
+        [HttpPost("event-wishlist")]
+        [Authorize]
+        public async Task<ActionResult<ApiResponse<string>>> SendNotificationByEventWishlist([FromBody] SendNotificationByEventWishlistRequest request)
+        {
+            var userIds = await _notificationService.GetUserIdsByEventWishlistAsync(request.EventId);
+            if (!userIds.Any())
+                return Ok(ApiResponse<string>.Success("", "No users found following this event"));
+            var (senderId, senderName) = GetSenderInfo();
+            var result = await _notificationService.QueueNotificationBatchAsync(
+                userIds,
+                request.Title,
+                request.Message,
+                SharedPref.Enums.NotificationType.Other,
+                senderId,
+                senderName,
+                200
+            );
+            return Ok(result);
+        }
+
+        // Model cho request gửi thông báo cho user follow event manager
+        public class SendNotificationByEventFollowersRequest
+        {
+            public string EventManagerId { get; set; } = string.Empty;
+            public string Title { get; set; } = string.Empty;
+            public string Message { get; set; } = string.Empty;
+            public bool SendEmail { get; set; } = false;
+        }
+
+        [HttpPost("event-followers")]
+        [Authorize]
+        public async Task<ActionResult<ApiResponse<string>>> SendNotificationByEventFollowers([FromBody] SendNotificationByEventFollowersRequest request)
+        {
+            var userIds = await _notificationService.GetUserIdsByEventFollowersAsync(request.EventManagerId);
+            if (!userIds.Any())
+                return Ok(ApiResponse<string>.Success("", "No users found following this event manager"));
+            var (senderId, senderName) = GetSenderInfo();
+            var result = await _notificationService.QueueNotificationBatchAsync(
+                userIds,
+                request.Title,
+                request.Message,
+                SharedPref.Enums.NotificationType.Other,
+                senderId,
+                senderName,
+                200
+            );
             return Ok(result);
         }
     }

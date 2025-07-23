@@ -63,6 +63,10 @@ namespace TicketService.Infrastructure
             // Register notification service  
             services.AddScoped<NotificationService.Application.Interfaces.INotificationService, NotificationService.Infrastructure.Services.NotificationServiceImpl>();
 
+            // Register notification email service
+            services.Configure<NotificationService.Infrastructure.Services.NotificationEmailSettings>(configuration.GetSection("EmailSettings"));
+            services.AddScoped<NotificationService.Infrastructure.Services.INotificationEmailService, NotificationService.Infrastructure.Services.EmailService>();
+
             // Register identity services required by notification service
             services.AddScoped<IFollowRepository, FollowRepository>();
 

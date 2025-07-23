@@ -7,5 +7,7 @@
         Review = 2,
         User = 3,
         Order = 4,
+        News = 5,
+        EventManager = 6
     }
 }

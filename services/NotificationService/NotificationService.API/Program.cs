@@ -10,6 +10,7 @@ using SharedPref.Hubs;
 using System.Text;
 using Data.Postgre;
 using IdentityService.Infrastructure.Services;
+using Microsoft.AspNetCore.SignalR;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -66,10 +67,22 @@ builder.Services.AddSignalR();
 builder.Services.AddScoped<IFollowRepository, FollowRepository>();
 
 // Add Notification Service
-builder.Services.AddScoped<INotificationService, NotificationServiceImpl>();
+builder.Services.AddScoped<INotificationService, NotificationServiceImpl>(provider =>
+    new NotificationServiceImpl(
+        provider.GetRequiredService<MongoDbContext>(),
+        provider.GetRequiredService<IHubContext<NotificationHub>>(),
+        provider.GetRequiredService<IFollowRepository>(),
+        provider,
+        provider.GetRequiredService<NotificationService.Infrastructure.Services.INotificationEmailService>()
+    )
+);
 
 // Add Admin Notification Service
 builder.Services.AddScoped<IAdminNotificationService, AdminNotificationService>();
+
+// Add Notification Email Service
+builder.Services.Configure<NotificationService.Infrastructure.Services.NotificationEmailSettings>(builder.Configuration.GetSection("EmailSettings"));
+builder.Services.AddScoped<NotificationService.Infrastructure.Services.INotificationEmailService, NotificationService.Infrastructure.Services.EmailService>();
 
 // Add JWT Authentication
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

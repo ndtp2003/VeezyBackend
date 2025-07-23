@@ -22,16 +22,20 @@ namespace TicketService.Application.Interfaces
         // Fund Balance & Statistics
         Task<ApiResponse<decimal>> GetAvailableBalanceAsync(Guid eventId);
         Task<ApiResponse<decimal>> GetTotalRevenueAsync(Guid eventId);
-        Task<ApiResponse<List<FundTransaction>>> GetFundTransactionsAsync(Guid eventId, int page = 1, int pageSize = 20);
-        Task<ApiResponse<List<FundTransaction>>> GetPendingWithdrawalsAsync(int page = 1, int pageSize = 20);
-        Task<ApiResponse<List<WithdrawalRequestDto>>> GetPendingWithdrawalsWithDetailsAsync(int page = 1, int pageSize = 20);
-        Task<ApiResponse<List<WithdrawalRequestDto>>> GetProcessingWithdrawalsWithDetailsAsync(int page = 1, int pageSize = 20);
-        Task<ApiResponse<List<WithdrawalRequestDto>>> GetAllWithdrawalRequestsWithDetailsAsync(int page = 1, int pageSize = 20);
+        Task<ApiResponse<PaginatedResponseDto<FundTransaction>>> GetFundTransactionsAsync(Guid eventId, PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<FundTransaction>>> GetPendingWithdrawalsAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetPendingWithdrawalsWithDetailsAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetProcessingWithdrawalsWithDetailsAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetAllWithdrawalRequestsWithDetailsAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetSuccessfulWithdrawalsWithDetailsAsync(PaginationRequestDto pagination);
         Task<ApiResponse<PlatformStatisticsDto>> GetPlatformStatisticsAsync();
 
         // Admin Operations
-        Task<ApiResponse<List<EventFund>>> GetAllEventFundsAsync(int page = 1, int pageSize = 20);
+        Task<ApiResponse<PaginatedResponseDto<EventFund>>> GetAllEventFundsAsync(PaginationRequestDto pagination);
         Task<ApiResponse<bool>> UpdatePlatformFeeRateAsync(Guid eventId, decimal newFeeRate);
         Task<ApiResponse<int>> EnableWithdrawalForCompletedEventsAsync(); // Auto-enable withdrawal for events that have ended
+        Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetWithdrawalsByUserIdAsync(Guid userId, PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetWithdrawalsByEventIdAsync(Guid eventId, PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<EventFund>>> GetFundsByUserIdAsync(Guid userId, PaginationRequestDto pagination);
     }
 } 

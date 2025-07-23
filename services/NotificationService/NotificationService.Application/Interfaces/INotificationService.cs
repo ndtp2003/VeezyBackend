@@ -64,12 +64,13 @@ namespace NotificationService.Application.Interfaces
             string? redirectUrl = null);
 
         // New methods for batch notification processing
-        Task<ApiResponse<string>> QueueNotificationBatchAsync(
+        Task<ApiResponse<List<string>>> QueueNotificationBatchAsync(
             IEnumerable<string> userIds,
             string title,
             string message,
             NotificationType notificationType,
-            string? redirectUrl = null,
+            string? senderId = null,
+            string? senderName = null,
             int batchSize = 100);
 
         Task<ApiResponse<string>> QueueCustomNotificationBatchAsync(
@@ -138,5 +139,14 @@ namespace NotificationService.Application.Interfaces
             string senderName,
             string messagePreview,
             string? redirectUrl = null);
+        Task<ApiResponse<bool>> SendNotificationByRolesAsync(string title, string message, List<int>? roles, bool sendEmail);
+        Task<ApiResponse<bool>> SendNotificationByEventAttendanceAsync(string eventId, string title, string message, List<int>? roles, bool sendEmail);
+        Task<ApiResponse<bool>> SendNotificationByEventWishlistAsync(string eventId, string title, string message, bool sendEmail);
+        Task<ApiResponse<bool>> SendNotificationByEventFollowersAsync(string eventManagerId, string title, string message, bool sendEmail);
+        Task<List<string>> GetUserIdsByRolesAsync(List<int>? roles);
+        Task<List<string>> GetUserIdsByEventAttendanceAsync(string eventId, List<int>? roles);
+        Task<List<string>> GetUserIdsByEventWishlistAsync(string eventId);
+        Task<List<string>> GetUserIdsByEventFollowersAsync(string eventManagerId);
+        Task<(string UserId, string FullName)?> GetUserByAccountId(string accountId);
     }
 } 

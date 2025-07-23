@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.SignalR;
 using SharedPref.Hubs;
 using IdentityService.Application.Interfaces;
 using System.Threading.Channels;
+using Microsoft.AspNetCore.Http;
+using System.Security.Claims;
 
 namespace NotificationService.Infrastructure.Services
 {
@@ -19,15 +21,22 @@ namespace NotificationService.Infrastructure.Services
         private readonly IFollowRepository _followRepository;
         private readonly Channel<NotificationBatch> _notificationQueue;
         private readonly SemaphoreSlim _processingLock = new SemaphoreSlim(1, 1);
+        private readonly IServiceProvider _serviceProvider;
+        private readonly INotificationEmailService _notificationEmailService;
+        private const int DefaultBatchSize = 200;
 
         public NotificationServiceImpl(
             MongoDbContext mongoDbContext,
             IHubContext<NotificationHub> hubContext,
-            IFollowRepository followRepository)
+            IFollowRepository followRepository,
+            IServiceProvider serviceProvider,
+            INotificationEmailService notificationEmailService)
         {
             _mongoDbContext = mongoDbContext;
             _hubContext = hubContext;
             _followRepository = followRepository;
+            _serviceProvider = serviceProvider;
+            _notificationEmailService = notificationEmailService;
             
             // Create an unbounded channel for notification batches
             _notificationQueue = Channel.CreateUnbounded<NotificationBatch>(new UnboundedChannelOptions 
@@ -498,49 +507,53 @@ namespace NotificationService.Infrastructure.Services
             }
         }
 
-        public async Task<ApiResponse<string>> QueueNotificationBatchAsync(
+        public async Task<ApiResponse<List<string>>> QueueNotificationBatchAsync(
             IEnumerable<string> userIds,
             string title,
             string message,
             NotificationType notificationType,
-            string? redirectUrl = null,
-            int batchSize = 100)
+            string? senderId = null,
+            string? senderName = null,
+            int batchSize = DefaultBatchSize)
         {
             try
             {
                 var distinctUserIds = userIds.Distinct().ToList();
                 if (!distinctUserIds.Any())
                 {
-                    return ApiResponse<string>.Success("", "No users to send notifications to");
+                    return ApiResponse<List<string>>.Success(new List<string>(), "No users to send notifications to");
                 }
 
-                var batch = new NotificationBatch
+                var batchIds = new List<string>();
+                var batches = distinctUserIds.Chunk(batchSize);
+                foreach (var userBatch in batches)
                 {
-                    BatchId = Guid.NewGuid().ToString(),
-                    Status = NotificationBatchStatus.Queued,
-                    TotalUsers = distinctUserIds.Count,
-                    ProcessedUsers = 0,
-                    FailedUsers = 0,
-                    BatchSize = batchSize,
-                    NotificationType = notificationType,
-                    Title = title,
-                    Message = message,
-                    RedirectUrl = redirectUrl,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                };
-
-                // Save batch information to database
-                await _mongoDbContext.NotificationBatches.InsertOneAsync(batch);
-
-                // Queue the batch for processing
-                await _notificationQueue.Writer.WriteAsync(batch);
-
-                return ApiResponse<string>.Success(batch.BatchId, "Notification batch queued successfully");
+                    var batch = new NotificationBatch
+                    {
+                        BatchId = Guid.NewGuid().ToString(),
+                        Status = NotificationBatchStatus.Queued,
+                        TotalUsers = userBatch.Count(),
+                        ProcessedUsers = 0,
+                        FailedUsers = 0,
+                        BatchSize = batchSize,
+                        NotificationType = notificationType,
+                        Title = title,
+                        Message = message,
+                        SenderId = senderId,
+                        SenderName = senderName,
+                        CreatedAt = DateTime.UtcNow,
+                        UpdatedAt = DateTime.UtcNow,
+                        UserIds = userBatch.ToList() // Thêm trường này vào NotificationBatch
+                    };
+                    await _mongoDbContext.NotificationBatches.InsertOneAsync(batch);
+                    await _notificationQueue.Writer.WriteAsync(batch);
+                    batchIds.Add(batch.BatchId);
+                }
+                return ApiResponse<List<string>>.Success(batchIds, batchIds.Count == 1 ? "Notification batch queued successfully" : $"{batchIds.Count} notification batches queued successfully");
             }
             catch (Exception ex)
             {
-                return ApiResponse<string>.Fail(500, $"Error queueing notification batch: {ex.Message}");
+                return ApiResponse<List<string>>.Fail(500, $"Error queueing notification batch: {ex.Message}");
             }
         }
 
@@ -548,7 +561,7 @@ namespace NotificationService.Infrastructure.Services
             IEnumerable<(string userId, string title, string message)> userNotifications,
             NotificationType notificationType,
             string? redirectUrl = null,
-            int batchSize = 100)
+            int batchSize = DefaultBatchSize)
         {
             try
             {
@@ -684,6 +697,8 @@ namespace NotificationService.Infrastructure.Services
                         NotificationType = batch.NotificationType,
                         IsRead = false,
                         RedirectUrl = batch.RedirectUrl,
+                        SenderId = batch.SenderId,
+                        SenderName = batch.SenderName,
                         CreatedAt = DateTime.UtcNow
                     };
 
@@ -743,7 +758,9 @@ namespace NotificationService.Infrastructure.Services
                         NotificationType = batch.NotificationType,
                         IsRead = false,
                         RedirectUrl = batch.RedirectUrl,
-                        CreatedAt = DateTime.UtcNow
+                        CreatedAt = DateTime.UtcNow,
+                        SenderId = batch.SenderId,
+                        SenderName = batch.SenderName
                     };
 
                     notifications.Add(notification);
@@ -782,10 +799,7 @@ namespace NotificationService.Infrastructure.Services
 
         private async Task<List<string>> GetUserIdsForBatchAsync(NotificationBatch batch)
         {
-            // This method should be implemented based on your specific requirements
-            // For example, you might want to get users from a specific group, role, etc.
-            // For now, we'll return an empty list
-            return new List<string>();
+            return batch.UserIds ?? new List<string>();
         }
 
         private async Task UpdateBatchStatusAsync(string batchId, NotificationBatchStatus status, string? error = null)
@@ -1251,6 +1265,361 @@ namespace NotificationService.Infrastructure.Services
             {
                 return ApiResponse<bool>.Fail(500, $"Error sending chat message notifications: {ex.Message}");
             }
+        }
+
+        public async Task<ApiResponse<bool>> SendNotificationByRolesAsync(string title, string message, List<int>? roles, bool sendEmail)
+        {
+            try
+            {
+                // Lấy danh sách account theo role
+                var accountFilter = roles == null || roles.Count == 0
+                    ? Builders<Data.Mongo.Entities.Account>.Filter.Empty
+                    : Builders<Data.Mongo.Entities.Account>.Filter.In(a => a.Role, roles.Select(r => (SharedPref.Enums.Role)r));
+                var accounts = await _mongoDbContext.Accounts.Find(accountFilter).ToListAsync();
+                if (accounts == null || accounts.Count == 0)
+                {
+                    return ApiResponse<bool>.Success(true, "No users found for the selected roles");
+                }
+                var accountIdToRole = accounts.ToDictionary(a => a.AccountId.ToString(), a => ((int)a.Role).ToString());
+                var accountIds = accounts.Select(a => a.AccountId.ToString()).ToList();
+                // Lấy user theo accountId
+                var users = await _mongoDbContext.Users.Find(u => accountIds.Contains(u.AccountId)).ToListAsync();
+                var userIdToEmail = users.ToDictionary(u => u.UserId.ToString(), u => u.Email);
+                var userIdToAccountId = users.ToDictionary(u => u.UserId.ToString(), u => u.AccountId);
+                // Lấy user config để kiểm tra ReceiveEmail
+                var userIds = users.Select(u => u.UserId.ToString()).ToList();
+                var userConfigs = await _mongoDbContext.UserConfigs.Find(uc => userIds.Contains(uc.UserId)).ToListAsync();
+                var userIdToReceiveEmail = userConfigs.ToDictionary(uc => uc.UserId, uc => uc.ReceiveEmail);
+                // Gửi notification hệ thống
+                var notifications = new List<Notification>();
+                var notificationTasks = new List<Task>();
+                foreach (var user in users)
+                {
+                    var notification = new Notification
+                    {
+                        NotificationId = Guid.NewGuid(),
+                        UserId = user.UserId.ToString(),
+                        NotificationTitle = title,
+                        NotificationMessage = message,
+                        NotificationType = NotificationType.Other,
+                        IsRead = false,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    notifications.Add(notification);
+                    notificationTasks.Add(_hubContext.Clients.Group($"User_{user.UserId}").SendAsync("ReceiveNotification", notification));
+                }
+                if (notifications.Any())
+                {
+                    await _mongoDbContext.Notifications.InsertManyAsync(notifications);
+                }
+                await Task.WhenAll(notificationTasks);
+                // Gửi email nếu cần
+                if (sendEmail)
+                {
+                    var emailTasks = new List<Task>();
+                    foreach (var user in users)
+                    {
+                        if (userIdToReceiveEmail.TryGetValue(user.UserId.ToString(), out var receiveEmail) && receiveEmail)
+                        {
+                            var email = user.Email;
+                            if (!string.IsNullOrEmpty(email))
+                            {
+                                var subject = title;
+                                var body = message;
+                                emailTasks.Add(_notificationEmailService.SendNotificationEmailAsync(email, subject, body));
+                            }
+                        }
+                    }
+                    await Task.WhenAll(emailTasks);
+                }
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error sending notification by roles: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> SendNotificationByEventAttendanceAsync(string eventId, string title, string message, List<int>? roles, bool sendEmail)
+        {
+            try
+            {
+                // Lấy danh sách attendance theo eventId và roles
+                var attendanceFilter = Builders<Data.Mongo.Entities.Attendance>.Filter.Eq(a => a.EventId, eventId);
+                if (roles != null && roles.Count > 0)
+                {
+                    attendanceFilter &= Builders<Data.Mongo.Entities.Attendance>.Filter.In(a => a.Role, roles.Select(r => (SharedPref.Enums.Role)r));
+                }
+                var attendances = await _mongoDbContext.Attendances.Find(attendanceFilter).ToListAsync();
+                if (attendances == null || attendances.Count == 0)
+                {
+                    return ApiResponse<bool>.Success(true, "No users found for the selected roles in this event");
+                }
+                var accountIds = attendances.Select(a => a.AccountId).ToList();
+                // Lấy user theo accountId
+                var users = await _mongoDbContext.Users.Find(u => accountIds.Contains(u.AccountId)).ToListAsync();
+                var userIds = users.Select(u => u.UserId.ToString()).ToList();
+                var userIdToEmail = users.ToDictionary(u => u.UserId.ToString(), u => u.Email);
+                // Lấy user config để kiểm tra ReceiveEmail
+                var userConfigs = await _mongoDbContext.UserConfigs.Find(uc => userIds.Contains(uc.UserId)).ToListAsync();
+                var userIdToReceiveEmail = userConfigs.ToDictionary(uc => uc.UserId, uc => uc.ReceiveEmail);
+                // Gửi notification hệ thống
+                var notifications = new List<Notification>();
+                var notificationTasks = new List<Task>();
+                foreach (var user in users)
+                {
+                    var notification = new Notification
+                    {
+                        NotificationId = Guid.NewGuid(),
+                        UserId = user.UserId.ToString(),
+                        NotificationTitle = title,
+                        NotificationMessage = message,
+                        NotificationType = NotificationType.Other,
+                        IsRead = false,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    notifications.Add(notification);
+                    notificationTasks.Add(_hubContext.Clients.Group($"User_{user.UserId}").SendAsync("ReceiveNotification", notification));
+                }
+                if (notifications.Any())
+                {
+                    await _mongoDbContext.Notifications.InsertManyAsync(notifications);
+                }
+                await Task.WhenAll(notificationTasks);
+                // Gửi email nếu cần
+                if (sendEmail)
+                {
+                    var emailTasks = new List<Task>();
+                    foreach (var user in users)
+                    {
+                        if (userIdToReceiveEmail.TryGetValue(user.UserId.ToString(), out var receiveEmail) && receiveEmail)
+                        {
+                            var email = user.Email;
+                            if (!string.IsNullOrEmpty(email))
+                            {
+                                var subject = title;
+                                var body = message;
+                                emailTasks.Add(_notificationEmailService.SendNotificationEmailAsync(email, subject, body));
+                            }
+                        }
+                    }
+                    await Task.WhenAll(emailTasks);
+                }
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error sending notification by event attendance: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> SendNotificationByEventWishlistAsync(string eventId, string title, string message, bool sendEmail)
+        {
+            try
+            {
+                // Chuyển eventId sang Guid
+                if (!Guid.TryParse(eventId, out var eventGuid))
+                {
+                    return ApiResponse<bool>.Fail(400, "Invalid eventId format");
+                }
+                // Lấy danh sách wishlist theo eventId
+                var wishlists = await _mongoDbContext.WishLists.Find(w => w.EventId == eventGuid).ToListAsync();
+                if (wishlists == null || wishlists.Count == 0)
+                {
+                    return ApiResponse<bool>.Success(true, "No users found following this event");
+                }
+                var userGuids = wishlists.Select(w => w.UserId).ToList();
+                // Lấy user theo userId
+                var users = await _mongoDbContext.Users.Find(u => userGuids.Contains(u.UserId)).ToListAsync();
+                var userIds = users.Select(u => u.UserId.ToString()).ToList();
+                var userIdToEmail = users.ToDictionary(u => u.UserId.ToString(), u => u.Email);
+                // Lấy user config để kiểm tra ReceiveEmail
+                var userConfigs = await _mongoDbContext.UserConfigs.Find(uc => userIds.Contains(uc.UserId)).ToListAsync();
+                var userIdToReceiveEmail = userConfigs.ToDictionary(uc => uc.UserId, uc => uc.ReceiveEmail);
+                // Gửi notification hệ thống
+                var notifications = new List<Notification>();
+                var notificationTasks = new List<Task>();
+                foreach (var user in users)
+                {
+                    var notification = new Notification
+                    {
+                        NotificationId = Guid.NewGuid(),
+                        UserId = user.UserId.ToString(),
+                        NotificationTitle = title,
+                        NotificationMessage = message,
+                        NotificationType = NotificationType.Other,
+                        IsRead = false,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    notifications.Add(notification);
+                    notificationTasks.Add(_hubContext.Clients.Group($"User_{user.UserId}").SendAsync("ReceiveNotification", notification));
+                }
+                if (notifications.Any())
+                {
+                    await _mongoDbContext.Notifications.InsertManyAsync(notifications);
+                }
+                await Task.WhenAll(notificationTasks);
+                // Gửi email nếu cần
+                if (sendEmail)
+                {
+                    var emailTasks = new List<Task>();
+                    foreach (var user in users)
+                    {
+                        if (userIdToReceiveEmail.TryGetValue(user.UserId.ToString(), out var receiveEmail) && receiveEmail)
+                        {
+                            var email = user.Email;
+                            if (!string.IsNullOrEmpty(email))
+                            {
+                                var subject = title;
+                                var body = message;
+                                emailTasks.Add(_notificationEmailService.SendNotificationEmailAsync(email, subject, body));
+                            }
+                        }
+                    }
+                    await Task.WhenAll(emailTasks);
+                }
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error sending notification by event wishlist: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<bool>> SendNotificationByEventFollowersAsync(string eventManagerId, string title, string message, bool sendEmail)
+        {
+            try
+            {
+                // Chuyển eventManagerId sang Guid
+                if (!Guid.TryParse(eventManagerId, out var eventManagerGuid))
+                {
+                    return ApiResponse<bool>.Fail(400, "Invalid eventManagerId format");
+                }
+                // Lấy danh sách follow theo followingId = eventManagerId
+                var follows = await _mongoDbContext.Follows.Find(f => f.FollowingId == eventManagerGuid && f.IsActive).ToListAsync();
+                if (follows == null || follows.Count == 0)
+                {
+                    return ApiResponse<bool>.Success(true, "No users found following this event manager");
+                }
+                var followerGuids = follows.Select(f => f.FollowerId).ToList();
+                // Lấy user theo userId
+                var users = await _mongoDbContext.Users.Find(u => followerGuids.Contains(u.UserId)).ToListAsync();
+                var userIds = users.Select(u => u.UserId.ToString()).ToList();
+                var userIdToEmail = users.ToDictionary(u => u.UserId.ToString(), u => u.Email);
+                // Lấy user config để kiểm tra ReceiveEmail
+                var userConfigs = await _mongoDbContext.UserConfigs.Find(uc => userIds.Contains(uc.UserId)).ToListAsync();
+                var userIdToReceiveEmail = userConfigs.ToDictionary(uc => uc.UserId, uc => uc.ReceiveEmail);
+                // Gửi notification hệ thống
+                var notifications = new List<Notification>();
+                var notificationTasks = new List<Task>();
+                foreach (var user in users)
+                {
+                    var notification = new Notification
+                    {
+                        NotificationId = Guid.NewGuid(),
+                        UserId = user.UserId.ToString(),
+                        NotificationTitle = title,
+                        NotificationMessage = message,
+                        NotificationType = NotificationType.Other,
+                        IsRead = false,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    notifications.Add(notification);
+                    notificationTasks.Add(_hubContext.Clients.Group($"User_{user.UserId}").SendAsync("ReceiveNotification", notification));
+                }
+                if (notifications.Any())
+                {
+                    await _mongoDbContext.Notifications.InsertManyAsync(notifications);
+                }
+                await Task.WhenAll(notificationTasks);
+                // Gửi email nếu cần
+                if (sendEmail)
+                {
+                    var emailTasks = new List<Task>();
+                    foreach (var user in users)
+                    {
+                        if (userIdToReceiveEmail.TryGetValue(user.UserId.ToString(), out var receiveEmail) && receiveEmail)
+                        {
+                            var email = user.Email;
+                            if (!string.IsNullOrEmpty(email))
+                            {
+                                var subject = title;
+                                var body = message;
+                                emailTasks.Add(_notificationEmailService.SendNotificationEmailAsync(email, subject, body));
+                            }
+                        }
+                    }
+                    await Task.WhenAll(emailTasks);
+                }
+                return ApiResponse<bool>.Success(true);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<bool>.Fail(500, $"Error sending notification by event followers: {ex.Message}");
+            }
+        }
+
+        public async Task<List<string>> GetUserIdsByRolesAsync(List<int>? roles)
+        {
+            var accountFilter = roles == null || roles.Count == 0
+                ? Builders<Data.Mongo.Entities.Account>.Filter.Empty
+                : Builders<Data.Mongo.Entities.Account>.Filter.In(a => a.Role, roles.Select(r => (SharedPref.Enums.Role)r));
+            var accounts = await _mongoDbContext.Accounts.Find(accountFilter).ToListAsync();
+            if (accounts == null || accounts.Count == 0) return new List<string>();
+            var accountIds = accounts.Select(a => a.AccountId.ToString()).ToList();
+            var users = await _mongoDbContext.Users.Find(u => accountIds.Contains(u.AccountId)).ToListAsync();
+            return users.Select(u => u.UserId.ToString()).ToList();
+        }
+
+        public async Task<List<string>> GetUserIdsByEventAttendanceAsync(string eventId, List<int>? roles)
+        {
+            var attendanceFilter = Builders<Data.Mongo.Entities.Attendance>.Filter.Eq(a => a.EventId, eventId);
+            if (roles != null && roles.Count > 0)
+            {
+                attendanceFilter &= Builders<Data.Mongo.Entities.Attendance>.Filter.In(a => a.Role, roles.Select(r => (SharedPref.Enums.Role)r));
+            }
+            var attendances = await _mongoDbContext.Attendances.Find(attendanceFilter).ToListAsync();
+            if (attendances == null || attendances.Count == 0) return new List<string>();
+            var accountIds = attendances.Select(a => a.AccountId).ToList();
+            var users = await _mongoDbContext.Users.Find(u => accountIds.Contains(u.AccountId)).ToListAsync();
+            return users.Select(u => u.UserId.ToString()).ToList();
+        }
+
+        public async Task<List<string>> GetUserIdsByEventWishlistAsync(string eventId)
+        {
+            if (!Guid.TryParse(eventId, out var eventGuid)) return new List<string>();
+            var wishlists = await _mongoDbContext.WishLists.Find(w => w.EventId == eventGuid).ToListAsync();
+            if (wishlists == null || wishlists.Count == 0) return new List<string>();
+            var userGuids = wishlists.Select(w => w.UserId).ToList();
+            var users = await _mongoDbContext.Users.Find(u => userGuids.Contains(u.UserId)).ToListAsync();
+            return users.Select(u => u.UserId.ToString()).ToList();
+        }
+
+        public async Task<List<string>> GetUserIdsByEventFollowersAsync(string eventManagerId)
+        {
+            if (!Guid.TryParse(eventManagerId, out var eventManagerGuid)) return new List<string>();
+            var follows = await _mongoDbContext.Follows.Find(f => f.FollowingId == eventManagerGuid && f.IsActive).ToListAsync();
+            if (follows == null || follows.Count == 0) return new List<string>();
+            var followerGuids = follows.Select(f => f.FollowerId).ToList();
+            var users = await _mongoDbContext.Users.Find(u => followerGuids.Contains(u.UserId)).ToListAsync();
+            return users.Select(u => u.UserId.ToString()).ToList();
+        }
+
+        // Helper: Lấy senderId và senderName từ HttpContext.User (AccountId), join sang User
+        private (string? senderId, string? senderName) GetSenderInfo(HttpContext httpContext)
+        {
+            var accountId = httpContext.User?.Claims?.FirstOrDefault(c => c.Type == "accountid")?.Value;
+            if (string.IsNullOrEmpty(accountId)) return (null, null);
+            var user = _mongoDbContext.Users.Find(u => u.AccountId == accountId).FirstOrDefault();
+            if (user == null) return (null, null);
+            return (user.UserId.ToString(), user.FullName);
+        }
+
+        public async Task<(string UserId, string FullName)?> GetUserByAccountId(string accountId)
+        {
+            var user = await _mongoDbContext.Users.Find(u => u.AccountId == accountId).FirstOrDefaultAsync();
+            if (user == null) return null;
+            return (user.UserId.ToString(), user.FullName);
         }
     }
 } 

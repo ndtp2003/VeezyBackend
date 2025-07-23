@@ -35,6 +35,14 @@ namespace Data.Mongo.Entities
         [BsonIgnoreIfNull]
         public string? Username { get; set; }
 
+        [BsonElement("senderId")]
+        [BsonIgnoreIfNull]
+        public string? SenderId { get; set; }
+
+        [BsonElement("senderName")]
+        [BsonIgnoreIfNull]
+        public string? SenderName { get; set; }
+
         [BsonElement("createdAt")]
         public DateTime CreatedAt { get; set; }
 
