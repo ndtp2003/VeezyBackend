@@ -31,11 +31,15 @@ namespace ChatService.Infrastructure.Services
             string? replyToMessageId = createDto.ReplyToMessageId;
             if (!string.IsNullOrEmpty(replyToMessageId))
                 replyToMessageId = createDto.ReplyToMessageId;
-            // Verify user is in the room
-            if (!await _roomRepository.IsUserInRoomAsync(roomId, createDto.SenderUserId))
+            
+            // Verify user is in the room (skip for system users like AI bot)
+            bool isSystemUser = createDto.SenderUserId.StartsWith("system-");
+            if (!isSystemUser && !await _roomRepository.IsUserInRoomAsync(roomId, createDto.SenderUserId))
                 throw new UnauthorizedAccessException("User is not a participant of this room");
-            // Sync sender user
-            await _userSyncService.SyncUserAsync(createDto.SenderUserId);
+            
+            // Sync sender user (skip for system users)
+            if (!isSystemUser)
+                await _userSyncService.SyncUserAsync(createDto.SenderUserId);
             var message = new ChatMessage
             {
                 Id = Guid.NewGuid().ToString(),

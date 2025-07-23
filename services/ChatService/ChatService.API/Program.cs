@@ -15,7 +15,26 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
-    c.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo { Title = "Chat Service API", Version = "v1" });
+    c.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo 
+    { 
+        Title = "Veezy Chat Service API", 
+        Version = "v1",
+        Description = "API for chat messaging and AI chatbot integration in Veezy platform",
+        Contact = new Microsoft.OpenApi.Models.OpenApiContact
+        {
+            Name = "Veezy Development Team",
+            Email = "dev@veezy.com"
+        }
+    });
+    
+    // Include XML comments
+    var xmlFile = $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
+    var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
+    if (File.Exists(xmlPath))
+    {
+        c.IncludeXmlComments(xmlPath);
+    }
+    
     c.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.Models.OpenApiSecurityScheme
     {
         Description = "JWT Authorization header using the Bearer scheme. Example: 'Authorization: Bearer {token}'",
@@ -51,10 +70,14 @@ builder.Services.AddScoped<IChatMessageRepository, ChatMessageRepository>();
 builder.Services.AddScoped<IUserSyncService, UserSyncService>();
 builder.Services.AddScoped<IChatRoomService, ChatRoomService>();
 builder.Services.AddScoped<IChatMessageService, ChatMessageService>();
+builder.Services.AddScoped<IAIService, AIService>();
 
 // Add HttpClient for NotificationService
 builder.Services.AddHttpClient<ChatService.Application.Interfaces.INotificationService, ChatService.Infrastructure.Services.NotificationService>();
 builder.Services.AddScoped<ChatService.Application.Interfaces.INotificationService, ChatService.Infrastructure.Services.NotificationService>();
+
+// Add HttpClient for AI Service
+builder.Services.AddHttpClient<IAIService, AIService>();
 
 // Configure Background Services
 builder.Services.AddHostedService<UserSyncBackgroundService>();

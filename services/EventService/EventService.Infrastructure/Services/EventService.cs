@@ -13,6 +13,7 @@ using Data.Mongo;
 using System.Net.Http;
 using System.Net.Http.Json;
 using EventService.Application.DTOs.Requests;
+using Microsoft.Extensions.Configuration;
 
 namespace EventService.Infrastructure.Services
 {
@@ -27,6 +28,7 @@ namespace EventService.Infrastructure.Services
         private readonly MongoDbContext _mongoContext;
         private readonly INewsService _newsService;
         private readonly HttpClient _httpClient;
+        private readonly IConfiguration _configuration;
 
         public EventService(
             IEventRepository eventRepository, 
@@ -37,7 +39,8 @@ namespace EventService.Infrastructure.Services
             IEmailService emailService,
             MongoDbContext mongoContext,
             INewsService newsService,
-            HttpClient httpClient)
+            HttpClient httpClient,
+            IConfiguration configuration)
         {
             _eventRepository = eventRepository;
             _storageService = storageService;
@@ -48,6 +51,7 @@ namespace EventService.Infrastructure.Services
             _mongoContext = mongoContext;
             _newsService = newsService;
             _httpClient = httpClient;
+            _configuration = configuration;
         }
 
         public async Task<ApiResponse<EventResponseDto>> CreateEventAsync(CreateEventDto createEventDto, string createdBy)
@@ -423,6 +427,28 @@ namespace EventService.Infrastructure.Services
                     );
                 }
                 catch (Exception) { /* Không fail nếu gửi notification lỗi */ }
+
+                // Gọi AI service để ingest knowledge nếu event được approved
+                if (approveEventDto.IsApproved == EventTime.Approved)
+                {
+                    try
+                    {
+                        var aiIngestSuccess = await CallAIServiceIngestKnowledgeAsync(eventId.ToString());
+                        if (aiIngestSuccess)
+                        {
+                            _logger.LogInformation("AI knowledge ingestion successful for approved event {EventId}", eventId);
+                        }
+                        else
+                        {
+                            _logger.LogWarning("AI knowledge ingestion failed for approved event {EventId}, but event approval continues", eventId);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Exception during AI knowledge ingestion for event {EventId}, but event approval continues", eventId);
+                        // Không fail toàn bộ process nếu AI service có lỗi
+                    }
+                }
 
                 return ApiResponse<EventResponseDto>.Success(EventMappingProfile.MapToResponseDto(result));
             }
@@ -2020,6 +2046,56 @@ namespace EventService.Infrastructure.Services
             catch (Exception ex)
             {
                 return ApiResponse<PaginatedResponseDto<CommentResponseDto>>.Fail(500, "An error occurred while retrieving pending events.");
+            }
+        }
+
+        /// <summary>
+        /// Gọi AI service để ingest knowledge về event vào vector database
+        /// </summary>
+        /// <param name="eventId">ID của event</param>
+        /// <returns>True nếu thành công</returns>
+        private async Task<bool> CallAIServiceIngestKnowledgeAsync(string eventId)
+        {
+            try
+            {
+                _logger.LogInformation("Calling AI service to ingest knowledge for event: {EventId}", eventId);
+
+                // Đọc URL của AI service từ configuration
+                var aiServiceBaseUrl = _configuration["AIService:BaseUrl"];
+                if (string.IsNullOrEmpty(aiServiceBaseUrl))
+                {
+                    _logger.LogWarning("AI service base URL not configured");
+                    return false;
+                }
+
+                var aiServiceUrl = $"{aiServiceBaseUrl}/ai/ingest-knowledge";
+
+                var requestBody = new
+                {
+                    eventId = eventId
+                };
+
+                var response = await _httpClient.PostAsJsonAsync(aiServiceUrl, requestBody);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var responseContent = await response.Content.ReadAsStringAsync();
+                    _logger.LogInformation("AI service ingest knowledge successful for event {EventId}. Response: {Response}", 
+                        eventId, responseContent);
+                    return true;
+                }
+                else
+                {
+                    var errorContent = await response.Content.ReadAsStringAsync();
+                    _logger.LogWarning("AI service ingest knowledge failed for event {EventId}. Status: {StatusCode}, Error: {Error}", 
+                        eventId, response.StatusCode, errorContent);
+                    return false;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Exception occurred while calling AI service ingest knowledge for event {EventId}", eventId);
+                return false;
             }
         }
     }
