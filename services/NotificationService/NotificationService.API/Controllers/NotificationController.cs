@@ -217,6 +217,19 @@ namespace NotificationService.API.Controllers
                 return StatusCode(500, ApiResponse<bool>.Fail(500, $"Error sending chat message notification: {ex.Message}"));
             }
         }
+
+        private (string? senderId, string? senderName) GetSenderInfo()
+        {
+            var account = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(account))
+            {
+                return (null, null);
+            }
+            var accountId = account.ToString();
+            var user = _notificationService.GetUserByAccountId(accountId).Result;
+            if (user == null) return (null, null);
+            return (user.Value.UserId, user.Value.FullName);
+        }
     }
 
     // DTO for chat message notification request
