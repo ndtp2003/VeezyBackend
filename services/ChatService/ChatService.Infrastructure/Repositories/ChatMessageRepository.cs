@@ -31,7 +31,7 @@ namespace ChatService.Infrastructure.Repositories
                 Builders<ChatMessage>.Filter.Eq(m => m.IsDeleted, false)
             );
             return await _messages.Find(filter)
-                .SortByDescending(m => m.CreatedAt)
+                .SortBy(m => m.CreatedAt) // Sort ascending - oldest first, newest last
                 .Skip(skip)
                 .Limit(take)
                 .ToListAsync();

@@ -52,6 +52,10 @@ builder.Services.AddScoped<IUserSyncService, UserSyncService>();
 builder.Services.AddScoped<IChatRoomService, ChatRoomService>();
 builder.Services.AddScoped<IChatMessageService, ChatMessageService>();
 
+// Add HttpClient for NotificationService
+builder.Services.AddHttpClient<ChatService.Application.Interfaces.INotificationService, ChatService.Infrastructure.Services.NotificationService>();
+builder.Services.AddScoped<ChatService.Application.Interfaces.INotificationService, ChatService.Infrastructure.Services.NotificationService>();
+
 // Configure Background Services
 builder.Services.AddHostedService<UserSyncBackgroundService>();
 
@@ -92,11 +96,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 // Configure CORS
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowAll", policy =>
+    options.AddPolicy("AllowSpecificOrigins", policy =>
     {
-        policy.AllowAnyOrigin()
+        policy.WithOrigins("http://localhost:5173", "https://localhost:5173")
               .AllowAnyMethod()
-              .AllowAnyHeader();
+              .AllowAnyHeader()
+              .AllowCredentials();
     });
 });
 
@@ -114,7 +119,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-app.UseCors("AllowAll");
+app.UseCors("AllowSpecificOrigins");
 
 app.UseAuthentication();
 app.UseAuthorization();

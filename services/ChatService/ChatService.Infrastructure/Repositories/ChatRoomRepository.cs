@@ -127,5 +127,24 @@ namespace ChatService.Infrastructure.Repositories
         {
             return await _chatRooms.Find(r => r.Type == ChatRoomType.Private).ToListAsync();
         }
+
+        public async Task<List<ChatRoom>> GetAllAsync()
+        {
+            return await _chatRooms.Find(_ => true).ToListAsync();
+        }
+
+        public async Task<int> GetTotalCountAsync()
+        {
+            var count = await _chatRooms.CountDocumentsAsync(_ => true);
+            return (int)count;
+        }
+
+        public async Task<int> GetActiveCountAsync()
+        {
+            // Active rooms are those with recent activity (last message within 30 days)
+            var thirtyDaysAgo = DateTime.UtcNow.AddDays(-30);
+            var count = await _chatRooms.CountDocumentsAsync(r => r.LastMessageAt >= thirtyDaysAgo);
+            return (int)count;
+        }
     }
 } 

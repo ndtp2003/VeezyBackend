@@ -6,6 +6,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.SignalR;
 using SharedPref.Hubs;
+using ChatService.Application.DTOs;
 
 namespace ChatService.Infrastructure.Services
 {
@@ -331,6 +332,41 @@ namespace ChatService.Infrastructure.Services
                 Console.WriteLine($"Error deleting user {userId}: {ex.Message}");
                 return false;
             }
+        }
+
+        public async Task<List<ChatUser>> GetOnlineUsersForAdminAsync()
+        {
+            return await GetOnlineUsersAsync();
+        }
+
+        public async Task<int> GetTotalUsersCountAsync()
+        {
+            var count = await _chatContext.ChatUsers.CountDocumentsAsync(_ => true);
+            return (int)count;
+        }
+
+        public async Task<int> GetOnlineUsersCountAsync()
+        {
+            var count = await _chatContext.ChatUsers.CountDocumentsAsync(u => u.IsOnline);
+            return (int)count;
+        }
+
+        public async Task<UserDto?> GetUserByIdAsync(string userId)
+        {
+            var user = await GetChatUserAsync(userId);
+            if (user == null) return null;
+
+            return new UserDto
+            {
+                Id = user.UserId,
+                Username = user.UserName,
+                Email = user.Email,
+                FullName = user.FullName,
+                Avatar = user.AvatarUrl ?? string.Empty,
+                IsOnline = user.IsOnline,
+                LastSeen = user.LastSeenAt ?? DateTime.UtcNow,
+                Roles = new List<string> { user.Role }
+            };
         }
     }
 } 

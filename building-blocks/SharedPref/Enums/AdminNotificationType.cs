@@ -12,6 +12,7 @@ namespace SharedPref.Enums
         UserReport = 7,
         ContentReport = 8,
         NewPost = 9,
-        Other = 10
+        ChatMessage = 10,
+        Other = 11
     }
 } 

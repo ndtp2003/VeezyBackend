@@ -136,6 +136,44 @@ namespace NotificationService.Infrastructure.Services
             return null;
         }
 
+        // Helper: Convert userId (string) to accountId (string)
+        private async Task<string?> ConvertUserIdToAccountIdAsync(string userId)
+        {
+            try
+            {
+                if (Guid.TryParse(userId, out var userGuid))
+                {
+                    var user = await _mongoDbContext.Users.Find(u => u.UserId == userGuid).FirstOrDefaultAsync();
+                    return user?.AccountId;
+                }
+                return null;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ConvertUserIdToAccountIdAsync] Error: {ex.Message}");
+                return null;
+            }
+        }
+
+        // Helper: Check if account is admin by accountId
+        private async Task<bool> IsAccountAdminAsync(string accountId)
+        {
+            try
+            {
+                if (Guid.TryParse(accountId, out var accountGuid))
+                {
+                    var account = await _mongoDbContext.Accounts.Find(a => a.AccountId == accountGuid).FirstOrDefaultAsync();
+                    return account?.Role == SharedPref.Enums.Role.Admin;
+                }
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[IsAccountAdminAsync] Error: {ex.Message}");
+                return false;
+            }
+        }
+
         public async Task<ApiResponse<bool>> SendEventManagerNotificationAsync(
             Guid eventManagerAccountId,
             string title,
@@ -1233,36 +1271,88 @@ namespace NotificationService.Infrastructure.Services
                 {
                     return ApiResponse<bool>.Success(true, "No users to send chat message notifications to");
                 }
-                var notifications = new List<Notification>();
+
+                var regularNotifications = new List<Notification>();
+                var adminNotifications = new List<AdminNotification>();
                 var notificationTasks = new List<Task>();
+
                 foreach (var userId in userIds.Distinct())
                 {
                     // Không gửi cho chính sender
                     if (userId == senderId) continue;
-                    var notification = new Notification
+
+                    // Convert userId to accountId để check role
+                    var accountId = await ConvertUserIdToAccountIdAsync(userId);
+                    if (string.IsNullOrEmpty(accountId)) continue;
+
+                    // Check if account is admin
+                    var isAdmin = await IsAccountAdminAsync(accountId);
+
+                    if (isAdmin)
                     {
-                        NotificationId = Guid.NewGuid(),
-                        UserId = userId,
-                        NotificationTitle = $"New message from {senderName}",
-                        NotificationMessage = messagePreview,
-                        NotificationType = NotificationType.ChatMessage,
-                        IsRead = false,
-                        RedirectUrl = redirectUrl ?? $"/chat/{chatRoomId}",
-                        CreatedAt = DateTime.UtcNow,
-                        Username = senderName
-                    };
-                    notifications.Add(notification);
-                    notificationTasks.Add(_hubContext.Clients.Group($"User_{userId}").SendAsync("ReceiveNotification", notification));
+                        // Create AdminNotification for admin users
+                        var adminNotification = new AdminNotification
+                        {
+                            NotificationId = Guid.NewGuid(),
+                            Title = $"New message from {senderName}",
+                            Message = messagePreview,
+                            Type = AdminNotificationType.ChatMessage,
+                            TargetId = chatRoomId,
+                            TargetType = AdminNotificationTargetType.Chat,
+                            SenderId = senderId,
+                            IsRead = false,
+                            CreatedAt = DateTime.UtcNow,
+                            UpdatedAt = DateTime.UtcNow
+                        };
+                        adminNotifications.Add(adminNotification);
+
+                        // Send real-time notification to admin (use Admins group)
+                        notificationTasks.Add(_hubContext.Clients.Group("Admins").SendAsync("ReceiveAdminNotification", adminNotification));
+                    }
+                    else
+                    {
+                        // Create regular Notification for non-admin users
+                        var notification = new Notification
+                        {
+                            NotificationId = Guid.NewGuid(),
+                            UserId = userId,
+                            NotificationTitle = $"New message from {senderName}",
+                            NotificationMessage = messagePreview,
+                            NotificationType = NotificationType.ChatMessage,
+                            IsRead = false,
+                            RedirectUrl = redirectUrl ?? $"/chat/{chatRoomId}",
+                            CreatedAt = DateTime.UtcNow,
+                            Username = senderName
+                        };
+                        regularNotifications.Add(notification);
+
+                        // Send real-time notification to user
+                        notificationTasks.Add(_hubContext.Clients.Group($"User_{userId}").SendAsync("ReceiveNotification", notification));
+                    }
                 }
-                if (notifications.Any())
+
+                // Save notifications to appropriate collections
+                if (regularNotifications.Any())
                 {
-                    await _mongoDbContext.Notifications.InsertManyAsync(notifications);
+                    await _mongoDbContext.Notifications.InsertManyAsync(regularNotifications);
+                    Console.WriteLine($"[SendChatMessageNotificationAsync] Saved {regularNotifications.Count} regular notifications");
                 }
+
+                if (adminNotifications.Any())
+                {
+                    await _mongoDbContext.AdminNotifications.InsertManyAsync(adminNotifications);
+                    Console.WriteLine($"[SendChatMessageNotificationAsync] Saved {adminNotifications.Count} admin notifications");
+                }
+
+                // Send all real-time notifications
                 await Task.WhenAll(notificationTasks);
+                
+                Console.WriteLine($"[SendChatMessageNotificationAsync] Successfully sent notifications - Regular: {regularNotifications.Count}, Admin: {adminNotifications.Count}");
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
             {
+                Console.WriteLine($"[SendChatMessageNotificationAsync] Error: {ex.Message}");
                 return ApiResponse<bool>.Fail(500, $"Error sending chat message notifications: {ex.Message}");
             }
         }
