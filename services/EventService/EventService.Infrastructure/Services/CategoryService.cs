@@ -105,13 +105,50 @@ namespace EventService.Infrastructure.Services
                     return ApiResponse<bool>.Fail(400, "Cannot delete category as it is being used in events.");
 
                 var result = await _categoryRepository.DeleteCategoryAsync(categoryId);
-                return result 
-                    ? ApiResponse<bool>.Success(true) 
+                return result
+                    ? ApiResponse<bool>.Success(true)
                     : ApiResponse<bool>.Fail(404, $"Category with ID {categoryId} not found.");
             }
             catch (Exception ex)
             {
                 return ApiResponse<bool>.Fail(500, "An error occurred while deleting the category.");
+            }
+        }
+
+        private PaginatedResponseDto<CategoryResponseDto> PaginateEvents(List<Category> categories, PaginationRequestDto pagination)
+        {
+            var totalItems = categories.Count;
+            var totalPages = (int)Math.Ceiling(totalItems / (double)pagination.PageSize);
+            var currentPage = pagination.Page;
+
+            var paginatedItems = categories
+                .Skip((currentPage - 1) * pagination.PageSize)
+                .Take(pagination.PageSize)
+                .Select(EventMappingProfile.MapToResponseDto)
+                .ToList();
+
+            return new PaginatedResponseDto<CategoryResponseDto>
+            {
+                Items = paginatedItems,
+                TotalItems = totalItems,
+                TotalPages = totalPages,
+                CurrentPage = currentPage,
+                HasNextPage = currentPage < totalPages,
+                HasPreviousPage = currentPage > 1
+            };
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<CategoryResponseDto>>> GetCategoriesByPaginateAsync(PaginationRequestDto pagination)
+        {
+            try
+            {
+                var categories = await _categoryRepository.GetAllCategoriesAsync();
+                var paginatedCategories = PaginateEvents(categories, pagination);
+                return ApiResponse<PaginatedResponseDto<CategoryResponseDto>>.Success(paginatedCategories);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<CategoryResponseDto>>.Fail(500, "An error occurred while retrieving paginated categories.");
             }
         }
     }

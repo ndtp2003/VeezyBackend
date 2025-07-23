@@ -258,5 +258,21 @@ namespace EventService.API.Controllers
                 return StatusCode(500, ApiResponse<object>.Fail(500, "An error occurred while analyzing sentiment"));
             }
         }
+
+        [HttpGet("commentsByPaginate")]
+        //[Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<CommentResponseDto>>>> GetCommentsByPaginate([FromQuery] PaginationRequestDto pagination)
+        {
+            var result = await _eventService.GetCommentsByPaginateAsync(pagination);
+            return Ok(result);
+        }
+
+        [HttpGet("commentsByEventPaginate")]
+        //[Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<CommentResponseDto>>>> GetCommentsByEventPaginate([FromQuery] PaginationRequestDto pagination, Guid eventId)
+        {
+            var result = await _eventService.GetCommentsByEventPaginateAsync(eventId, pagination);
+            return Ok(result);
+        }
     }
 } 

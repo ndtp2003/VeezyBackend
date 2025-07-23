@@ -1088,6 +1088,27 @@ namespace EventService.Infrastructure.Services
                 HasPreviousPage = currentPage > 1
             };
         }
+        private PaginatedResponseDto<CommentResponseDto> PaginateComments(List<CommentResponseDto> comments, PaginationRequestDto pagination)
+        {
+            var totalItems = comments.Count;
+            var totalPages = (int)Math.Ceiling(totalItems / (double)pagination.PageSize);
+            var currentPage = pagination.Page;
+
+            var paginatedItems = comments
+                .Skip((currentPage - 1) * pagination.PageSize)
+                .Take(pagination.PageSize)
+                .ToList();
+
+            return new PaginatedResponseDto<CommentResponseDto>
+            {
+                Items = paginatedItems,
+                TotalItems = totalItems,
+                TotalPages = totalPages,
+                CurrentPage = currentPage,
+                HasNextPage = currentPage < totalPages,
+                HasPreviousPage = currentPage > 1
+            };
+        }
 
         //  NEW: Send notification to event participants
         public async Task<ApiResponse<SendNotificationResponseDto>> SendEventNotificationAsync(Guid eventId, SendNotificationDto notificationDto, string senderId)
@@ -1955,6 +1976,50 @@ namespace EventService.Infrastructure.Services
             {
                 _logger.LogError(ex, "Error checking if event {EventId} can be deleted", eventId);
                 return ApiResponse<(bool CanDelete, string? ErrorMessage)>.Fail(500, "An error occurred while checking delete conditions");
+            }
+        }
+        public async Task<ApiResponse<PaginatedResponseDto<CommentResponseDto>>> GetCommentsByPaginateAsync(PaginationRequestDto pagination)
+        {
+            try
+            {
+                var comments = await _eventRepository.GetAllCommentsAsync();
+                var commentDtos = new List<CommentResponseDto>();
+                foreach (var comment in comments)
+                {
+                    var dto = MapToCommentResponseDto(comment);
+                    var user = await _mongoContext.Users.Find(u => u.UserId.ToString() == comment.UserId).FirstOrDefaultAsync();
+                    dto.AvatarUrl = user?.AvatarUrl;
+                    dto.FullName = user?.FullName;
+                    commentDtos.Add(dto);
+                }
+                var paginatedComments = PaginateComments(commentDtos, pagination);
+                return ApiResponse<PaginatedResponseDto<CommentResponseDto>>.Success(paginatedComments);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<CommentResponseDto>>.Fail(500, "An error occurred while retrieving pending events.");
+            }
+        }
+        public async Task<ApiResponse<PaginatedResponseDto<CommentResponseDto>>> GetCommentsByEventPaginateAsync(Guid eventId, PaginationRequestDto pagination)
+        {
+            try
+            {
+                var comments = await _eventRepository.GetCommentsByEventIdAsync(eventId.ToString());
+                var commentDtos = new List<CommentResponseDto>();
+                foreach (var comment in comments)
+                {
+                    var dto = MapToCommentResponseDto(comment);
+                    var user = await _mongoContext.Users.Find(u => u.UserId.ToString() == comment.UserId).FirstOrDefaultAsync();
+                    dto.AvatarUrl = user?.AvatarUrl;
+                    dto.FullName = user?.FullName;
+                    commentDtos.Add(dto);
+                }
+                var paginatedComments = PaginateComments(commentDtos, pagination);
+                return ApiResponse<PaginatedResponseDto<CommentResponseDto>>.Success(paginatedComments);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<CommentResponseDto>>.Fail(500, "An error occurred while retrieving pending events.");
             }
         }
     }

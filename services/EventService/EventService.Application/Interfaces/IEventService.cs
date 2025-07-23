@@ -86,5 +86,7 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<bool>> IncrementSoldTicketsCountAsync(Guid eventId, int incrementAmount = 1);
         Task<ApiResponse<bool>> DecrementSoldTicketsCountAsync(Guid eventId, int decrementAmount = 1);
         Task<ApiResponse<(bool CanDelete, string? ErrorMessage)>> CanDeleteEventAsync(Guid eventId);
+        Task<ApiResponse<PaginatedResponseDto<CommentResponseDto>>> GetCommentsByPaginateAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<CommentResponseDto>>> GetCommentsByEventPaginateAsync(Guid eventId, PaginationRequestDto pagination);
     }
 } 

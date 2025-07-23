@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using SharedPref.Hubs;
+using EventService.Infrastructure.Services;
 
 namespace EventService.API.Controllers
 {
@@ -89,6 +90,14 @@ namespace EventService.API.Controllers
             {
                 return StatusCode(result.Code, result);
             }
+            return Ok(result);
+        }
+
+        [HttpGet("getCategoriesByPaginate")]
+        //[Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<CategoryResponseDto>>>> GetCategoriesByPaginateAsync([FromQuery] PaginationRequestDto pagination)
+        {
+            var result = await _categoryService.GetCategoriesByPaginateAsync(pagination);
             return Ok(result);
         }
     }
