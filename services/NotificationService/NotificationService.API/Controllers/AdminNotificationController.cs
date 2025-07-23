@@ -34,7 +34,7 @@ namespace NotificationService.API.Controllers
 
         [HttpGet]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<List<AdminNotificationResponseDto>>>> GetAdminNotifications(
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<AdminNotificationResponseDto>>>> GetAdminNotifications(
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 10,
             [FromQuery] bool? isRead = null)

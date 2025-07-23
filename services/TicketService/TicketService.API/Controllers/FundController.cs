@@ -165,7 +165,7 @@ public class FundController : ControllerBase
     }
 
     [HttpGet("all")]
-    [Authorize(Roles = "Admin")]
+    //[Authorize(Roles = "Admin")]
     public async Task<ApiResponse<PaginatedResponseDto<EventFund>>> GetAllEventFunds(
         [FromQuery] PaginationRequestDto pagination)
     {

@@ -68,7 +68,7 @@ namespace NotificationService.Infrastructure.Services
             }
         }
 
-        public async Task<ApiResponse<List<AdminNotificationResponseDto>>> GetAdminNotificationsAsync(
+        public async Task<ApiResponse<PaginatedResponseDto<AdminNotificationResponseDto>>> GetAdminNotificationsAsync(
             int page = 1,
             int pageSize = 10,
             bool? isRead = null)
@@ -76,30 +76,35 @@ namespace NotificationService.Infrastructure.Services
             try
             {
                 var filter = Builders<AdminNotification>.Filter.Empty;
-                
                 if (isRead.HasValue)
                 {
                     filter = Builders<AdminNotification>.Filter.Eq(n => n.IsRead, isRead.Value);
                 }
-
                 var totalCount = await _mongoContext.AdminNotifications.CountDocumentsAsync(filter);
+                var totalPages = (int)Math.Ceiling(totalCount / (double)pageSize);
                 var skip = (page - 1) * pageSize;
-
                 var notifications = await _mongoContext.AdminNotifications
                     .Find(filter)
                     .SortByDescending(n => n.CreatedAt)
                     .Skip(skip)
                     .Limit(pageSize)
                     .ToListAsync();
-
                 var response = notifications.Select(MapToResponseDto).ToList();
-                
-                return ApiResponse<List<AdminNotificationResponseDto>>.Success(response);
+                var paginated = new NotificationService.Application.Common.PaginatedResponseDto<AdminNotificationResponseDto>
+                {
+                    Items = response,
+                    TotalItems = (int)totalCount,
+                    TotalPages = totalPages,
+                    CurrentPage = page,
+                    HasNextPage = page < totalPages,
+                    HasPreviousPage = page > 1
+                };
+                return ApiResponse<PaginatedResponseDto<AdminNotificationResponseDto>>.Success(paginated);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting admin notifications");
-                return ApiResponse<List<AdminNotificationResponseDto>>.Fail(500, "Failed to get admin notifications");
+                return ApiResponse<PaginatedResponseDto<AdminNotificationResponseDto>>.Fail(500, "Failed to get admin notifications");
             }
         }
 

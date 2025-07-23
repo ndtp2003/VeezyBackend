@@ -758,37 +758,43 @@ namespace EventService.API.Controllers
                     return ApiResponse<List<EventResponseDto>>.Fail(400,"Invalid token: user id is not a valid GUID");
                 }
 
-                var userId = _eventService.GetUserByAccountId(subClaim);
+                var accountId = customerId.ToString();
                 var aiServiceUrl = "https://lovely-integral-buck.ngrok-free.app/ai/recommend";
                 using var httpClient = new HttpClient();
                 httpClient.Timeout = TimeSpan.FromSeconds(30);
-                var aiRequest = new { user_id = userId };
+                //var temp = "43c60212-75a6-4ba2-ab65-fb3391169a32";
+                var aiRequest = new { account_id = accountId };
                 var content = new StringContent(JsonSerializer.Serialize(aiRequest), System.Text.Encoding.UTF8, "application/json");
                 var response = await httpClient.PostAsync(aiServiceUrl, content);
                 var jsonResponse = await response.Content.ReadAsStringAsync();
                 if (response.IsSuccessStatusCode)
                 {
-                    // Parse response to List<EventResponseDto>
-                    var eventList = JsonSerializer.Deserialize<List<EventResponseDto>>(jsonResponse, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                    return Ok(ApiResponse<List<EventResponseDto>>.Success(eventList));
+                    var aiResponse = JsonSerializer.Deserialize<AiRecommendResponse>(jsonResponse, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    return Ok(ApiResponse<List<EventResponseDto>>.Success(aiResponse?.Recommendations));
                 }
                 else
                 {
                     return StatusCode((int)response.StatusCode, ApiResponse<List<EventResponseDto>>.Fail((int)response.StatusCode, $"AI service error: {jsonResponse}"));
                 }
             }
-            catch (HttpRequestException httpEx)
+            catch (HttpRequestException)
             {
                 return StatusCode(503, ApiResponse<List<EventResponseDto>>.Fail(503, "AI service not responding"));
             }
-            catch (JsonException jsonEx)
+            catch (JsonException)
             {
                 return StatusCode(500, ApiResponse<List<EventResponseDto>>.Fail(500, "Error parsing AI service response"));
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 return StatusCode(500, ApiResponse<List<EventResponseDto>>.Fail(500, "An error occurred while recommending events"));
             }
+        }
+
+        private class AiRecommendResponse
+        {
+            public string Account_Id { get; set; }
+            public List<EventResponseDto> Recommendations { get; set; }
         }
 
         [HttpGet("suggest-quantity")]

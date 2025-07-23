@@ -16,7 +16,7 @@ namespace NotificationService.Application.Interfaces
             string? senderId = null
         );
 
-        Task<ApiResponse<List<AdminNotificationResponseDto>>> GetAdminNotificationsAsync(
+        Task<ApiResponse<PaginatedResponseDto<AdminNotificationResponseDto>>> GetAdminNotificationsAsync(
             int page = 1,
             int pageSize = 10,
             bool? isRead = null
