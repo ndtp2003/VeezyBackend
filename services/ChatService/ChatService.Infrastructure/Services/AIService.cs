@@ -101,11 +101,11 @@ namespace ChatService.Infrastructure.Services
                     
                     var stringBuilder = new StringBuilder();
                     var buffer = new char[1024];
-                    int bytesRead;
                     
                     _logger.LogInformation("[AIService] Starting to read streaming response...");
                     
-                    while ((bytesRead = await reader.ReadAsync(buffer, 0, buffer.Length, cancellationToken)) > 0)
+                    int bytesRead;
+                    while ((bytesRead = await reader.ReadAsync(buffer, cancellationToken)) > 0)
                     {
                         var chunk = new string(buffer, 0, bytesRead);
                         stringBuilder.Append(chunk);
