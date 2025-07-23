@@ -17,12 +17,14 @@ namespace ChatService.API.Controllers
         private readonly IChatMessageService _chatMessageService;
         private readonly IHubContext<ChatHub> _chatHubContext;
         private readonly IUserSyncService _userSyncService;
+        private readonly IAIService _aiService;
 
-        public ChatMessageController(IChatMessageService chatMessageService, IHubContext<ChatHub> chatHubContext, IUserSyncService userSyncService)
+        public ChatMessageController(IChatMessageService chatMessageService, IHubContext<ChatHub> chatHubContext, IUserSyncService userSyncService, IAIService aiService)
         {
             _chatMessageService = chatMessageService;
             _chatHubContext = chatHubContext;
             _userSyncService = userSyncService;
+            _aiService = aiService;
         }
 
         // Gửi tin nhắn mới vào phòng chat
@@ -235,6 +237,177 @@ namespace ChatService.API.Controllers
             {
                 Console.WriteLine($"[UpdateMessage] Error: {ex.Message}");
                 return BadRequest($"Error updating message: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Process AI chat request and get intelligent response
+        /// </summary>
+        /// <param name="request">Chat request containing user question, optional event context and room ID</param>
+        /// <returns>AI-generated response with answer, sources and timestamp</returns>
+        /// <response code="200">Successfully processed AI chat request</response>
+        /// <response code="400">Invalid request - missing question or authentication issues</response>
+        /// <response code="401">Unauthorized - invalid or missing JWT token</response>
+        /// <response code="503">AI service temporarily unavailable</response>
+        /// <remarks>
+        /// Sample request:
+        ///
+        ///     POST /api/chatmessage/ai-chat
+        ///     {
+        ///        "question": "What time does the event start?",
+        ///        "eventId": "507f1f77bcf86cd799439011",
+        ///        "roomId": "room_12345"
+        ///     }
+        ///
+        /// Sample response:
+        ///
+        ///     {
+        ///        "question": "What time does the event start?",
+        ///        "answer": "The event starts at 7:00 PM on Saturday.",
+        ///        "sources": ["Event Description", "Schedule Document"],
+        ///        "timestamp": "2025-01-23T10:30:00Z"
+        ///     }
+        ///
+        /// </remarks>
+        [HttpPost("ai-chat")]
+        [ProducesResponseType(typeof(object), 200)]
+        [ProducesResponseType(typeof(string), 400)]
+        [ProducesResponseType(401)]
+        [ProducesResponseType(503)]
+        public async Task<ActionResult> ProcessAIChat([FromBody] AIChatRequestDto request)
+        {
+            try
+            {
+                // Validate request
+                if (string.IsNullOrEmpty(request.Question))
+                {
+                    return BadRequest("Question is required");
+                }
+
+                // Lấy AccountId từ JWT token
+                var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(accountId))
+                {
+                    return BadRequest("Invalid token: missing account ID");
+                }
+
+                // Chuyển đổi AccountId sang UserId
+                var chatUser = await _userSyncService.GetChatUserByAccountIdAsync(accountId);
+                if (chatUser == null)
+                {
+                    return BadRequest($"User not found for account ID: {accountId}");
+                }
+
+                Console.WriteLine($"[AI Chat] User {chatUser.UserId} asking: {request.Question}");
+
+                // Gọi AI service để xử lý câu hỏi
+                var aiResponse = await _aiService.ProcessChatRequestAsync(request.Question, request.EventId);
+
+                if (aiResponse == null)
+                {
+                    return BadRequest("AI service is currently unavailable");
+                }
+
+                Console.WriteLine($"[AI Chat] AI Response received for user {chatUser.UserId}");
+
+                // Tạo tin nhắn từ AI bot trong phòng chat (nếu có roomId)
+                if (!string.IsNullOrEmpty(request.RoomId))
+                {
+                    var aiMessageDto = new CreateMessageDto
+                    {
+                        RoomId = request.RoomId,
+                        SenderUserId = "system-ai-bot", // Special system user ID for AI bot
+                        Content = $"🤖 **AI Assistant**: {aiResponse.Answer}",
+                        Type = 0 // Text message type
+                    };
+
+                    try
+                    {
+                        var aiMessage = await _chatMessageService.SendMessageAsync(aiMessageDto);
+                        
+                        // Broadcast AI response qua SignalR
+                        await _chatHubContext.Clients.Group(request.RoomId).SendAsync("ReceiveMessage", aiMessage);
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[AI Chat] Warning: Could not send AI message to room: {ex.Message}");
+                        // Continue execution even if saving to chat fails
+                    }
+                }
+
+                return Ok(new
+                {
+                    question = request.Question,
+                    answer = aiResponse.Answer,
+                    sources = aiResponse.Sources,
+                    timestamp = DateTime.UtcNow
+                });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[AI Chat] Error: {ex.Message}");
+                return BadRequest($"Error processing AI chat: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Ingest event knowledge into AI knowledge base
+        /// </summary>
+        /// <param name="eventId">The unique identifier of the event to process</param>
+        /// <param name="request">Request containing event description and details for knowledge ingestion</param>
+        /// <returns>Success confirmation with event ID</returns>
+        /// <response code="200">Successfully ingested event knowledge into AI system</response>
+        /// <response code="400">Invalid request - missing event description or ingestion failed</response>
+        /// <response code="401">Unauthorized - invalid or missing JWT token</response>
+        /// <response code="503">AI service temporarily unavailable</response>
+        /// <remarks>
+        /// Sample request:
+        ///
+        ///     POST /api/chatmessage/ai-ingest/507f1f77bcf86cd799439011
+        ///     {
+        ///        "eventDescription": "Annual Music Festival featuring live bands, food trucks, and activities. Location: Central Park. Duration: 3 days."
+        ///     }
+        ///
+        /// Sample response:
+        ///
+        ///     {
+        ///        "message": "Event knowledge ingested successfully",
+        ///        "eventId": "507f1f77bcf86cd799439011"
+        ///     }
+        ///
+        /// </remarks>
+        [HttpPost("ai-ingest/{eventId}")]
+        [ProducesResponseType(typeof(object), 200)]
+        [ProducesResponseType(typeof(string), 400)]
+        [ProducesResponseType(401)]
+        [ProducesResponseType(503)]
+        public async Task<ActionResult> IngestEventKnowledge(string eventId, [FromBody] IngestKnowledgeRequestDto request)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(request.EventDescription))
+                {
+                    return BadRequest("Event description is required");
+                }
+
+                Console.WriteLine($"[AI Ingest] Ingesting knowledge for event: {eventId}");
+
+                var result = await _aiService.IngestEventKnowledgeAsync(eventId, request.EventDescription);
+
+                if (result)
+                {
+                    Console.WriteLine($"[AI Ingest] Successfully ingested knowledge for event: {eventId}");
+                    return Ok(new { message = "Event knowledge ingested successfully", eventId });
+                }
+                else
+                {
+                    return BadRequest("Failed to ingest event knowledge");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[AI Ingest] Error: {ex.Message}");
+                return BadRequest($"Error ingesting event knowledge: {ex.Message}");
             }
         }
     }
