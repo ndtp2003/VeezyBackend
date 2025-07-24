@@ -7,6 +7,7 @@ using TicketService.Application.DTOs.Responses;
 using TicketService.Application.Interfaces;
 using TicketService.Domain.Interfaces;
 using TicketService.Domain.ExportDtos;
+using System.Security.Cryptography.X509Certificates;
 
 namespace TicketService.Infrastructure.Services;
 
@@ -660,5 +661,17 @@ public class TicketIssuedService : ITicketIssuedService
         {
             return ApiResponse<List<AttendanceResponse>>.Fail($"Failed to get attendance: {ex.Message}");
         }
+    }
+
+    public async Task<ApiResponse<PaginatedResponseDto<AttendanceExportDto>>> GetAttendancByEventIdAsync(string eventId, PaginationRequestDto pagination)
+    {
+        var attendances = await _ticketIssuedRepository.GetAttendancesByEventIdAsync(eventId);
+        var paginatedAttendances = new PaginatedResponseDto<AttendanceExportDto>(
+            attendances.Skip((pagination.PageNumber - 1) * pagination.PageSize).Take(pagination.PageSize).ToList(),
+            pagination.PageNumber,
+            pagination.PageSize,
+            attendances.Count
+        );
+        return ApiResponse<PaginatedResponseDto<AttendanceExportDto>>.Succeed(paginatedAttendances);
     }
 } 

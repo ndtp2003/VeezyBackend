@@ -24,4 +24,5 @@ public interface ITicketIssuedService
     //Task<ApiResponse<CheckInResponse>> CheckInAsync(CheckInRequest request)
     Task<ApiResponse<List<AttendanceResponse>>> MyAttendanceAsync(Guid accountId);
     Task<(List<AttendanceExportDto>, List<CheckInLogExportDto>)> ExportEventAttendanceAndCheckInAsync(string eventId);
+    Task<ApiResponse<PaginatedResponseDto<AttendanceExportDto>>> GetAttendancByEventIdAsync(string eventId, PaginationRequestDto pagination);
 } 

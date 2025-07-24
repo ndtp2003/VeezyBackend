@@ -27,4 +27,5 @@ public interface ITicketIssuedRepository
     Task<List<Attendance>> GetAttendancesByAccountIdAsync(Guid accountId);
     Task<List<AttendanceExportDto>> ExportAttendancesByEventIdAsync(string eventId);
     Task<List<CheckInLogExportDto>> ExportCheckInLogsByEventIdAsync(string eventId);
+    Task<List<AttendanceExportDto>> GetAttendancesByEventIdAsync(string eventId);
 } 

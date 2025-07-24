@@ -15,6 +15,8 @@ using System.Collections.Generic;
 //using static TicketService.Application.DTOs.Responses.AIResponseHelper;
 using ClosedXML.Excel;
 using SharedPref.Enums;
+using TicketService.Infrastructure.Services;
+using TicketService.Domain.ExportDtos;
 
 namespace TicketService.API.Controllers;
 
@@ -445,7 +447,7 @@ public class TicketIssuedController : ControllerBase
     }
 
     [HttpGet("event/{eventId}/export-attendance-checkin")]
-    //[Authorize(Roles = "Admin,EventManager,Collaborator")]
+    [Authorize(Roles = "Admin,EventManager,Collaborator")]
     public async Task<IActionResult> ExportAttendanceAndCheckIn(string eventId, [FromQuery] Language language = Language.Default)
     {
         var (attendances, checkInLogs) = await _ticketIssuedService.ExportEventAttendanceAndCheckInAsync(eventId);
@@ -505,6 +507,14 @@ public class TicketIssuedController : ControllerBase
         stream.Position = 0;
         var fileName = $"attendance-checkin-{eventId}-{DateTime.Now:yyyyMMddHHmmss}.xlsx";
         return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
+    }
+
+    [HttpGet("event/{eventId}/attendanceByEvent")]
+    //[Authorize(Roles = "Admin,EventManager,Collaborator")]
+    public async Task<ApiResponse<PaginatedResponseDto<AttendanceExportDto>>> GetAttendancByEvent(string eventId, [FromQuery] PaginationRequestDto pagination)
+    {
+        return await _ticketIssuedService.GetAttendancByEventIdAsync(eventId, pagination);
+
     }
 
     public class QrContentRequest

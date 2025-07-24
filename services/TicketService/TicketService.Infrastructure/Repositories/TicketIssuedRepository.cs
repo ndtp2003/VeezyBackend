@@ -206,6 +206,59 @@ public class TicketIssuedRepository : ITicketIssuedRepository
         return result;
     }
 
+    public async Task<List<AttendanceExportDto>> GetAttendancesByEventIdAsync(string eventId)
+    {
+        var pipeline = new List<BsonDocument>
+        {
+            new BsonDocument("$match", new BsonDocument("eventId", eventId)),
+            new BsonDocument("$lookup", new BsonDocument {
+                { "from", "Users" },
+                { "localField", "accountId" },
+                { "foreignField", "accountId" },
+                { "as", "userInfo" }
+            }),
+            new BsonDocument("$unwind", new BsonDocument("path", "$userInfo")),
+            new BsonDocument("$lookup", new BsonDocument {
+                { "from", "Accounts" },
+                { "localField", "accountId" },
+                { "foreignField", "_id" },
+                { "as", "accountInfo" }
+            }),
+            new BsonDocument("$unwind", new BsonDocument("path", "$accountInfo")),
+            new BsonDocument("$addFields", new BsonDocument("roleOrder",
+                new BsonDocument("$switch", new BsonDocument {
+                    { "branches", new BsonArray {
+                        new BsonDocument {
+                            { "case", new BsonDocument("$eq", new BsonArray { "$role", "EventManager" }) },
+                            { "then", 1 }
+                        },
+                        new BsonDocument {
+                            { "case", new BsonDocument("$eq", new BsonArray { "$role", "Collaborator" }) },
+                            { "then", 2 }
+                        },
+                        new BsonDocument {
+                            { "case", new BsonDocument("$eq", new BsonArray { "$role", "Customer" }) },
+                            { "then", 3 }
+                        }
+                    } },
+                    { "default", 99 }
+                })
+            )),
+            new BsonDocument("$sort", new BsonDocument("roleOrder", 1)),
+            new BsonDocument("$project", new BsonDocument {
+                { "_id", 0 },
+                { "FullName", "$userInfo.fullName" },
+                { "Email", "$userInfo.email" },
+                { "Phone", "$userInfo.phone" },
+                { "Role", "$role" },
+                { "JoinedAt", "$joinedAt" }
+            })
+        };
+        var result = await _attendances.Aggregate<AttendanceExportDto>(pipeline).ToListAsync();
+        for (int i = 0; i < result.Count; i++) result[i].Index = i + 1;
+        return result;
+    }
+
     public async Task<List<CheckInLogExportDto>> ExportCheckInLogsByEventIdAsync(string eventId)
     {
         var ticketIssuedIds = await _ticketIssued.Find(x => x.EventId == eventId).Project(x => x.IssuedId.ToString()).ToListAsync();
