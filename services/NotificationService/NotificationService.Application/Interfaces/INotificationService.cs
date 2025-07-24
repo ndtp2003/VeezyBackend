@@ -71,7 +71,9 @@ namespace NotificationService.Application.Interfaces
             NotificationType notificationType,
             string? senderId = null,
             string? senderName = null,
-            int batchSize = 100);
+            int batchSize = 200,
+            bool sendEmail = false
+        );
 
         Task<ApiResponse<string>> QueueCustomNotificationBatchAsync(
             IEnumerable<(string userId, string title, string message)> userNotifications,

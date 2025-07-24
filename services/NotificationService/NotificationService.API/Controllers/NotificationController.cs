@@ -98,7 +98,8 @@ namespace NotificationService.API.Controllers
                 SharedPref.Enums.NotificationType.Other,
                 senderId,
                 senderName,
-                200
+                200,
+                request.SendEmail // truyền đúng flag
             );
             return Ok(result);
         }
@@ -114,7 +115,7 @@ namespace NotificationService.API.Controllers
         }
 
         [HttpPost("event-attendance")]
-        [Authorize]
+        [Authorize(Roles = "EventManager")]
         public async Task<ActionResult<ApiResponse<string>>> SendNotificationByEventAttendance([FromBody] SendNotificationByEventAttendanceRequest request)
         {
             var userIds = await _notificationService.GetUserIdsByEventAttendanceAsync(request.EventId, request.Roles);
@@ -128,7 +129,8 @@ namespace NotificationService.API.Controllers
                 SharedPref.Enums.NotificationType.Other,
                 senderId,
                 senderName,
-                200
+                200,
+                request.SendEmail // truyền đúng flag
             );
             return Ok(result);
         }
@@ -143,7 +145,7 @@ namespace NotificationService.API.Controllers
         }
 
         [HttpPost("event-wishlist")]
-        [Authorize]
+        [Authorize(Roles = "EventManager")]
         public async Task<ActionResult<ApiResponse<string>>> SendNotificationByEventWishlist([FromBody] SendNotificationByEventWishlistRequest request)
         {
             var userIds = await _notificationService.GetUserIdsByEventWishlistAsync(request.EventId);
@@ -157,7 +159,8 @@ namespace NotificationService.API.Controllers
                 SharedPref.Enums.NotificationType.Other,
                 senderId,
                 senderName,
-                200
+                200,
+                request.SendEmail // truyền đúng flag
             );
             return Ok(result);
         }
@@ -172,7 +175,7 @@ namespace NotificationService.API.Controllers
         }
 
         [HttpPost("event-followers")]
-        [Authorize]
+        [Authorize(Roles = "EventManager")]
         public async Task<ActionResult<ApiResponse<string>>> SendNotificationByEventFollowers([FromBody] SendNotificationByEventFollowersRequest request)
         {
             var userIds = await _notificationService.GetUserIdsByEventFollowersAsync(request.EventManagerId);
@@ -186,7 +189,8 @@ namespace NotificationService.API.Controllers
                 SharedPref.Enums.NotificationType.Other,
                 senderId,
                 senderName,
-                200
+                200,
+                request.SendEmail // truyền đúng flag
             );
             return Ok(result);
         }

@@ -82,7 +82,12 @@ builder.Services.AddScoped<IAdminNotificationService, AdminNotificationService>(
 
 // Add Notification Email Service
 builder.Services.Configure<NotificationService.Infrastructure.Services.NotificationEmailSettings>(builder.Configuration.GetSection("EmailSettings"));
-builder.Services.AddScoped<NotificationService.Infrastructure.Services.INotificationEmailService, NotificationService.Infrastructure.Services.EmailService>();
+builder.Services.AddScoped<NotificationService.Infrastructure.Services.INotificationEmailService, NotificationService.Infrastructure.Services.EmailService>(provider =>
+    new NotificationService.Infrastructure.Services.EmailService(
+        provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<NotificationService.Infrastructure.Services.NotificationEmailSettings>>(),
+        provider.GetRequiredService<MongoDbContext>()
+    )
+);
 
 // Add JWT Authentication
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

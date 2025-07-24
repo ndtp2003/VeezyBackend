@@ -552,7 +552,8 @@ namespace NotificationService.Infrastructure.Services
             NotificationType notificationType,
             string? senderId = null,
             string? senderName = null,
-            int batchSize = DefaultBatchSize)
+            int batchSize = DefaultBatchSize,
+            bool sendEmail = false)
         {
             try
             {
@@ -566,25 +567,26 @@ namespace NotificationService.Infrastructure.Services
                 var batches = distinctUserIds.Chunk(batchSize);
                 foreach (var userBatch in batches)
                 {
-                    var batch = new NotificationBatch
-                    {
-                        BatchId = Guid.NewGuid().ToString(),
-                        Status = NotificationBatchStatus.Queued,
+                var batch = new NotificationBatch
+                {
+                    BatchId = Guid.NewGuid().ToString(),
+                    Status = NotificationBatchStatus.Queued,
                         TotalUsers = userBatch.Count(),
-                        ProcessedUsers = 0,
-                        FailedUsers = 0,
-                        BatchSize = batchSize,
-                        NotificationType = notificationType,
-                        Title = title,
-                        Message = message,
+                    ProcessedUsers = 0,
+                    FailedUsers = 0,
+                    BatchSize = batchSize,
+                    NotificationType = notificationType,
+                    Title = title,
+                    Message = message,
                         SenderId = senderId,
                         SenderName = senderName,
-                        CreatedAt = DateTime.UtcNow,
+                    CreatedAt = DateTime.UtcNow,
                         UpdatedAt = DateTime.UtcNow,
-                        UserIds = userBatch.ToList() // Thêm trường này vào NotificationBatch
-                    };
-                    await _mongoDbContext.NotificationBatches.InsertOneAsync(batch);
-                    await _notificationQueue.Writer.WriteAsync(batch);
+                        UserIds = userBatch.ToList(), // Thêm trường này vào NotificationBatch
+                    SendEmail = sendEmail // truyền vào batch
+                };
+                await _mongoDbContext.NotificationBatches.InsertOneAsync(batch);
+                await _notificationQueue.Writer.WriteAsync(batch);
                     batchIds.Add(batch.BatchId);
                 }
                 return ApiResponse<List<string>>.Success(batchIds, batchIds.Count == 1 ? "Notification batch queued successfully" : $"{batchIds.Count} notification batches queued successfully");
@@ -723,6 +725,9 @@ namespace NotificationService.Infrastructure.Services
             {
                 var notifications = new List<Notification>();
                 var notificationTasks = new List<Task>();
+                var emailTasks = new List<Task>();
+                int successCount = 0;
+                List<string> failedEmails = new();
 
                 foreach (var userId in userBatch)
                 {
@@ -758,6 +763,57 @@ namespace NotificationService.Infrastructure.Services
 
                     // Send real-time notifications
                     await Task.WhenAll(notificationTasks);
+
+                    // Gửi email nếu batch yêu cầu
+                    if (batch.SendEmail)
+                    {
+                        // Lấy thông tin user từ DB
+                        var users = await _mongoDbContext.Users.Find(u => userBatch.Contains(u.UserId.ToString())).ToListAsync();
+                        var userIdsStr = users.Select(u => u.UserId.ToString()).ToList();
+                        var userConfigs = await _mongoDbContext.UserConfigs.Find(uc => userIdsStr.Contains(uc.UserId)).ToListAsync();
+                        var userIdToReceiveEmail = userConfigs.ToDictionary(uc => uc.UserId, uc => uc.ReceiveEmail);
+                        var userIdToLanguage = userConfigs.ToDictionary(uc => uc.UserId, uc => uc.Language.ToString());
+                        foreach (var user in users)
+                        {
+                            if (userIdToReceiveEmail.TryGetValue(user.UserId.ToString(), out var receiveEmail) && receiveEmail)
+                            {
+                                var email = user.Email;
+                                if (!string.IsNullOrEmpty(email))
+                                {
+                                    var language = userIdToLanguage.TryGetValue(user.UserId.ToString(), out var lang) ? lang : "Default";
+                                    var (subject, body) = _notificationEmailService is EmailService es
+                                        ? es.RenderNotificationEmailContent(user.FullName, batch.Title, batch.Message, batch.RedirectUrl, language)
+                                        : (batch.Title, batch.Message); // fallback nếu không cast được
+                                    try
+                                    {
+                                        emailTasks.Add(_notificationEmailService.SendNotificationEmailAsync(email, subject, body));
+                                        successCount++;
+                                    }
+                                    catch { failedEmails.Add(email); }
+                                }
+                            }
+                        }
+                        bool emailStatus = true;
+                        string? error = null;
+                        try {
+                            await Task.WhenAll(emailTasks);
+                        } catch (Exception ex) {
+                            emailStatus = false;
+                            error = ex.Message;
+                        }
+                        await _notificationEmailService.SendBatchNotificationEmailAsync(
+                            batch.Title,
+                            batch.Message,
+                            batch.SenderId,
+                            batch.BatchId,
+                            batch.NotificationType.ToString(),
+                            null, // relatedId
+                            null, // eventId
+                            successCount,
+                            emailStatus,
+                            error
+                        );
+                    }
 
                     // Update progress
                     batch.ProcessedUsers += userBatch.Length;
@@ -1312,22 +1368,22 @@ namespace NotificationService.Infrastructure.Services
                     else
                     {
                         // Create regular Notification for non-admin users
-                        var notification = new Notification
-                        {
-                            NotificationId = Guid.NewGuid(),
-                            UserId = userId,
-                            NotificationTitle = $"New message from {senderName}",
-                            NotificationMessage = messagePreview,
-                            NotificationType = NotificationType.ChatMessage,
-                            IsRead = false,
-                            RedirectUrl = redirectUrl ?? $"/chat/{chatRoomId}",
-                            CreatedAt = DateTime.UtcNow,
-                            Username = senderName
-                        };
+                    var notification = new Notification
+                    {
+                        NotificationId = Guid.NewGuid(),
+                        UserId = userId,
+                        NotificationTitle = $"New message from {senderName}",
+                        NotificationMessage = messagePreview,
+                        NotificationType = NotificationType.ChatMessage,
+                        IsRead = false,
+                        RedirectUrl = redirectUrl ?? $"/chat/{chatRoomId}",
+                        CreatedAt = DateTime.UtcNow,
+                        Username = senderName
+                    };
                         regularNotifications.Add(notification);
 
                         // Send real-time notification to user
-                        notificationTasks.Add(_hubContext.Clients.Group($"User_{userId}").SendAsync("ReceiveNotification", notification));
+                    notificationTasks.Add(_hubContext.Clients.Group($"User_{userId}").SendAsync("ReceiveNotification", notification));
                     }
                 }
 
@@ -1370,58 +1426,12 @@ namespace NotificationService.Infrastructure.Services
                 {
                     return ApiResponse<bool>.Success(true, "No users found for the selected roles");
                 }
-                var accountIdToRole = accounts.ToDictionary(a => a.AccountId.ToString(), a => ((int)a.Role).ToString());
                 var accountIds = accounts.Select(a => a.AccountId.ToString()).ToList();
                 // Lấy user theo accountId
                 var users = await _mongoDbContext.Users.Find(u => accountIds.Contains(u.AccountId)).ToListAsync();
-                var userIdToEmail = users.ToDictionary(u => u.UserId.ToString(), u => u.Email);
-                var userIdToAccountId = users.ToDictionary(u => u.UserId.ToString(), u => u.AccountId);
-                // Lấy user config để kiểm tra ReceiveEmail
                 var userIds = users.Select(u => u.UserId.ToString()).ToList();
-                var userConfigs = await _mongoDbContext.UserConfigs.Find(uc => userIds.Contains(uc.UserId)).ToListAsync();
-                var userIdToReceiveEmail = userConfigs.ToDictionary(uc => uc.UserId, uc => uc.ReceiveEmail);
-                // Gửi notification hệ thống
-                var notifications = new List<Notification>();
-                var notificationTasks = new List<Task>();
-                foreach (var user in users)
-                {
-                    var notification = new Notification
-                    {
-                        NotificationId = Guid.NewGuid(),
-                        UserId = user.UserId.ToString(),
-                        NotificationTitle = title,
-                        NotificationMessage = message,
-                        NotificationType = NotificationType.Other,
-                        IsRead = false,
-                        CreatedAt = DateTime.UtcNow
-                    };
-                    notifications.Add(notification);
-                    notificationTasks.Add(_hubContext.Clients.Group($"User_{user.UserId}").SendAsync("ReceiveNotification", notification));
-                }
-                if (notifications.Any())
-                {
-                    await _mongoDbContext.Notifications.InsertManyAsync(notifications);
-                }
-                await Task.WhenAll(notificationTasks);
-                // Gửi email nếu cần
-                if (sendEmail)
-                {
-                    var emailTasks = new List<Task>();
-                    foreach (var user in users)
-                    {
-                        if (userIdToReceiveEmail.TryGetValue(user.UserId.ToString(), out var receiveEmail) && receiveEmail)
-                        {
-                            var email = user.Email;
-                            if (!string.IsNullOrEmpty(email))
-                            {
-                                var subject = title;
-                                var body = message;
-                                emailTasks.Add(_notificationEmailService.SendNotificationEmailAsync(email, subject, body));
-                            }
-                        }
-                    }
-                    await Task.WhenAll(emailTasks);
-                }
+                // Queue batch notification (gửi email sẽ được xử lý trong background)
+                await QueueNotificationBatchAsync(userIds, title, message, NotificationType.Other, null, null, DefaultBatchSize, sendEmail);
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
@@ -1449,52 +1459,8 @@ namespace NotificationService.Infrastructure.Services
                 // Lấy user theo accountId
                 var users = await _mongoDbContext.Users.Find(u => accountIds.Contains(u.AccountId)).ToListAsync();
                 var userIds = users.Select(u => u.UserId.ToString()).ToList();
-                var userIdToEmail = users.ToDictionary(u => u.UserId.ToString(), u => u.Email);
-                // Lấy user config để kiểm tra ReceiveEmail
-                var userConfigs = await _mongoDbContext.UserConfigs.Find(uc => userIds.Contains(uc.UserId)).ToListAsync();
-                var userIdToReceiveEmail = userConfigs.ToDictionary(uc => uc.UserId, uc => uc.ReceiveEmail);
-                // Gửi notification hệ thống
-                var notifications = new List<Notification>();
-                var notificationTasks = new List<Task>();
-                foreach (var user in users)
-                {
-                    var notification = new Notification
-                    {
-                        NotificationId = Guid.NewGuid(),
-                        UserId = user.UserId.ToString(),
-                        NotificationTitle = title,
-                        NotificationMessage = message,
-                        NotificationType = NotificationType.Other,
-                        IsRead = false,
-                        CreatedAt = DateTime.UtcNow
-                    };
-                    notifications.Add(notification);
-                    notificationTasks.Add(_hubContext.Clients.Group($"User_{user.UserId}").SendAsync("ReceiveNotification", notification));
-                }
-                if (notifications.Any())
-                {
-                    await _mongoDbContext.Notifications.InsertManyAsync(notifications);
-                }
-                await Task.WhenAll(notificationTasks);
-                // Gửi email nếu cần
-                if (sendEmail)
-                {
-                    var emailTasks = new List<Task>();
-                    foreach (var user in users)
-                    {
-                        if (userIdToReceiveEmail.TryGetValue(user.UserId.ToString(), out var receiveEmail) && receiveEmail)
-                        {
-                            var email = user.Email;
-                            if (!string.IsNullOrEmpty(email))
-                            {
-                                var subject = title;
-                                var body = message;
-                                emailTasks.Add(_notificationEmailService.SendNotificationEmailAsync(email, subject, body));
-                            }
-                        }
-                    }
-                    await Task.WhenAll(emailTasks);
-                }
+                // Queue batch notification
+                await QueueNotificationBatchAsync(userIds, title, message, NotificationType.Other, null, null, DefaultBatchSize, sendEmail);
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
@@ -1522,52 +1488,8 @@ namespace NotificationService.Infrastructure.Services
                 // Lấy user theo userId
                 var users = await _mongoDbContext.Users.Find(u => userGuids.Contains(u.UserId)).ToListAsync();
                 var userIds = users.Select(u => u.UserId.ToString()).ToList();
-                var userIdToEmail = users.ToDictionary(u => u.UserId.ToString(), u => u.Email);
-                // Lấy user config để kiểm tra ReceiveEmail
-                var userConfigs = await _mongoDbContext.UserConfigs.Find(uc => userIds.Contains(uc.UserId)).ToListAsync();
-                var userIdToReceiveEmail = userConfigs.ToDictionary(uc => uc.UserId, uc => uc.ReceiveEmail);
-                // Gửi notification hệ thống
-                var notifications = new List<Notification>();
-                var notificationTasks = new List<Task>();
-                foreach (var user in users)
-                {
-                    var notification = new Notification
-                    {
-                        NotificationId = Guid.NewGuid(),
-                        UserId = user.UserId.ToString(),
-                        NotificationTitle = title,
-                        NotificationMessage = message,
-                        NotificationType = NotificationType.Other,
-                        IsRead = false,
-                        CreatedAt = DateTime.UtcNow
-                    };
-                    notifications.Add(notification);
-                    notificationTasks.Add(_hubContext.Clients.Group($"User_{user.UserId}").SendAsync("ReceiveNotification", notification));
-                }
-                if (notifications.Any())
-                {
-                    await _mongoDbContext.Notifications.InsertManyAsync(notifications);
-                }
-                await Task.WhenAll(notificationTasks);
-                // Gửi email nếu cần
-                if (sendEmail)
-                {
-                    var emailTasks = new List<Task>();
-                    foreach (var user in users)
-                    {
-                        if (userIdToReceiveEmail.TryGetValue(user.UserId.ToString(), out var receiveEmail) && receiveEmail)
-                        {
-                            var email = user.Email;
-                            if (!string.IsNullOrEmpty(email))
-                            {
-                                var subject = title;
-                                var body = message;
-                                emailTasks.Add(_notificationEmailService.SendNotificationEmailAsync(email, subject, body));
-                            }
-                        }
-                    }
-                    await Task.WhenAll(emailTasks);
-                }
+                // Queue batch notification
+                await QueueNotificationBatchAsync(userIds, title, message, NotificationType.Other, null, null, DefaultBatchSize, sendEmail);
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
@@ -1595,52 +1517,8 @@ namespace NotificationService.Infrastructure.Services
                 // Lấy user theo userId
                 var users = await _mongoDbContext.Users.Find(u => followerGuids.Contains(u.UserId)).ToListAsync();
                 var userIds = users.Select(u => u.UserId.ToString()).ToList();
-                var userIdToEmail = users.ToDictionary(u => u.UserId.ToString(), u => u.Email);
-                // Lấy user config để kiểm tra ReceiveEmail
-                var userConfigs = await _mongoDbContext.UserConfigs.Find(uc => userIds.Contains(uc.UserId)).ToListAsync();
-                var userIdToReceiveEmail = userConfigs.ToDictionary(uc => uc.UserId, uc => uc.ReceiveEmail);
-                // Gửi notification hệ thống
-                var notifications = new List<Notification>();
-                var notificationTasks = new List<Task>();
-                foreach (var user in users)
-                {
-                    var notification = new Notification
-                    {
-                        NotificationId = Guid.NewGuid(),
-                        UserId = user.UserId.ToString(),
-                        NotificationTitle = title,
-                        NotificationMessage = message,
-                        NotificationType = NotificationType.Other,
-                        IsRead = false,
-                        CreatedAt = DateTime.UtcNow
-                    };
-                    notifications.Add(notification);
-                    notificationTasks.Add(_hubContext.Clients.Group($"User_{user.UserId}").SendAsync("ReceiveNotification", notification));
-                }
-                if (notifications.Any())
-                {
-                    await _mongoDbContext.Notifications.InsertManyAsync(notifications);
-                }
-                await Task.WhenAll(notificationTasks);
-                // Gửi email nếu cần
-                if (sendEmail)
-                {
-                    var emailTasks = new List<Task>();
-                    foreach (var user in users)
-                    {
-                        if (userIdToReceiveEmail.TryGetValue(user.UserId.ToString(), out var receiveEmail) && receiveEmail)
-                        {
-                            var email = user.Email;
-                            if (!string.IsNullOrEmpty(email))
-                            {
-                                var subject = title;
-                                var body = message;
-                                emailTasks.Add(_notificationEmailService.SendNotificationEmailAsync(email, subject, body));
-                            }
-                        }
-                    }
-                    await Task.WhenAll(emailTasks);
-                }
+                // Queue batch notification
+                await QueueNotificationBatchAsync(userIds, title, message, NotificationType.Other, null, null, DefaultBatchSize, sendEmail);
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)

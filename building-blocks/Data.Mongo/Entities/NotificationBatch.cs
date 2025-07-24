@@ -56,6 +56,10 @@ namespace Data.Mongo.Entities
         [BsonIgnoreIfNull]
         public List<string>? UserIds { get; set; }
 
+        [BsonElement("sendEmail")]
+        [BsonDefaultValue(false)]
+        public bool SendEmail { get; set; } = false;
+
         [BsonElement("createdAt")]
         public DateTime CreatedAt { get; set; }
 
