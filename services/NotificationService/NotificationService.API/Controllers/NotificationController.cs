@@ -87,6 +87,8 @@ namespace NotificationService.API.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<ActionResult<ApiResponse<string>>> SendNotificationByRoles([FromBody] SendNotificationByRolesRequest request)
         {
+            if(request.Title == string.Empty || request.Message == string.Empty)
+                return BadRequest(ApiResponse<string>.Fail(400, "Title and message cannot be empty"));
             var userIds = await _notificationService.GetUserIdsByRolesAsync(request.Roles);
             if (!userIds.Any())
                 return Ok(ApiResponse<string>.Success("", "No users found for the selected roles"));
@@ -118,6 +120,8 @@ namespace NotificationService.API.Controllers
         [Authorize(Roles = "EventManager")]
         public async Task<ActionResult<ApiResponse<string>>> SendNotificationByEventAttendance([FromBody] SendNotificationByEventAttendanceRequest request)
         {
+            if (request.Title == string.Empty || request.Message == string.Empty || request.EventId == string.Empty)
+                return BadRequest(ApiResponse<string>.Fail(400, "Title, message and eventId cannot be empty"));
             var userIds = await _notificationService.GetUserIdsByEventAttendanceAsync(request.EventId, request.Roles);
             if (!userIds.Any())
                 return Ok(ApiResponse<string>.Success("", "No users found for the selected roles in this event"));
@@ -148,6 +152,8 @@ namespace NotificationService.API.Controllers
         [Authorize(Roles = "EventManager")]
         public async Task<ActionResult<ApiResponse<string>>> SendNotificationByEventWishlist([FromBody] SendNotificationByEventWishlistRequest request)
         {
+            if (request.Title == string.Empty || request.Message == string.Empty || request.EventId == string.Empty)
+                return BadRequest(ApiResponse<string>.Fail(400, "Title, message, eventId cannot be empty"));
             var userIds = await _notificationService.GetUserIdsByEventWishlistAsync(request.EventId);
             if (!userIds.Any())
                 return Ok(ApiResponse<string>.Success("", "No users found following this event"));
@@ -178,6 +184,8 @@ namespace NotificationService.API.Controllers
         [Authorize(Roles = "EventManager")]
         public async Task<ActionResult<ApiResponse<string>>> SendNotificationByEventFollowers([FromBody] SendNotificationByEventFollowersRequest request)
         {
+            if (request.Title == string.Empty || request.Message == string.Empty || request.EventManagerId == string.Empty)
+                return BadRequest(ApiResponse<string>.Fail(400, "Title, message and eventManagerId cannot be empty"));
             var userIds = await _notificationService.GetUserIdsByEventFollowersAsync(request.EventManagerId);
             if (!userIds.Any())
                 return Ok(ApiResponse<string>.Success("", "No users found following this event manager"));
