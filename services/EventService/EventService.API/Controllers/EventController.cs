@@ -9,6 +9,7 @@ using System.Security.Claims;
 using Data.Mongo.Entities;
 using Microsoft.AspNetCore.SignalR;
 using System.Text.Json;
+using SharedPref.Hubs;
 
 namespace EventService.API.Controllers
 {
@@ -841,6 +842,26 @@ namespace EventService.API.Controllers
             {
                 return StatusCode(500, ApiResponse<SuggestQuantityResponseDto>.Fail(500, "An error occurred while suggesting quantity"));
             }
+        }
+
+        /// <summary>
+        /// Get collaborator static dashboard (tổng số event, ongoing, upcoming, completed, check-in)
+        /// </summary>
+        [HttpGet("collaborator/static")]
+        public async Task<IActionResult> GetCollaboratorStatic([FromQuery] string userId, [FromServices] IHubContext<NotificationHub> hubContext = null)
+        {
+            // Gọi service để lấy số liệu
+            var result = await _eventService.GetCollaboratorStaticAsync(userId);
+            if (result.Flag)
+            {
+                // Push realtime nếu có hubContext
+                if (hubContext != null)
+                {
+                    await hubContext.Clients.Group(userId).SendAsync("OnCollaboratorStaticChanged", result.Data);
+                }
+                return Ok(result.Data);
+            }
+            return StatusCode(500, result.Message);
         }
     }
 } 

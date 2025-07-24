@@ -17,6 +17,10 @@ using ClosedXML.Excel;
 using SharedPref.Enums;
 using TicketService.Infrastructure.Services;
 using TicketService.Domain.ExportDtos;
+using Microsoft.AspNetCore.SignalR;
+using SharedPref.Hubs;
+using Data.Mongo;
+using MongoDB.Driver;
 
 namespace TicketService.API.Controllers;
 
@@ -25,17 +29,28 @@ namespace TicketService.API.Controllers;
 public class TicketIssuedController : ControllerBase
 {
     private readonly ITicketIssuedService _ticketIssuedService;
+    private readonly IHubContext<NotificationHub> _hubContext;
+    private readonly MongoDbContext _mongoContext;
 
-    public TicketIssuedController(ITicketIssuedService ticketIssuedService)
+    public TicketIssuedController(ITicketIssuedService ticketIssuedService, IHubContext<NotificationHub> hubContext, MongoDbContext mongoContext)
     {
         _ticketIssuedService = ticketIssuedService;
+        _hubContext = hubContext;
+        _mongoContext = mongoContext;
     }
 
     [HttpPost("generate/{orderId}")]
     [Authorize]
     public async Task<ApiResponse<List<TicketIssuedResponse>>> GenerateTickets(string orderId)
     {
-        return await _ticketIssuedService.GenerateTicketsAsync(orderId);
+        var result = await _ticketIssuedService.GenerateTicketsAsync(orderId);
+        // Push realtime nếu phát hành thành công và có vé
+        if (!result.Success && result.Data != null && result.Data.Count > 0)
+        {
+            var eventId = result.Data[0].EventId;
+            await _hubContext.Clients.Group(eventId).SendAsync("OnTicketIssued", result.Data);
+        }
+        return result;
     }
 
     [HttpGet("{issuedId}")]
@@ -82,7 +97,10 @@ public class TicketIssuedController : ControllerBase
     [Authorize(Roles = "Admin,EventManager,Collaborator")]
     public async Task<ApiResponse<List<TicketIssuedResponse>>> GetCheckinHistoryByEvent(string eventId)
     {
-        return await _ticketIssuedService.GetCheckinHistoryByEventAsync(eventId);
+        var result = await _ticketIssuedService.GetCheckinHistoryByEventAsync(eventId);
+        // Push realtime cho group eventId
+        await _hubContext.Clients.Group(eventId).SendAsync("OnCheckinHistoryChanged", result.Data);
+        return result;
     }
 
     /*[HttpPost("checkin")]
@@ -161,6 +179,16 @@ public class TicketIssuedController : ControllerBase
 
             var ticketIssuedResponse = await _ticketIssuedService.GetByQrCodeAsync(decodedContent);
             var checkin = await _ticketIssuedService.CheckinByQrCodeAsync(accountId, decodedContent);
+
+            // Push realtime nếu check-in thành công
+            if (checkin.Success is true)
+            {
+                var user = await _mongoContext.Users.Find(u => u.AccountId == accountId.ToString()).FirstOrDefaultAsync();
+                if (user != null)
+                {
+                    await _hubContext.Clients.Group(user.UserId.ToString()).SendAsync("OnCollaboratorStaticChanged", null);
+                }
+            }
             return checkin;
         }
         catch (Exception ex)
@@ -204,6 +232,16 @@ public class TicketIssuedController : ControllerBase
                 return ApiResponse<bool>.Fail("QR content is required");
 
             var checkinResult = await _ticketIssuedService.CheckinByQrCodeAsync(accountId, request.QrContent);
+
+            // Push realtime nếu check-in thành công
+            if (checkinResult.Success is true)
+            {
+                var user = await _mongoContext.Users.Find(u => u.AccountId == accountId.ToString()).FirstOrDefaultAsync();
+                if (user != null)
+                {
+                    await _hubContext.Clients.Group(user.UserId.ToString()).SendAsync("OnCollaboratorStaticChanged", null);
+                }
+            }
             return checkinResult;
         }
         catch (Exception ex)
@@ -226,6 +264,10 @@ public class TicketIssuedController : ControllerBase
                 return ApiResponse<PaginatedResponseDto<CheckInHistoryResponseDto>>.Fail("Event ID is required");
 
             var result = await _ticketIssuedService.GetCheckinLogHistoryByEventAsync(eventId, pageNumber, pageSize);
+
+            // Push realtime cho group eventId
+            await _hubContext.Clients.Group(eventId).SendAsync("OnCheckinLogHistoryChanged", result.Data);
+
             return result;
         }
         catch (Exception ex)
@@ -302,6 +344,13 @@ public class TicketIssuedController : ControllerBase
                         if (!checkInResult.Success)
                         {
                             return ApiResponse<CheckInByFaceResponse>.Fail(checkInResult.Message);
+                        }
+
+                        // Push realtime nếu check-in thành công
+                        var user = await _mongoContext.Users.Find(u => u.AccountId == accountId.ToString()).FirstOrDefaultAsync();
+                        if (user != null)
+                        {
+                            await _hubContext.Clients.Group(user.UserId.ToString()).SendAsync("OnCollaboratorStaticChanged", null);
                         }
 
                         return ApiResponse<CheckInByFaceResponse>.Succeed(checkInResult.Data, "Face check-in completed successfully");

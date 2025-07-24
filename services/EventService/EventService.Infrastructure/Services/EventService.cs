@@ -2098,5 +2098,46 @@ namespace EventService.Infrastructure.Services
                 return false;
             }
         }
+
+        public async Task<ApiResponse<CollaboratorStaticDto>> GetCollaboratorStaticAsync(string userId)
+        {
+            // 1. Lấy accountId từ userId
+            var user = await _mongoContext.Users.Find(u => u.UserId.ToString() == userId).FirstOrDefaultAsync();
+            if (user == null) return ApiResponse<CollaboratorStaticDto>.Fail(404, "User not found");
+            var accountId = user.AccountId;
+            // 2. Lấy attendance với role collaborator
+            var attendances = await _mongoContext.Attendances.Find(a => a.AccountId == accountId && a.Role == Role.Collaborator).ToListAsync();
+            var eventIds = attendances.Select(a => a.EventId).Distinct().ToList();
+            if (!eventIds.Any())
+            {
+                return ApiResponse<CollaboratorStaticDto>.Success(new CollaboratorStaticDto
+                {
+                    TotalEvents = 0,
+                    OngoingEvents = 0,
+                    UpcomingEvents = 0,
+                    CompletedEvents = 0,
+                    TotalCheckIns = 0
+                });
+            }
+            // 3. Lấy thông tin event để phân loại
+            var now = DateTime.UtcNow;
+            var events = await _mongoContext.Events.Find(e => eventIds.Contains(e.EventId.ToString())).ToListAsync();
+            int ongoing = events.Count(e => e.StartAt <= now && e.EndAt >= now);
+            int upcoming = events.Count(e => e.StartAt > now);
+            int completed = events.Count(e => e.EndAt < now);
+            // 4. Đếm check-in log theo userId
+            int totalCheckIns = (int)await _mongoContext.CheckInLogs.CountDocumentsAsync(c => c.CheckInBy == userId);
+            // 5. Tổng hợp kết quả
+            var dto = new CollaboratorStaticDto
+            {
+                TotalEvents = eventIds.Count,
+                OngoingEvents = ongoing,
+                UpcomingEvents = upcoming,
+                CompletedEvents = completed,
+                TotalCheckIns = totalCheckIns,
+                GeneratedAt = DateTime.UtcNow
+            };
+            return ApiResponse<CollaboratorStaticDto>.Success(dto);
+        }
     }
 } 

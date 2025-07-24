@@ -88,5 +88,6 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<(bool CanDelete, string? ErrorMessage)>> CanDeleteEventAsync(Guid eventId);
         Task<ApiResponse<PaginatedResponseDto<CommentResponseDto>>> GetCommentsByPaginateAsync(PaginationRequestDto pagination);
         Task<ApiResponse<PaginatedResponseDto<CommentResponseDto>>> GetCommentsByEventPaginateAsync(Guid eventId, PaginationRequestDto pagination);
+        Task<ApiResponse<CollaboratorStaticDto>> GetCollaboratorStaticAsync(string userId);
     }
 } 
