@@ -56,13 +56,10 @@ public class FundService : IFundService
             };
 
             await _mongoDbContext.EventFunds.InsertOneAsync(eventFund);
-            _logger.LogInformation("Event fund created successfully for EventId: {EventId}", eventId);
-
             return ApiResponse<EventFund>.Succeed(eventFund);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error creating event fund for EventId: {EventId}", eventId);
             return ApiResponse<EventFund>.Fail("An error occurred while creating event fund");
         }
     }
@@ -84,7 +81,6 @@ public class FundService : IFundService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error retrieving event fund for EventId: {EventId}", eventId);
             return ApiResponse<EventFund>.Fail("An error occurred while retrieving event fund");
         }
     }
@@ -106,12 +102,10 @@ public class FundService : IFundService
                 return ApiResponse<bool>.Fail("Event fund not found or already enabled");
             }
 
-            _logger.LogInformation("Withdrawal enabled for EventId: {EventId}", eventId);
             return ApiResponse<bool>.Succeed(true);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error enabling withdrawal for EventId: {EventId}", eventId);
             return ApiResponse<bool>.Fail("An error occurred while enabling withdrawal");
         }
     }
@@ -132,12 +126,10 @@ public class FundService : IFundService
                 return ApiResponse<bool>.Fail("Event fund not found");
             }
 
-            _logger.LogInformation("Withdrawal disabled for EventId: {EventId}", eventId);
             return ApiResponse<bool>.Succeed(true);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error disabling withdrawal for EventId: {EventId}", eventId);
             return ApiResponse<bool>.Fail("An error occurred while disabling withdrawal");
         }
     }
@@ -193,14 +185,12 @@ public class FundService : IFundService
                 .UpdateOneAsync(session, f => f.EventId == eventId, update);
 
             await session.CommitTransactionAsync();
-            _logger.LogInformation("Revenue added successfully for EventId: {EventId}, Amount: {Amount}", eventId, amount);
 
             return ApiResponse<bool>.Succeed(true);
         }
         catch (Exception ex)
         {
             await session.AbortTransactionAsync();
-            _logger.LogError(ex, "Error adding revenue for EventId: {EventId}, Amount: {Amount}", eventId, amount);
             return ApiResponse<bool>.Fail( "An error occurred while adding revenue");
         }
     }
@@ -229,6 +219,22 @@ public class FundService : IFundService
             if (eventFund == null)
             {
                 return ApiResponse<bool>.Fail( "Event fund not found");
+            }
+            if (eventFund.IsWithdrawalEnabled == false)
+            {
+                return ApiResponse<bool>.Fail("Withdrawal is not enabled for this event");
+            }
+            if (eventFund.FundStatus == FundStatus.Frozen)
+            {
+                return ApiResponse<bool>.Fail("Withdrawal is not allowed in current fund status");
+            }
+            if (eventFund.FundStatus == FundStatus.Closed)
+            {
+                return ApiResponse<bool>.Fail("Withdrawal is not allowed for closed funds");
+            }
+            if (amount <= 0)
+            {
+                return ApiResponse<bool>.Fail("Withdrawal amount must be greater than zero");
             }
 
             // Tính số dư khả dụng thực sự (đã trừ locked và phí nền tảng)
@@ -288,15 +294,12 @@ public class FundService : IFundService
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error sending withdrawal request notification for EventId: {EventId}", eventId);
-                // Don't fail the main process if notification fails
             }
 
-            _logger.LogInformation("Withdrawal request created for EventId: {EventId}, Amount: {Amount}", eventId, amount);
             return ApiResponse<bool>.Succeed(true);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error processing withdrawal request for EventId: {EventId}", eventId);
             return ApiResponse<bool>.Fail( "An error occurred while processing withdrawal request");
         }
     }
@@ -412,12 +415,10 @@ public class FundService : IFundService
                     // Don't fail the main process if notification fails
                 }
 
-                _logger.LogInformation("Withdrawal approved and set to processing for TransactionId: {TransactionId}", transactionId);
                 return ApiResponse<bool>.Succeed(true);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error approving withdrawal for TransactionId: {TransactionId}", transactionId);
                 return ApiResponse<bool>.Fail( "An error occurred while approving withdrawal");
             }
         }
@@ -516,13 +517,11 @@ public class FundService : IFundService
                     // Don't fail the main process if notification fails
                 }
 
-                _logger.LogInformation("Payment confirmed for TransactionId: {TransactionId}", transactionId);
                 return ApiResponse<bool>.Succeed(true);
             }
             catch (Exception ex)
             {
                 await session.AbortTransactionAsync();
-                _logger.LogError(ex, "Error confirming payment for TransactionId: {TransactionId}", transactionId);
                 return ApiResponse<bool>.Fail( "An error occurred while confirming payment");
             }
         }
@@ -652,12 +651,10 @@ public class FundService : IFundService
                     // Don't fail the main process if notification fails
                 }
 
-                _logger.LogInformation("Withdrawal rejected for TransactionId: {TransactionId}", transactionId);
                 return ApiResponse<bool>.Succeed(true);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error rejecting withdrawal for TransactionId: {TransactionId}", transactionId);
                 return ApiResponse<bool>.Fail( "An error occurred while rejecting withdrawal");
             }
         }
@@ -680,7 +677,6 @@ public class FundService : IFundService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error getting available balance for EventId: {EventId}", eventId);
             return ApiResponse<decimal>.Fail( "An error occurred while getting available balance");
         }
     }
@@ -702,7 +698,6 @@ public class FundService : IFundService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error getting total revenue for EventId: {EventId}", eventId);
             return ApiResponse<decimal>.Fail( "An error occurred while getting total revenue");
         }
     }
@@ -724,7 +719,6 @@ public class FundService : IFundService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error getting fund transactions for EventId: {EventId}", eventId);
             return ApiResponse<PaginatedResponseDto<FundTransaction>>.Fail("An error occurred while getting fund transactions");
         }
     }
@@ -751,7 +745,6 @@ public class FundService : IFundService
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error getting pending withdrawals");
                 return ApiResponse<PaginatedResponseDto<FundTransaction>>.Fail( "An error occurred while getting pending withdrawals");
             }
         }
@@ -779,7 +772,6 @@ public class FundService : IFundService
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error getting pending withdrawals with details");
                 return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Fail( "An error occurred while getting pending withdrawals with details");
             }
         }
@@ -807,7 +799,6 @@ public class FundService : IFundService
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error getting processing withdrawals with details");
                 return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Fail( "An error occurred while getting processing withdrawals with details");
             }
         }
@@ -834,7 +825,6 @@ public class FundService : IFundService
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error getting successful withdrawals with details");
                 return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Fail("An error occurred while getting successful withdrawals with details");
             }
         }
@@ -859,7 +849,6 @@ public class FundService : IFundService
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error getting all withdrawal requests with details");
                 return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Fail( "An error occurred while getting all withdrawal requests with details");
             }
         }
@@ -886,7 +875,6 @@ public class FundService : IFundService
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error getting withdrawals by userId");
                 return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Fail("An error occurred while getting withdrawals by userId");
             }
         }
@@ -913,7 +901,6 @@ public class FundService : IFundService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error getting withdrawals by eventId");
             return ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>.Fail("An error occurred while getting withdrawals by eventId");
         }
     }
@@ -936,7 +923,6 @@ public class FundService : IFundService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error getting funds by userId");
             return ApiResponse<PaginatedResponseDto<EventFund>>.Fail("An error occurred while getting funds by userId");
         }
     }
@@ -1024,7 +1010,6 @@ public class FundService : IFundService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error getting all event funds");
             return ApiResponse<PaginatedResponseDto<EventFund>>.Fail( "An error occurred while getting all event funds");
         }
     }
@@ -1050,12 +1035,10 @@ public class FundService : IFundService
                     return ApiResponse<bool>.Fail( "Event fund not found");
                 }
 
-                _logger.LogInformation("Platform fee rate updated for EventId: {EventId}, NewRate: {NewRate}", eventId, newFeeRate);
                 return ApiResponse<bool>.Succeed(true);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error updating platform fee rate for EventId: {EventId}", eventId);
                 return ApiResponse<bool>.Fail( "An error occurred while updating platform fee rate");
             }
         }
@@ -1091,18 +1074,14 @@ public class FundService : IFundService
                         if (result.ModifiedCount > 0)
                         {
                             enabledCount++;
-                            _logger.LogInformation("Withdrawal enabled for completed event. EventId: {EventId}, EventName: {EventName}", 
-                                eventItem.EventId, eventItem.EventName);
                         }
                     }
                 }
 
-                _logger.LogInformation("Auto-enabled withdrawal for {EnabledCount} completed events", enabledCount);
                 return ApiResponse<int>.Succeed(enabledCount);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error enabling withdrawal for completed events");
                 return ApiResponse<int>.Fail( "An error occurred while enabling withdrawal for completed events");
             }
         }
@@ -1124,7 +1103,6 @@ public class FundService : IFundService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error getting platform statistics");
             return ApiResponse<PlatformStatisticsDto>.Fail("An error occurred while getting platform statistics");
         }
     }
