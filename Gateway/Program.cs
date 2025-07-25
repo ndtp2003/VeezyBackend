@@ -14,28 +14,41 @@ var builder = WebApplication.CreateBuilder(args);
 // Configure default URLs to accept connections from all interfaces
 builder.WebHost.UseUrls("http://0.0.0.0:5000");
 
-// Configure Kestrel server options for longer timeouts
+// Configure Kestrel server options for longer timeouts and WebSocket support
 builder.Services.Configure<KestrelServerOptions>(options =>
 {
     options.Limits.KeepAliveTimeout = TimeSpan.FromMinutes(5);
     options.Limits.RequestHeadersTimeout = TimeSpan.FromMinutes(5);
+    options.AllowSynchronousIO = false;
+});
+
+// Configure SignalR with WebSocket transport
+builder.Services.AddSignalR(hubOptions =>
+{
+    hubOptions.EnableDetailedErrors = true;
+    hubOptions.ClientTimeoutInterval = TimeSpan.FromMinutes(5);
+    hubOptions.KeepAliveInterval = TimeSpan.FromMinutes(2);
+    hubOptions.MaximumReceiveMessageSize = 1024 * 1024; // 1MB
 });
 
 // Add Ocelot
 builder.Services.AddOcelot();
 
-// Add SignalR
-builder.Services.AddSignalR();
 
-// Add CORS
+
+// Add MongoDbContext for MobileNotificationHub
+builder.Services.AddSingleton<Data.Mongo.MongoDbContext>();
+
+// Add CORS with WebSocket support
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("Cors", builder =>
     {
-        builder.WithOrigins("http://localhost:5173", "http://localhost:3000")
+        builder.WithOrigins("http://localhost:5173", "http://localhost:3000", "http://localhost:8081", "http://localhost:19006")
                .AllowAnyHeader()
                .AllowAnyMethod()
-               .AllowCredentials();
+               .AllowCredentials()
+               .SetIsOriginAllowed(origin => true); // Allow all origins for development
     });
 });
 
@@ -74,7 +87,26 @@ builder.Services.AddAuthentication(options =>
             Console.WriteLine($"[JWT] OnMessageReceived - Path: {path}");
             Console.WriteLine($"[JWT] Authorization header: {context.Request.Headers.Authorization}");
             
-            if (path.StartsWithSegments("/api/Account/refresh-token"))
+            // Handle SignalR authentication
+            if (path.StartsWithSegments("/hubs"))
+            {
+                var accessToken = context.Request.Query["access_token"];
+                if (!string.IsNullOrEmpty(accessToken))
+                {
+                    context.Token = accessToken;
+                    Console.WriteLine($"[JWT] SignalR token from query: {accessToken}");
+                }
+                else if (context.Request.Headers.Authorization.Count > 0)
+                {
+                    var authHeader = context.Request.Headers.Authorization.ToString();
+                    if (authHeader.StartsWith("Bearer "))
+                    {
+                        context.Token = authHeader.Substring("Bearer ".Length);
+                        Console.WriteLine($"[JWT] SignalR token from header: {context.Token}");
+                    }
+                }
+            }
+            else if (path.StartsWithSegments("/api/Account/refresh-token"))
             {
                 context.Token = null;
             }
@@ -130,7 +162,10 @@ app.UseCors("Cors");
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Use Ocelot
+// Map SignalR hubs BEFORE Ocelot to avoid routing conflicts
+app.MapHub<Gateway.Hubs.MobileNotificationHub>("/hubs/mobile-notifications");
+
+// Use Ocelot AFTER SignalR mapping
 await app.UseOcelot();
 // KHÔNG gọi app.Run() nữa, Ocelot sẽ tự chạy server. 
 app.Run();

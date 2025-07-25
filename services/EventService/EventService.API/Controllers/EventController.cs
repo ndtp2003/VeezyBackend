@@ -10,6 +10,9 @@ using Data.Mongo.Entities;
 using Microsoft.AspNetCore.SignalR;
 using System.Text.Json;
 using SharedPref.Hubs;
+using Microsoft.Extensions.Logging;
+using SharedPref.Enums;
+using QRCoder.Extensions;
 
 namespace EventService.API.Controllers
 {
@@ -862,6 +865,40 @@ namespace EventService.API.Controllers
                 return Ok(result.Data);
             }
             return StatusCode(500, result.Message);
+        }
+
+        [HttpGet("completedEvents")]
+        [Authorize]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetCompletedEvents([FromQuery] PaginationRequestDto pagination)
+        {
+            var role = User.FindFirst(ClaimTypes.Role)?.Value;
+            var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(subClaim))
+            {
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(401, "Unauthorized: Missing user id in token");
+            }
+            if (role == Role.Admin.GetStringValue())
+            {
+                // Admin can see all completed events
+                var result = await _eventService.GetCompletedEventsAsync(pagination);
+                return Ok(result);
+            }
+            else if (role == Role.EventManager.GetStringValue())
+            {
+                // EventManager and Collaborator can only see their own completed events
+                var user = await _eventService.GetUserByAccountId(subClaim);
+                if (user == null)
+                {
+                    return BadRequest(ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(400, "User not found"));
+                }
+                var userId = user.UserId.ToString();
+                var result = await _eventService.GetCompletedEventsByUserAsync(userId, pagination);
+                return Ok(result);
+            }
+            else
+            {
+                return BadRequest(ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(403, "Forbidden: You do not have permission to access this resource"));
+            }
         }
     }
 } 

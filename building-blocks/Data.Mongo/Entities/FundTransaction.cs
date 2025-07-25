@@ -47,8 +47,9 @@ namespace Data.Mongo.Entities
         public Guid InitiatedBy { get; set; } // User ID who initiated this transaction
 
         [BsonElement("processedBy")]
+        //[BsonRepresentation(BsonType.String)]
         [BsonIgnoreIfNull]
-        public Guid? ProcessedBy { get; set; } // Admin User ID who processed this transaction (for withdrawals)
+        public string? ProcessedBy { get; set; } // Admin User ID who processed this transaction (for withdrawals)
 
         [BsonElement("notes")]
         [BsonIgnoreIfNull]

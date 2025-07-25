@@ -31,7 +31,7 @@ namespace EventService.Infrastructure.Services
         private readonly IConfiguration _configuration;
 
         public EventService(
-            IEventRepository eventRepository, 
+            IEventRepository eventRepository,
             IStorageService storageService,
             ILogger<EventService> logger,
             INotificationService notificationService,
@@ -59,13 +59,13 @@ namespace EventService.Infrastructure.Services
             try
             {
                 _logger.LogInformation("Starting event creation process. CreatedBy: {CreatedBy}", createdBy);
-                _logger.LogInformation("Event details: Name={EventName}, StartAt={StartAt}, EndAt={EndAt}", 
+                _logger.LogInformation("Event details: Name={EventName}, StartAt={StartAt}, EndAt={EndAt}",
                     createEventDto.EventName, createEventDto.StartAt, createEventDto.EndAt);
 
                 // Validate creator exists - using CheckUserExist since createdBy is now userId (converted from accountId)
                 var creatorExists = await _eventRepository.CheckUserExist(createdBy);
                 _logger.LogInformation("Creator existence check: {CreatorExists}", creatorExists);
-                
+
                 if (!creatorExists)
                 {
                     _logger.LogWarning("Creator not found. CreatedBy: {CreatedBy}", createdBy);
@@ -75,14 +75,14 @@ namespace EventService.Infrastructure.Services
                 // Validate dates
                 if (createEventDto.EndAt <= createEventDto.StartAt)
                 {
-                    _logger.LogWarning("Invalid event dates. StartAt={StartAt}, EndAt={EndAt}", 
+                    _logger.LogWarning("Invalid event dates. StartAt={StartAt}, EndAt={EndAt}",
                         createEventDto.StartAt, createEventDto.EndAt);
                     return ApiResponse<EventResponseDto>.Fail(400, "End date must be after start date.");
                 }
 
                 if (createEventDto.StartAt <= DateTime.UtcNow)
                 {
-                    _logger.LogWarning("Start date is in the past. StartAt={StartAt}, CurrentTime={CurrentTime}", 
+                    _logger.LogWarning("Start date is in the past. StartAt={StartAt}, CurrentTime={CurrentTime}",
                         createEventDto.StartAt, DateTime.UtcNow);
                     return ApiResponse<EventResponseDto>.Fail(400, "Start date must be in the future.");
                 }
@@ -145,7 +145,7 @@ namespace EventService.Infrastructure.Services
                 // Save event to database
                 _logger.LogInformation("Saving event to database. EventId: {EventId}", @event.EventId);
                 var result = await _eventRepository.CreateEventAsync(@event);
-                
+
                 if (result == null)
                 {
                     _logger.LogError("Failed to save event to database. EventId: {EventId}", @event.EventId);
@@ -165,7 +165,7 @@ namespace EventService.Infrastructure.Services
 
                     if (!notificationResult.Flag)
                     {
-                        _logger.LogWarning("Failed to send notification to admin. Error: {Error}", 
+                        _logger.LogWarning("Failed to send notification to admin. Error: {Error}",
                             notificationResult.Message);
                         // Don't return error here as the event was created successfully
                     }
@@ -228,14 +228,14 @@ namespace EventService.Infrastructure.Services
                     .Find(em => em.AccountId == managerId)
                     .Project(em => em.EventId)
                     .ToListAsync();
-                    
+
                 // Also include events they created
                 var createdEvents = await _eventRepository.GetEventsByCreatorAsync(managerId);
                 var createdEventIds = createdEvents.Select(e => e.EventId.ToString()).ToList();
-                
+
                 // Combine both lists and remove duplicates
                 var allEventIds = managedEventIds.Concat(createdEventIds).Distinct().ToList();
-                
+
                 var events = new List<Event>();
                 foreach (var eventId in allEventIds)
                 {
@@ -466,17 +466,17 @@ namespace EventService.Infrastructure.Services
                 if (@event == null)
                     return ApiResponse<bool>.Fail(404, $"Event with ID {eventId} not found.");
 
-                if(@event.IsApproved != EventTime.Approved || @event.IsCancelled == true)
+                if (@event.IsApproved != EventTime.Approved || @event.IsCancelled == true)
                 {
                     return ApiResponse<bool>.Fail(403, "Only approved events that are not canceled can add new Event Manager.");
                 }
 
-                if(@event.EndAt < DateTime.UtcNow)
+                if (@event.EndAt < DateTime.UtcNow)
                 {
                     return ApiResponse<bool>.Fail(403, "Event has already ended. Cannot add new Event Manager.");
                 }
 
-                if(@event.CreatedBy != eventOwner)
+                if (@event.CreatedBy != eventOwner)
                 {
                     var account = await _eventRepository.GetAccountByAccountId(eventOwner);
                     if (account == null || account.Role != Role.Admin)
@@ -567,13 +567,13 @@ namespace EventService.Infrastructure.Services
                     return ApiResponse<bool>.Fail(403, "Event has already ended. Cannot add new Collaborator.");
                 }
 
-                
+
                 if (@event.CreatedBy != eventOwner)
                 {
                     var account = await _eventRepository.GetAccountByAccountId(eventOwner);
                     if (account == null)
                         return ApiResponse<bool>.Fail(404, "Account not found.");
-                    
+
                     // Admin luôn có quyền
                     if (account.Role == Role.Admin)
                     {
@@ -615,7 +615,7 @@ namespace EventService.Infrastructure.Services
 
                 // Get existing EventCollaborator for this account
                 var existingCollaborator = await _eventRepository.GetEventCollaboratorByAccountIdAsync(newECId);
-                
+
                 if (existingCollaborator != null)
                 {
                     // Add eventId to existing EventCollaborator if not already present
@@ -629,14 +629,14 @@ namespace EventService.Infrastructure.Services
                 {
                     // Create new EventCollaborator with eventId in list
                     var newEventCollaborator = new EventCollaborator
-                {
-                    ECId = Guid.NewGuid(),
+                    {
+                        ECId = Guid.NewGuid(),
                         EventId = new List<string> { eventId.ToString() },
-                    AccountId = newECId,
-                    AddedBy = eventOwner,
-                    AddedAt = DateTime.UtcNow
-                };
-                    
+                        AccountId = newECId,
+                        AddedBy = eventOwner,
+                        AddedAt = DateTime.UtcNow
+                    };
+
                     await _eventRepository.CreateEventCollaboratorAsync(newEventCollaborator);
                 }
 
@@ -718,10 +718,10 @@ namespace EventService.Infrastructure.Services
                 var @event = await _eventRepository.GetEventByIdAsync(eventId);
                 if (@event == null)
                     return ApiResponse<bool>.Fail(404, $"Event with ID {eventId} not found.");
-               
+
                 if (!@event.IsActive || @event.IsCancelled)
                     return ApiResponse<bool>.Fail(400, "Event is either inactive or already cancelled.");
-                             
+
                 var user = await _eventRepository.GetUserByAccountIdAsync(userId);
                 if (user == null)
                 {
@@ -962,7 +962,7 @@ namespace EventService.Infrastructure.Services
                     var account = await _eventRepository.GetAccountByAccountId(requesterId);
                     if (account == null)
                         return ApiResponse<bool>.Fail(404, "Account not found.");
-                    
+
                     // Admin luôn có quyền
                     if (account.Role == Role.Admin)
                     {
@@ -1038,10 +1038,10 @@ namespace EventService.Infrastructure.Services
 
                 // ✅ BUSINESS LOGIC: Remove Event Manager from specific event
                 // Since EventManager: 1 record = 1 event, removing = deleting the record + attendance
-                
+
                 // Find EventManager record by eventId and accountId
                 var targetManager = await _eventRepository.GetEventManagerByEventAndAccountAsync(eventId.ToString(), managerAccountId);
-                
+
                 if (targetManager == null)
                 {
                     return ApiResponse<bool>.Fail(404, "Event Manager record not found.");
@@ -1097,7 +1097,7 @@ namespace EventService.Infrastructure.Services
             var totalItems = events.Count;
             var totalPages = (int)Math.Ceiling(totalItems / (double)pagination.PageSize);
             var currentPage = pagination.Page;
-            
+
             var paginatedItems = events
                 .Skip((currentPage - 1) * pagination.PageSize)
                 .Take(pagination.PageSize)
@@ -1161,7 +1161,7 @@ namespace EventService.Infrastructure.Services
 
                 // 2. Get participant emails based on recipient type
                 var recipientEmails = new List<string>();
-                
+
                 switch (notificationDto.RecipientType.ToLower())
                 {
                     case "all":
@@ -1187,10 +1187,10 @@ namespace EventService.Infrastructure.Services
 
                 // 3. Send notification email
                 var success = await _emailService.SendEventNotificationAsync(
-                    eventId.ToString(), 
-                    notificationDto.Subject, 
-                    notificationDto.Content, 
-                    senderId, 
+                    eventId.ToString(),
+                    notificationDto.Subject,
+                    notificationDto.Content,
+                    senderId,
                     recipientEmails
                 );
 
@@ -1362,7 +1362,8 @@ namespace EventService.Infrastructure.Services
                 try
                 {
                     _logger.LogInformation("[ReportEventAsync] Sending notification to admin about new report");
-                    var payload = new {
+                    var payload = new
+                    {
                         reporterId = reporterId,
                         reportType = "Event",
                         targetId = eventId,
@@ -1417,7 +1418,8 @@ namespace EventService.Infrastructure.Services
                 try
                 {
                     _logger.LogInformation("[ReportEventManagerAsync] Sending notification to admin about new report");
-                    var payload = new {
+                    var payload = new
+                    {
                         reporterId = reporterId,
                         reportType = "EventManager",
                         targetId = eventManagerId,
@@ -1472,7 +1474,8 @@ namespace EventService.Infrastructure.Services
                 try
                 {
                     _logger.LogInformation("[ReportCommentAsync] Sending notification to admin about new report");
-                    var payload = new {
+                    var payload = new
+                    {
                         reporterId = reporterId,
                         reportType = "Comment",
                         targetId = commentId,
@@ -1618,7 +1621,7 @@ namespace EventService.Infrastructure.Services
                     var user = await GetUserByAccountId(accountId);
                     if (user == null)
                         return ApiResponse<CommentResponseDto>.Fail(404, "User not found");
-                    
+
                     if (comment.UserId != user.UserId.ToString())
                         return ApiResponse<CommentResponseDto>.Fail(403, "You are not authorized to update this comment.");
                 }
@@ -1640,18 +1643,18 @@ namespace EventService.Infrastructure.Services
             var comment = await _eventRepository.GetCommentByIdAsync(commentId);
             if (comment == null)
                 return ApiResponse<bool>.Fail(404, "Comment not found");
-            
+
             if (!isAdmin)
             {
                 // Convert accountId to userId for comparison
                 var user = await GetUserByAccountId(accountId);
                 if (user == null)
                     return ApiResponse<bool>.Fail(404, "User not found");
-                
+
                 if (comment.UserId != user.UserId.ToString())
                     return ApiResponse<bool>.Fail(403, "You are not allowed to delete this comment");
             }
-            
+
             var deleted = await _eventRepository.DeleteCommentAsync(commentId);
             if (!deleted)
                 return ApiResponse<bool>.Fail(500, "Failed to delete comment");
@@ -1811,7 +1814,7 @@ namespace EventService.Infrastructure.Services
             // Lấy danh sách news và comment trước khi xóa để xóa report và notification
             var newsList = await _newsService.GetNewsByEventAsync(new PaginationRequestDto { Page = 1, PageSize = 1000 }, eventId.ToString());
             var comments = await GetCommentsByEventIdAsync(eventId.ToString());
-            
+
             // Xóa report và notification liên quan đến news
             if (newsList.Flag && newsList.Data != null)
             {
@@ -1821,7 +1824,7 @@ namespace EventService.Infrastructure.Services
                     await _notificationService.DeleteNotificationsByRedirectUrlAsync($"/news/{news.NewsId}");
                 }
             }
-            
+
             // Xóa report và notification liên quan đến comment
             if (comments.Flag && comments.Data != null)
             {
@@ -1831,12 +1834,12 @@ namespace EventService.Infrastructure.Services
                     await _notificationService.DeleteNotificationsByRedirectUrlAsync($"/comments/{comment.CommentId}");
                 }
             }
-            
+
             // Xóa report và notification liên quan đến event
             await DeleteReportsByTargetIdAndTypeAsync(eventId.ToString(), Data.Mongo.Entities.ReportTargetType.Event);
             await _notificationService.DeleteNotificationsByRedirectUrlAsync($"/events/{eventId}");
             await _notificationService.DeleteNotificationsByRedirectUrlAsync($"/admin/reports/{eventId}");
-            
+
             // Xóa tất cả news liên quan đến event
             await _newsService.DeleteNewsByEventIdAsync(eventId.ToString());
             // Xóa tất cả comment liên quan đến event
@@ -1883,9 +1886,9 @@ namespace EventService.Infrastructure.Services
 
                 // Hide the event
                 var updatedEvent = await _eventRepository.HideEventAsync(eventId);
-                
+
                 _logger.LogInformation("Event {EventId} hidden by user {UserId}", eventId, userId);
-                
+
                 return ApiResponse<EventResponseDto>.Success(EventMappingProfile.MapToResponseDto(updatedEvent));
             }
             catch (Exception ex)
@@ -1917,9 +1920,9 @@ namespace EventService.Infrastructure.Services
 
                 // Show the event
                 var updatedEvent = await _eventRepository.ShowEventAsync(eventId);
-                
+
                 _logger.LogInformation("Event {EventId} shown by user {UserId}", eventId, userId);
-                
+
                 return ApiResponse<EventResponseDto>.Success(EventMappingProfile.MapToResponseDto(updatedEvent));
             }
             catch (Exception ex)
@@ -2080,14 +2083,14 @@ namespace EventService.Infrastructure.Services
                 if (response.IsSuccessStatusCode)
                 {
                     var responseContent = await response.Content.ReadAsStringAsync();
-                    _logger.LogInformation("AI service ingest knowledge successful for event {EventId}. Response: {Response}", 
+                    _logger.LogInformation("AI service ingest knowledge successful for event {EventId}. Response: {Response}",
                         eventId, responseContent);
                     return true;
                 }
                 else
                 {
                     var errorContent = await response.Content.ReadAsStringAsync();
-                    _logger.LogWarning("AI service ingest knowledge failed for event {EventId}. Status: {StatusCode}, Error: {Error}", 
+                    _logger.LogWarning("AI service ingest knowledge failed for event {EventId}. Status: {StatusCode}, Error: {Error}",
                         eventId, response.StatusCode, errorContent);
                     return false;
                 }
@@ -2138,6 +2141,34 @@ namespace EventService.Infrastructure.Services
                 GeneratedAt = DateTime.UtcNow
             };
             return ApiResponse<CollaboratorStaticDto>.Success(dto);
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetCompletedEventsAsync(PaginationRequestDto pagination)
+        {
+            try
+            {
+                var events = await _eventRepository.GetCompletedEventsAsync();
+                var paginatedEvents = PaginateEvents(events, pagination);
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while retrieving pending events.");
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetCompletedEventsByUserAsync(string userId, PaginationRequestDto pagination)
+        {
+            try
+            {
+                var events = await _eventRepository.GetCompletedEventsByUserAsync(userId);
+                var paginatedEvents = PaginateEvents(events, pagination);
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while retrieving pending events.");
+            }
         }
     }
 } 

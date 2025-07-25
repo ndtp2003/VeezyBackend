@@ -42,7 +42,7 @@ namespace EventService.Infrastructure.Repositories
 
         public async Task<Account?> GetAccountByAccountId(string accountId)
         {
-            return await _accounts.Find(a => a.AccountId.ToString() == accountId).FirstOrDefaultAsync() 
+            return await _accounts.Find(a => a.AccountId.ToString() == accountId).FirstOrDefaultAsync()
                    ?? throw new KeyNotFoundException($"Account with ID {accountId} not found.");
         }
 
@@ -205,7 +205,7 @@ namespace EventService.Infrastructure.Repositories
             // Tìm theo tags
             if (criteria.Tags != null && criteria.Tags.Any())
             {
-                var tagFilters = criteria.Tags.Select(tag => 
+                var tagFilters = criteria.Tags.Select(tag =>
                     builder.AnyEq(e => e.Tags, tag.ToLower()));
                 filters.Add(builder.Or(tagFilters.ToArray()));
             }
@@ -252,8 +252,8 @@ namespace EventService.Infrastructure.Repositories
             // Mặc định không lấy các sự kiện đã hủy
             filters.Add(builder.Eq(e => e.IsCancelled, false));
 
-            var combinedFilter = filters.Any() 
-                ? builder.And(filters) 
+            var combinedFilter = filters.Any()
+                ? builder.And(filters)
                 : builder.Empty;
 
             return await _events
@@ -339,7 +339,7 @@ namespace EventService.Infrastructure.Repositories
             var update = Builders<Comment>.Update
                 .Set(c => c.Content, content)
                 .Set(c => c.UpdatedAt, DateTime.UtcNow);
-            
+
             await _comments.UpdateOneAsync(c => c.CommentId == commentId, update);
             return await GetCommentByIdAsync(commentId);
         }
@@ -370,39 +370,39 @@ namespace EventService.Infrastructure.Repositories
         public async Task<PaginatedResponseDto<UserResponseDto>> GetCollaboratorsByEventManagerAsync(string eventManagerId, int page, int pageSize)
         {
             var skip = (page - 1) * pageSize;
-            
+
             // Get total count for pagination
             var totalItems = await _eventCollabs.CountDocumentsAsync(ec => ec.AddedBy == eventManagerId);
             var totalPages = (int)Math.Ceiling((double)totalItems / pageSize);
-            
+
             // Get paginated collaborators
             var eventCollabs = await _eventCollabs
                 .Find(ec => ec.AddedBy == eventManagerId)
                 .Skip(skip)
                 .Limit(pageSize)
                 .ToListAsync();
-                
+
             var accountIds = eventCollabs.Select(ec => ec.AccountId).Distinct().ToList();
 
             // Get Users directly (not via EventCollaborator data)
             var users = await _user.Find(u => accountIds.Contains(u.AccountId)).ToListAsync();
 
             var responseItems = (from ec in eventCollabs
-                               join u in users on ec.AccountId equals u.AccountId
-                               select new UserResponseDto
-                               {
-                                   ECId = ec.ECId, // EventCollaborator ID
-                                   UserId = u.UserId,
-                                   AccountId = u.AccountId,
-                                   FullName = u.FullName,
-                                   Phone = u.Phone,
-                                   Email = u.Email,
-                                   AvatarUrl = u.AvatarUrl,
-                                   Gender = u.Gender,
-                                   Dob = u.Dob,
-                                   Location = u.Location,
-                                   CreatedAt = u.CreatedAt
-                               }).ToList();
+                                 join u in users on ec.AccountId equals u.AccountId
+                                 select new UserResponseDto
+                                 {
+                                     ECId = ec.ECId, // EventCollaborator ID
+                                     UserId = u.UserId,
+                                     AccountId = u.AccountId,
+                                     FullName = u.FullName,
+                                     Phone = u.Phone,
+                                     Email = u.Email,
+                                     AvatarUrl = u.AvatarUrl,
+                                     Gender = u.Gender,
+                                     Dob = u.Dob,
+                                     Location = u.Location,
+                                     CreatedAt = u.CreatedAt
+                                 }).ToList();
 
             return new PaginatedResponseDto<UserResponseDto>
             {
@@ -418,13 +418,13 @@ namespace EventService.Infrastructure.Repositories
         public async Task<EventCollaboratorResponseDto?> GetEventCollaboratorByECIdAsync(string ecId)
         {
             var eventCollaborator = await _eventCollabs.Find(ec => ec.ECId.ToString() == ecId).FirstOrDefaultAsync();
-            
+
             if (eventCollaborator == null)
                 return null;
 
             var user = await _user.Find(u => u.AccountId == eventCollaborator.AccountId).FirstOrDefaultAsync();
             var account = await _accounts.Find(a => a.AccountId.ToString() == eventCollaborator.AccountId).FirstOrDefaultAsync();
-            
+
             if (user == null || account == null)
                 return null;
 
@@ -436,9 +436,9 @@ namespace EventService.Infrastructure.Repositories
             // ✅ BUSINESS LOGIC: Remove collaborator from specific event
             // 1. Xóa Attendance record cho event cụ thể  
             // 2. Xóa eventId khỏi EventId list trong EventCollaborator
-            
+
             var eventCollaborator = await _eventCollabs.Find(ec => ec.AccountId == collaboratorAccountId).FirstOrDefaultAsync();
-            
+
             if (eventCollaborator == null)
                 return false;
 
@@ -449,10 +449,10 @@ namespace EventService.Infrastructure.Repositories
 
                 // Update EventCollaborator với list mới (KHÔNG xóa record)
                 await _eventCollabs.ReplaceOneAsync(ec => ec.ECId == eventCollaborator.ECId, eventCollaborator);
-                
+
                 // Xóa Attendance record cho event cụ thể
                 await DeleteAttendanceAsync(eventId, collaboratorAccountId);
-                
+
                 return true;
             }
 
@@ -601,6 +601,16 @@ namespace EventService.Infrastructure.Repositories
             }
 
             return (true, null);
+        }
+        public async Task<List<Event>> GetCompletedEventsByUserAsync(string userId)
+        {
+            var events = await _events.Find(e => e.CreatedBy == userId && e.EndAt < DateTime.UtcNow && e.IsApproved == EventTime.Approved && !e.IsCancelled).ToListAsync();
+            return events;
+        }
+        public async Task<List<Event>> GetCompletedEventsAsync()
+        {
+            var events = await _events.Find(e => e.EndAt < DateTime.UtcNow && e.IsApproved == EventTime.Approved && !e.IsCancelled).ToListAsync();
+            return events;
         }
     }
 } 

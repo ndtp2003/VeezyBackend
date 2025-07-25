@@ -92,5 +92,7 @@ namespace EventService.Application.Interfaces
         Task<bool> IncrementSoldTicketsCountAsync(Guid eventId, int incrementAmount = 1);
         Task<bool> DecrementSoldTicketsCountAsync(Guid eventId, int decrementAmount = 1);
         Task<(bool CanDelete, string? ErrorMessage)> CanDeleteEventAsync(Guid eventId);
+        Task<List<Event>> GetCompletedEventsAsync();
+        Task<List<Event>> GetCompletedEventsByUserAsync(string userId);
     }
 } 

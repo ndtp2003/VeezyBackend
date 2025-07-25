@@ -335,7 +335,7 @@ public class FundService : IFundService
                 // 3. Update transaction to processing (admin will transfer money manually)
                 var transactionUpdate = Builders<FundTransaction>.Update
                     .Set(t => t.TransactionStatus, TransactionStatus.Processing)
-                    .Set(t => t.ProcessedBy, approvedByUserId)
+                    .Set(t => t.ProcessedBy, approvedByUserId.ToString())
                     .Set(t => t.ProcessedAt, DateTime.UtcNow)
                     .Set(t => t.Notes, notes);
 
@@ -459,7 +459,7 @@ public class FundService : IFundService
                 // 3. Update transaction to paid
                 var transactionUpdate = Builders<FundTransaction>.Update
                     .Set(t => t.TransactionStatus, TransactionStatus.Paid)
-                    .Set(t => t.ProcessedBy, confirmedByUserId)
+                    .Set(t => t.ProcessedBy, confirmedByUserId.ToString())
                     .Set(t => t.ProcessedAt, DateTime.UtcNow)
                     .Set(t => t.Notes, notes);
 
@@ -563,7 +563,7 @@ public class FundService : IFundService
                 // 3. Update transaction to rejected
                 var update = Builders<FundTransaction>.Update
                     .Set(t => t.TransactionStatus, TransactionStatus.Rejected)
-                    .Set(t => t.ProcessedBy, rejectedByUserId)
+                    .Set(t => t.ProcessedBy, rejectedByUserId.ToString())
                     .Set(t => t.ProcessedAt, DateTime.UtcNow)
                     .Set(t => t.Notes, reason);
 
@@ -967,10 +967,10 @@ public class FundService : IFundService
                 // Get processor info if available
                 Account? processorAccount = null;
                 User? processorUser = null;
-                if (transaction.ProcessedBy.HasValue)
+                if (transaction.ProcessedBy is not null)
                 {
                     processorAccount = await _mongoDbContext.Accounts
-                        .Find(a => a.AccountId == transaction.ProcessedBy.Value)
+                        .Find(a => a.AccountId == Guid.Parse(transaction.ProcessedBy))
                         .FirstOrDefaultAsync();
                     
                     if (processorAccount != null)

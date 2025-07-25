@@ -1,0 +1,519 @@
+# Danh sách API cần realtime & đề xuất tích hợp SignalR
+
+> **Lưu ý:** Tất cả endpoint phải gọi qua gateway (ví dụ: `http://localhost:5000/api/...`), không gọi trực tiếp vào service. Các response trả về cho client (và cho realtime) đều là DTO, có thể mapping từ nhiều bảng/entity khác nhau, không chỉ 1 bảng.
+
+## 1. Thông báo (Notifications)
+- **API:** `/api/Notification/user/{userId}`
+  - **Ví dụ URL gateway:** `http://localhost:5000/api/Notification/user/{userId}`
+- **Lý do cần realtime:**
+  - Người dùng cần nhận thông báo mới ngay lập tức (ví dụ: thông báo check-in thành công, sự kiện mới, nhắc nhở, v.v.).
+- **Event SignalR:** `ReceiveNotification`
+- **Payload mẫu:**
+  ```json
+  {
+    "notificationId": string,
+    "userId": string,
+    "notificationTitle": string,
+    "notificationMessage": string,
+    "notificationType": string,
+    "isRead": bool,
+    "redirectUrl": string | null,
+    "username": string | null,
+    "senderId": string | null,
+    "senderName": string | null,
+    "createdAt": string (ISO),
+    "readAt": string | null (ISO)
+  }
+  ```
+- **Trigger:** Khi backend tạo notification mới cho user (check-in thành công, nhắc nhở, ...)
+
+---
+
+## 2. Check-in (QR/Face)
+- **API:** `/api/TicketIssued/checkinMobile`, `/api/TicketIssued/checkinbyface`
+  - **Ví dụ URL gateway:** `http://localhost:5000/api/TicketIssued/checkinMobile`
+- **Lý do cần realtime:**
+  - Cập nhật trạng thái check-in cho user hoặc cho admin giám sát (dashboard realtime)
+  - Thông báo kết quả check-in thành công/thất bại ngay lập tức
+- **Event SignalR:** `OnCheckinStatusChanged`
+- **Payload mẫu:** (theo CheckInResponse/CheckInByFaceResponse)
+  ```json
+  {
+    "issuedId": string,
+    "ticketId": string,
+    "eventId": string,
+    "qrCode": string,
+    "used": bool,
+    "checkedInAt": string (ISO),
+    "checkedInBy": string,
+    "faceImageUrl": string,
+    "issuedToEmail": string,
+    "status": string,
+    "message": string,
+    "eventName": string,
+    "ticketName": string,
+    "customerName": string
+  }
+  ```
+- **Trigger:** Khi có check-in mới hoặc thay đổi trạng thái check-in (gửi cho userId và group eventId)
+
+---
+
+## 3. Thống kê dashboard/cộng tác viên
+- **API:** `/api/Event/collaborator/static?userId={userId}`
+  - **Ví dụ URL gateway:** `http://localhost:5000/api/Event/collaborator/static?userId={userId}`
+- **Lý do cần realtime:**
+  - Số liệu thống kê (số lượng check-in, sự kiện, v.v.) thay đổi liên tục, cần cập nhật ngay khi có thay đổi
+- **Event SignalR:** `OnCollaboratorStaticChanged`
+- **Payload mẫu:** (theo CollaboratorStaticDto)
+  ```json
+  {
+    "totalEvents": int,
+    "ongoingEvents": int,
+    "upcomingEvents": int,
+    "completedEvents": int,
+    "totalCheckIns": int,
+    "generatedAt": string (ISO)
+  }
+  ```
+- **Trigger:** Khi có thay đổi dữ liệu liên quan (check-in mới, sự kiện mới, ...)
+
+---
+
+## 4. Tin tức (News)
+- **API:** `/api/News/all-Home`, `/api/News/{newsId}`
+  - **Ví dụ URL gateway:** `http://localhost:5000/api/News/all-Home`
+- **Lý do cần realtime:**
+  - Nếu có yêu cầu cập nhật tin tức mới ngay lập tức cho user (không bắt buộc, tùy nghiệp vụ)
+- **Event SignalR:** `NewsUpdated`
+- **Payload mẫu:**
+  ```json
+  {
+    "newsId": string,
+    "newsTitle": string,
+    "newsContent": string,
+    "eventId": string | null,
+    "authorId": string,
+    "imageUrl": string | null,
+    "createdAt": string (ISO),
+    "updatedAt": string (ISO),
+    "status": bool
+  }
+  ```
+- **Trigger:** Khi có tin tức mới hoặc cập nhật
+
+---
+
+## 5. Lịch sử check-in (Check-in History)
+- **API:** `/api/TicketIssued/checkinloghistory/{eventId}`, `/api/TicketIssued/event/{eventId}/checkin-history`
+  - **Ví dụ URL gateway:** `http://localhost:5000/api/TicketIssued/checkinloghistory/{eventId}`
+- **Lý do cần realtime:**
+  - Admin hoặc user cần xem lịch sử check-in cập nhật liên tục (giám sát, thống kê, v.v.)
+- **Event SignalR:** `OnCheckinLogHistoryChanged` (mobile), `OnCheckinHistoryChanged` (web)
+- **Payload mẫu:** (theo CheckInHistoryResponseDto)
+  ```json
+  {
+    "issuedId": string,
+    "checkInLogId": "guid",
+    "qrCode": string,
+    "ticketId": string,
+    "eventId": string,
+    "checkedInAt": string (ISO),
+    "checkedInBy": string,
+    "checkerName": string,
+    "ticketName": string,
+    "eventName": string,
+    "customerEmail": string,
+    "customerName": string,
+    "checkInMethod": string,
+    "used": bool,
+    "status": string,
+    "createdAt": string (ISO)
+  }
+  ```
+- **Trigger:** Khi có check-in mới hoặc trạng thái check-in thay đổi
+
+---
+
+## 6. Chi tiết vé (QR Code Detail)
+- **API:** `/api/TicketIssued/qrdetail/{qrCode}`
+  - **Ví dụ URL gateway:** `http://localhost:5000/api/TicketIssued/qrdetail/{qrCode}`
+- **Lý do cần realtime:**
+  - Trạng thái vé (đã check-in, chưa check-in, thông tin người check-in) có thể thay đổi liên tục, cần cập nhật ngay khi có thay đổi
+- **Event SignalR:** `QRCodeStatusChanged`
+- **Payload mẫu:** (theo QrCodeDetailResponseDto)
+  ```json
+  {
+    "issuedId": string,
+    "qrCode": string,
+    "ticketId": string,
+    "eventId": string,
+    "isCheckedIn": bool,
+    "checkedInAt": string (ISO),
+    "checkedInBy": string,
+    "checkerName": string,
+    "ticketName": string,
+    "eventName": string,
+    "customerEmail": string,
+    "customerName": string,
+    "status": string,
+    "message": string,
+    "createdAt": string (ISO),
+    "qrCodeUrl": string
+  }
+  ```
+- **Trigger:** Khi trạng thái vé thay đổi (check-in thành công, hủy check-in, ...)
+
+---
+
+## 7. Thống kê sự kiện (Event Stats)
+- **API:** `/api/Analytics/events/{eventId}/analytics` (hoặc tương tự, cần xác nhận lại endpoint analytics thực tế)
+  - **Ví dụ URL gateway:** `http://localhost:5000/api/Analytics/events/{eventId}/analytics`
+- **Lý do cần realtime:**
+  - Số liệu sự kiện (số người check-in, trạng thái, v.v.) thay đổi liên tục, cần cập nhật ngay khi có thay đổi
+- **Event SignalR:** `EventStatsUpdated`
+- **Payload mẫu:** (tùy DTO analytics, ví dụ)
+  ```json
+  {
+    "eventId": string,
+    "eventName": string,
+    "startAt": string (ISO),
+    "endAt": string (ISO),
+    "status": string,
+    "overview": { ... },
+    "financial": { ... },
+    "ticketStats": { ... },
+    "newsAnalytics": { ... },
+    "collaboratorAnalytics": { ... },
+    "attendanceByRole": { ... }
+  }
+  ```
+- **Trigger:** Khi có thay đổi dữ liệu liên quan đến sự kiện
+
+---
+
+# Thông tin backend cần cung cấp để tích hợp realtime (SignalR)
+1. Danh sách event SignalR sẽ phát cho client (tên event, payload mẫu)
+2. Điều kiện trigger từng event (nghiệp vụ nào sẽ phát event)
+3. Cách phân luồng (gửi cho user cụ thể, cho group, hay broadcast toàn hệ thống)
+4. Địa chỉ hub SignalR (nếu khác mặc định)
+5. Quy trình xác thực (accessToken, group join, ...)
+
+# Ghi chú
+- Nếu có thêm API nào cần realtime, vui lòng bổ sung vào file này.
+- Đề xuất backend trả lời chi tiết từng mục để frontend dễ tích hợp. 
+
+---
+
+# Thông tin kỹ thuật cần xác nhận từ backend để kết nối SignalR
+
+1. **Địa chỉ Hub SignalR (URL)**
+   - Địa chỉ đầy đủ (bao gồm cả port nếu không phải mặc định):
+     - Ví dụ: `http://localhost:5000/notificationHub` (dev), `https://your-prod-domain/notificationHub` (prod)
+   - Nếu backend và frontend không cùng domain, cần lưu ý CORS.
+
+2. **Cổng (Port) sử dụng cho SignalR**
+   - Port backend đang mở cho SignalR (ví dụ: 5000, 443, 80, ...)
+   - Nếu có reverse proxy (Nginx, IIS, ...), cần xác nhận port public.
+
+3. **Phương thức xác thực**
+   - SignalR xác thực qua accessToken (Bearer token) truyền qua query string hoặc header (theo mặc định SignalR)
+   - Client cần truyền accessToken khi connect
+
+4. **Cấu hình transport**
+   - Hỗ trợ WebSocket, fallback LongPolling nếu không hỗ trợ WebSocket
+   - Có thể cấu hình skipNegotiation nếu chỉ dùng WebSocket
+
+5. **Quy tắc phân nhóm (Group)**
+   - Client join group theo userId, eventId, hoặc qrCode tùy từng nghiệp vụ
+   - Backend hỗ trợ method joinGroup/leaveGroup qua SignalR hub
+   - Tên group mẫu: `user_{userId}`, `event_{eventId}`, `qr_{qrCode}`
+
+6. **CORS & Bảo mật**
+   - Danh sách domain/frontend được phép kết nối tới SignalR hub.
+   - Nếu dùng HTTPS, xác nhận chứng chỉ hợp lệ.
+
+7. **Môi trường triển khai**
+   - Dev: `http://localhost:5000/notificationHub`
+   - Prod: `https://your-prod-domain/notificationHub`
+
+8. **Giới hạn kết nối & timeout**
+   - Số lượng kết nối đồng thời: không giới hạn (có thể cấu hình nếu cần)
+   - Timeout: theo mặc định SignalR (có thể custom nếu cần)
+
+9. **Các method SignalR client cần gọi lên hub**
+   - `JoinGroup(string groupName)`
+   - `LeaveGroup(string groupName)`
+   - Ngoài ra chỉ cần lắng nghe các event đã liệt kê ở trên
+
+10. **Yêu cầu đặc biệt khác**
+   - Nếu cần truyền thêm header đặc biệt, sẽ thông báo sau
+   - Nếu có proxy/reverse proxy, cần mở port và cấu hình đúng
+
+---
+
+# Checklist xác nhận từ backend
+- [x] Địa chỉ hub SignalR (URL, port)
+- [x] Phương thức xác thực & truyền token
+- [x] Cấu hình transport (WebSocket only hay fallback)
+- [x] Quy tắc phân nhóm (group)
+- [x] CORS & domain cho phép
+- [x] Địa chỉ từng môi trường (dev, prod, ...)
+- [x] Giới hạn kết nối, timeout
+- [x] Các method client cần gọi lên hub
+- [x] Yêu cầu đặc biệt khác 
+
+---
+
+# Hướng dẫn tích hợp Mobile Notification Realtime cho Mobile Team
+
+## 1. Endpoint SignalR Hub cho mobile
+- **URL:**
+  - Dev: `ws://localhost:5000/hubs/mobile-notifications` (hoặc `wss://your-prod-domain/hubs/mobile-notifications`)
+  - **Lưu ý:** Kết nối qua gateway, không kết nối trực tiếp vào backend service.
+
+## 2. Xác thực
+- **Yêu cầu:**
+  - Khi connect, truyền accessToken (JWT) vào query string hoặc header theo chuẩn SignalR.
+  - Token này phải chứa claim `sub` là `accountId` (theo hệ thống hiện tại).
+
+## 3. Cơ chế join group
+- Khi client connect, backend sẽ tự động lấy `accountId` từ JWT, truy vấn DB để lấy `userId` thực sự, và join group `User_{userId}`.
+- **Mobile không cần tự join group, chỉ cần đảm bảo token hợp lệ.**
+- Nếu cần, có thể gọi method `JoinUserGroup(userId)` để chủ động join group (không bắt buộc).
+
+## 4. Nhận notification realtime
+- Khi backend gửi notification, sẽ gửi tới group `User_{userId}` đúng chuẩn.
+- Client chỉ cần lắng nghe event `ReceiveNotification` như tài liệu đã mô tả.
+
+## 5. Lưu ý đặc biệt
+- Nếu cần lấy `userId` thực sự từ `accountId`, có thể gọi API `/api/Identity/user/me` (hoặc endpoint tương tự) để lấy thông tin user hiện tại.
+- Nếu đổi account, cần reconnect SignalR để join đúng group mới.
+- Nếu cần test, có thể dùng Postman hoặc tool SignalR client bất kỳ với accessToken hợp lệ.
+
+## 6. Ví dụ code kết nối (JavaScript/TypeScript)
+```js
+import { HubConnectionBuilder } from '@microsoft/signalr';
+
+const connection = new HubConnectionBuilder()
+  .withUrl('http://localhost:5000/hubs/mobile-notifications', {
+    accessTokenFactory: () => '<JWT_TOKEN_HERE>'
+  })
+  .withAutomaticReconnect()
+  .build();
+
+connection.on('ReceiveNotification', (notification) => {
+  console.log('New notification:', notification);
+});
+
+connection.start()
+  .then(() => console.log('Connected to MobileNotificationHub'))
+  .catch(console.error);
+```
+
+--- 
+
+# Hướng dẫn tích hợp Realtime Check-in & Dashboard Cộng tác viên cho Mobile Team
+
+## 1. Check-in (QR/Face) realtime
+- **Khi user check-in thành công (QR hoặc Face):**
+  - Backend sẽ gửi event SignalR tới group `User_{userId}` (user nhận notification/check-in cập nhật realtime).
+  - Đồng thời gửi event tới group `Event_{eventId}` (admin/dashboard nhận cập nhật realtime).
+
+### a. Event cho user (cộng tác viên)
+- **Group:** `User_{userId}` (đã tự động join khi connect qua MobileNotificationHub)
+- **Event:** `OnCollaboratorStaticChanged`
+- **Payload:**
+  ```json
+  {
+    "totalEvents": int,
+    "ongoingEvents": int,
+    "upcomingEvents": int,
+    "completedEvents": int,
+    "totalCheckIns": int,
+    "generatedAt": "2024-06-01T12:00:00Z"
+  }
+  ```
+- **Trigger:** Khi user check-in thành công hoặc có thay đổi số liệu dashboard cộng tác viên.
+- **Cách lắng nghe:**
+  ```js
+  connection.on('OnCollaboratorStaticChanged', (stats) => {
+    console.log('Dashboard updated:', stats);
+  });
+  ```
+
+### b. Event cho admin/dashboard (theo event)
+- **Group:** `Event_{eventId}`
+- **Event:** `OnCheckinLogHistoryChanged`
+- **Payload:**
+  ```json
+  [
+    {
+      "issuedId": string,
+      "checkInLogId": "guid",
+      "qrCode": string,
+      "ticketId": string,
+      "eventId": string,
+      "checkedInAt": "2024-06-01T12:00:00Z",
+      "checkedInBy": string,
+      "checkerName": string,
+      "ticketName": string,
+      "eventName": string,
+      "customerEmail": string,
+      "customerName": string,
+      "checkInMethod": string,
+      "used": bool,
+      "status": string,
+      "createdAt": "2024-06-01T12:00:00Z"
+    }
+  ]
+  ```
+- **Trigger:** Khi có check-in mới hoặc trạng thái check-in thay đổi cho event.
+- **Cách lắng nghe:**
+  ```js
+  connection.on('OnCheckinLogHistoryChanged', (checkinLogs) => {
+    console.log('Check-in history updated:', checkinLogs);
+  });
+  ```
+
+## 2. Lưu ý khi test/tích hợp
+- Mobile chỉ cần connect qua `/hubs/mobile-notifications` với accessToken hợp lệ, backend sẽ tự join group đúng.
+- Nếu muốn nhận event theo eventId (dashboard), cần join group `Event_{eventId}` (có thể bổ sung method join group nếu cần).
+- Payload luôn đúng chuẩn DTO như tài liệu.
+- Nếu có thắc mắc về group hoặc event, liên hệ backend để xác nhận.
+
+--- 
+
+# Hướng dẫn tích hợp Realtime QR Code Detail, Event Stats, News cho Mobile Team
+
+## 1. QR Code Detail
+- **Không có event SignalR riêng cho QRCodeStatusChanged.**
+- Khi trạng thái vé thay đổi (check-in thành công, hủy check-in, ...), mobile nên lắng nghe các event check-in (`OnCollaboratorStaticChanged`, `OnCheckinLogHistoryChanged`) để chủ động gọi lại API lấy chi tiết vé mới nhất.
+- **Payload trả về qua API:**
+  ```json
+  {
+    "issuedId": string,
+    "qrCode": string,
+    "ticketId": string,
+    "eventId": string,
+    "isCheckedIn": bool,
+    "checkedInAt": "2024-06-01T12:00:00Z",
+    "checkedInBy": string,
+    "checkerName": string,
+    "ticketName": string,
+    "eventName": string,
+    "customerEmail": string,
+    "customerName": string,
+    "status": string,
+    "message": string,
+    "createdAt": "2024-06-01T12:00:00Z",
+    "qrCodeUrl": string
+  }
+  ```
+
+## 2. Event Stats (Analytics)
+- **Các event SignalR:**
+  - `OnEventManagerDashboard`, `OnEventManagerRevenue`, `OnEventManagerTicketStats`, ...
+- **Group:** Broadcast (`Clients.All`), có thể tối ưu gửi theo group eventId nếu cần.
+- **Trigger:** Khi có thay đổi thống kê sự kiện (vé bán, doanh thu, check-in, ...).
+- **Payload:** DTO analytics (EventManagerDashboardDto, RevenueByEventDto, TicketStatisticsDto, ...).
+- **Cách lắng nghe:**
+  ```js
+  connection.on('OnEventManagerDashboard', (dashboard) => {
+    console.log('Event dashboard updated:', dashboard);
+  });
+  connection.on('OnEventManagerRevenue', (revenue) => {
+    console.log('Event revenue updated:', revenue);
+  });
+  connection.on('OnEventManagerTicketStats', (stats) => {
+    console.log('Event ticket stats updated:', stats);
+  });
+  ```
+
+## 3. News (Tin tức)
+- **Các event SignalR:**
+  - `OnNewsCreated`, `OnNewsUpdated`, `OnNewsApproved`, `OnNewsRejected`, `OnNewsDeleted`, ...
+- **Group:** Broadcast (`Clients.All`), có thể tối ưu gửi theo group userId nếu cần.
+- **Trigger:** Khi có tin tức mới, cập nhật, duyệt, từ chối, xóa, v.v.
+- **Payload:** `NewsResponseDto` (đúng chuẩn).
+- **Cách lắng nghe:**
+  ```js
+  connection.on('OnNewsCreated', (news) => {
+    console.log('New news created:', news);
+  });
+  connection.on('OnNewsUpdated', (news) => {
+    console.log('News updated:', news);
+  });
+  connection.on('OnNewsApproved', (news) => {
+    console.log('News approved:', news);
+  });
+  connection.on('OnNewsRejected', (news) => {
+    console.log('News rejected:', news);
+  });
+  connection.on('OnNewsDeleted', (newsId) => {
+    console.log('News deleted:', newsId);
+  });
+  ```
+
+--- 
+
+---
+
+# Hướng dẫn tích hợp SignalR cho React Native (Mobile Team)
+
+## 1. Thư viện đề xuất
+- Sử dụng [`@microsoft/signalr`](https://www.npmjs.com/package/@microsoft/signalr) cho React Native (hỗ trợ WebSocket, fallback).
+
+## 2. Ví dụ code kết nối và lắng nghe event
+```js
+import * as signalR from '@microsoft/signalr';
+
+const connection = new signalR.HubConnectionBuilder()
+  .withUrl('http://localhost:5000/hubs/mobile-notifications', {
+    accessTokenFactory: () => '<JWT_TOKEN>',
+    transport: signalR.HttpTransportType.WebSockets,
+    skipNegotiation: true,
+  })
+  .withAutomaticReconnect()
+  .build();
+
+connection.on('ReceiveNotification', (data) => {
+  // handle notification
+});
+
+connection.on('OnCollaboratorStaticChanged', (data) => {
+  // handle dashboard update
+});
+
+connection.on('NewsUpdated', (data) => {
+  // handle news update
+});
+
+connection.on('QRCodeStatusChanged', (data) => {
+  // handle QR code status update
+});
+
+// ... các event khác
+
+await connection.start();
+```
+
+## 3. Lưu ý kỹ thuật
+- **accessToken:** JWT phải chứa claim `sub` là accountId.
+- **Transport:** Ưu tiên WebSocket, có thể fallback nếu cần.
+- **Group:** Backend tự join group `User_{userId}` khi connect. Nếu cần join group eventId (dashboard), có thể gọi method join group trên hub.
+- **CORS:** Đảm bảo domain mobile app được phép kết nối.
+- **Môi trường:** Địa chỉ hub/cổng ở dev/prod có thể khác, xác nhận với backend.
+
+## 4. Checklist event & kỹ thuật
+- [x] Notification: `ReceiveNotification` → group `User_{userId}`
+- [x] Check-in: `OnCollaboratorStaticChanged`, `OnCheckinLogHistoryChanged` → group `User_{userId}`, `Event_{eventId}`
+- [x] Dashboard: `OnCollaboratorStaticChanged` → group `User_{userId}`
+- [x] News: `NewsUpdated` → broadcast/group
+- [x] QRCode: `QRCodeStatusChanged` → group `User_{userId}`/`Event_{eventId}`
+- [x] Event Stats: `OnEventManagerDashboard`, ... → broadcast/group
+- [x] Địa chỉ hub, xác thực, group, transport, CORS, môi trường, timeout, method join group, ...
+
+---
+
+# Mobile team chỉ cần làm theo hướng dẫn này là có thể tích hợp realtime đầy đủ cho React Native. 

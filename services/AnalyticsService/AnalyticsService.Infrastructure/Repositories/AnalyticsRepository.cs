@@ -1397,7 +1397,7 @@ namespace AnalyticsService.Infrastructure.Repositories
             
             // Calculate average processing time for approved withdrawals
             var averageProcessingTimeHours = 0.0;
-            var completedWithProcessingTime = approvedWithdrawals.Where(w => w.ProcessedBy.HasValue).ToList();
+            var completedWithProcessingTime = approvedWithdrawals.Where(w => w.ProcessedBy is not null).ToList();
             if (completedWithProcessingTime.Any())
             {
                 // We don't have processed timestamp, so we'll estimate based on created vs now

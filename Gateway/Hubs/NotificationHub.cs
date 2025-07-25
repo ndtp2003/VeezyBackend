@@ -43,5 +43,36 @@ namespace Gateway.Hubs
         {
             await Clients.Group(groupName).SendAsync("ReceiveNotification", notification);
         }
+
+        public async Task SendNewsUpdated(object newsDto, string? groupName = null)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(groupName))
+                {
+                    await Clients.Group(groupName).SendAsync("NewsUpdated", newsDto);
+                }
+                else
+                {
+                    await Clients.All.SendAsync("NewsUpdated", newsDto);
+                }
+            }
+            catch (Exception ex)
+            {
+                // Logging lỗi nếu cần
+            }
+        }
+
+        public async Task SendQRCodeStatusChanged(object qrStatusDto, string groupName)
+        {
+            try
+            {
+                await Clients.Group(groupName).SendAsync("QRCodeStatusChanged", qrStatusDto);
+            }
+            catch (Exception ex)
+            {
+                // Logging lỗi nếu cần
+            }
+        }
     }
 } 
