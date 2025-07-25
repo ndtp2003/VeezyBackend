@@ -58,49 +58,33 @@ namespace EventService.Infrastructure.Services
         {
             try
             {
-                _logger.LogInformation("Starting event creation process. CreatedBy: {CreatedBy}", createdBy);
-                _logger.LogInformation("Event details: Name={EventName}, StartAt={StartAt}, EndAt={EndAt}",
-                    createEventDto.EventName, createEventDto.StartAt, createEventDto.EndAt);
-
-                // Validate creator exists - using CheckUserExist since createdBy is now userId (converted from accountId)
                 var creatorExists = await _eventRepository.CheckUserExist(createdBy);
-                _logger.LogInformation("Creator existence check: {CreatorExists}", creatorExists);
 
                 if (!creatorExists)
                 {
-                    _logger.LogWarning("Creator not found. CreatedBy: {CreatedBy}", createdBy);
                     return ApiResponse<EventResponseDto>.Fail(404, $"Creator with ID {createdBy} not found.");
                 }
 
-                // Validate dates
                 if (createEventDto.EndAt <= createEventDto.StartAt)
                 {
-                    _logger.LogWarning("Invalid event dates. StartAt={StartAt}, EndAt={EndAt}",
-                        createEventDto.StartAt, createEventDto.EndAt);
                     return ApiResponse<EventResponseDto>.Fail(400, "End date must be after start date.");
                 }
 
                 if (createEventDto.StartAt <= DateTime.UtcNow)
                 {
-                    _logger.LogWarning("Start date is in the past. StartAt={StartAt}, CurrentTime={CurrentTime}",
-                        createEventDto.StartAt, DateTime.UtcNow);
                     return ApiResponse<EventResponseDto>.Fail(400, "Start date must be in the future.");
                 }
 
-                // Validate categories
-                _logger.LogInformation("Validating categories. CategoryIds: {@CategoryIds}", createEventDto.CategoryIds);
                 foreach (var categoryId in createEventDto.CategoryIds)
                 {
                     if (!Guid.TryParse(categoryId, out Guid categoryGuid))
                     {
-                        _logger.LogWarning("Invalid category ID format. CategoryId: {CategoryId}", categoryId);
                         return ApiResponse<EventResponseDto>.Fail(400, $"Invalid category ID format: {categoryId}");
                     }
 
                     var category = await _eventRepository.GetCategoryByIdAsync(categoryGuid);
                     if (category == null)
                     {
-                        _logger.LogWarning("Category not found. CategoryId: {CategoryId}", categoryId);
                         return ApiResponse<EventResponseDto>.Fail(404, $"Category with ID {categoryId} not found.");
                     }
                 }
@@ -133,30 +117,20 @@ namespace EventService.Infrastructure.Services
                     BankName = createEventDto.BankName
                 };
 
-                _logger.LogInformation("Created event entity. EventId: {EventId}", @event.EventId);
-
-                // Validate event contents
                 if (!@event.ValidateContents())
                 {
-                    _logger.LogWarning("Invalid event contents. Contents: {@Contents}", @event.Contents);
                     return ApiResponse<EventResponseDto>.Fail(400, "Invalid event contents. Maximum 5 sections allowed and positions must be unique between 1-5.");
                 }
 
-                // Save event to database
-                _logger.LogInformation("Saving event to database. EventId: {EventId}", @event.EventId);
                 var result = await _eventRepository.CreateEventAsync(@event);
 
                 if (result == null)
                 {
-                    _logger.LogError("Failed to save event to database. EventId: {EventId}", @event.EventId);
                     return ApiResponse<EventResponseDto>.Fail(500, "Failed to create event in database.");
                 }
 
-                _logger.LogInformation("Successfully created event. EventId: {EventId}", result.EventId);
-                // Send notification to admin
                 try
                 {
-                    _logger.LogInformation("Sending notification to admin about new event: {EventName}", result.EventName);
                     var notificationResult = await _notificationService.SendAdminNewEventNotificationAsync(
                         result.EventName,
                         result.EventId,
@@ -184,7 +158,6 @@ namespace EventService.Infrastructure.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error creating event. CreatedBy: {CreatedBy}", createdBy);
                 return ApiResponse<EventResponseDto>.Fail(500, $"An error occurred while creating the event: {ex.Message}");
             }
         }
@@ -926,6 +899,26 @@ namespace EventService.Infrastructure.Services
                 }
 
                 var updatedEvent = await _eventRepository.UpdateEventAsync(existingEvent);
+                // Gọi AI service để ingest knowledge nếu event được approved
+
+                try
+                {
+                    var aiIngestSuccess = await CallAIServiceIngestKnowledgeAsync(eventId.ToString());
+                    if (aiIngestSuccess)
+                    {
+                        _logger.LogInformation("AI knowledge ingestion successful for approved event {EventId}", eventId);
+                    }
+                    else
+                    {
+                        _logger.LogWarning("AI knowledge ingestion failed for approved event {EventId}, but event approval continues", eventId);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Exception during AI knowledge ingestion for event {EventId}, but event approval continues", eventId);
+                    // Không fail toàn bộ process nếu AI service có lỗi
+                }
+
                 return ApiResponse<EventResponseDto>.Success(EventMappingProfile.MapToResponseDto(updatedEvent));
             }
             catch (Exception ex)
