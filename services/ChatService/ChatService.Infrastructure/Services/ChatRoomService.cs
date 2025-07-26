@@ -3,6 +3,7 @@ using ChatService.Application.Interfaces;
 using ChatService.Domain.Entities;
 using ChatService.Infrastructure.Repositories;
 using ChatService.Infrastructure.Services;
+using System.Text.Json;
 
 namespace ChatService.Infrastructure.Services
 {
@@ -77,6 +78,104 @@ namespace ChatService.Infrastructure.Services
             await _chatRoomRepository.AddParticipantAsync(created.Id.ToString(), userId1);
             await _chatRoomRepository.AddParticipantAsync(created.Id.ToString(), userId2);
             return await MapToResponseDto(created);
+        }
+
+        public async Task<ChatRoomResponseDto> CreateUserEventManagerRoomAsync(string eventId, string userId)
+        {
+            // Kiểm tra đã có phòng chat cho event này chưa
+            var existingRoom = await _chatRoomRepository.GetByEventIdAsync(eventId);
+            if (existingRoom != null)
+            {
+                // Nếu user chưa có trong phòng thì thêm vào
+                if (!existingRoom.ParticipantIds.Contains(userId))
+                {
+                    await _chatRoomRepository.AddParticipantAsync(existingRoom.Id.ToString(), userId);
+                }
+                return await MapToResponseDto(existingRoom);
+            }
+
+            // Gọi API EventService để lấy danh sách EventManager
+            var eventManagers = await GetEventManagersFromEventService(eventId);
+            
+            // Tạo danh sách participants bao gồm user và tất cả event managers
+            var participantIds = new List<string> { userId };
+            foreach (var manager in eventManagers)
+            {
+                // Lấy userId từ accountId của event manager
+                var managerUserId = await GetUserIdFromAccountId(manager.AccountId);
+                if (!string.IsNullOrEmpty(managerUserId) && !participantIds.Contains(managerUserId))
+                {
+                    participantIds.Add(managerUserId);
+                }
+            }
+
+            // Đảm bảo tất cả participants đã được sync
+            foreach (var participantId in participantIds)
+            {
+                await _userSyncService.SyncUserAsync(participantId);
+            }
+
+            // Tạo phòng chat mới
+            var room = new ChatRoom
+            {
+                Id = Guid.NewGuid(),
+                Name = $"Event Support Chat",
+                Description = $"Support chat for event {eventId}",
+                CreatedByUserId = userId,
+                Type = ChatRoomType.Event,
+                ParticipantIds = participantIds,
+                EventId = eventId, // Thêm EventId để liên kết với event
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            var created = await _chatRoomRepository.CreateAsync(room);
+            
+            // Thêm tất cả participants vào phòng
+            foreach (var participantId in participantIds)
+            {
+                await _chatRoomRepository.AddParticipantAsync(created.Id.ToString(), participantId);
+            }
+
+            return await MapToResponseDto(created);
+        }
+
+        private async Task<List<EventManagerDto>> GetEventManagersFromEventService(string eventId)
+        {
+            try
+            {
+                using var httpClient = new HttpClient();
+                var response = await httpClient.GetAsync($"http://localhost:5002/api/Event/{eventId}/managers");
+                if (response.IsSuccessStatusCode)
+                {
+                    var json = await response.Content.ReadAsStringAsync();
+                    return System.Text.Json.JsonSerializer.Deserialize<List<EventManagerDto>>(json, new JsonSerializerOptions
+                    {
+                        PropertyNameCaseInsensitive = true
+                    }) ?? new List<EventManagerDto>();
+                }
+                return new List<EventManagerDto>();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error fetching event managers: {ex.Message}");
+                return new List<EventManagerDto>();
+            }
+        }
+
+        private async Task<string?> GetUserIdFromAccountId(string accountId)
+        {
+            try
+            {
+                // Gọi UserSyncService để lấy user từ accountId
+                var chatUser = await _userSyncService.GetChatUserByAccountIdAsync(accountId);
+                return chatUser?.UserId;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error getting userId from accountId {accountId}: {ex.Message}");
+                return null;
+            }
         }
 
         public async Task<ChatRoomResponseDto> GetChatRoomByIdAsync(string roomId)
@@ -349,7 +448,8 @@ namespace ChatService.Infrastructure.Services
                 LastMessage = lastMessage != null ? MapToMessageDto(lastMessage) : null,
                 UnreadCount = unreadCount,
                 CoLeaderIds = room.CoLeaderIds,
-                LastMessageId = room.LastMessageId?.ToString()
+                LastMessageId = room.LastMessageId?.ToString(),
+                EventId = room.EventId // Thêm EventId
             };
         }
 
@@ -401,5 +501,14 @@ namespace ChatService.Infrastructure.Services
         {
             return await _chatRoomRepository.GetActiveCountAsync();
         }
+    }
+
+    // DTO for EventManager
+    public class EventManagerDto
+    {
+        public string AccountId { get; set; } = string.Empty;
+        public string UserName { get; set; } = string.Empty;
+        public string FullName { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
     }
 } 

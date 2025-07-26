@@ -13,5 +13,8 @@ namespace FeedbackService.Application.Interfaces
         Task<Report> UpdateReportStatusAsync(Guid reportId, Data.Mongo.Entities.ReportStatus status);
         Task<Report> UpdateReportStatusAndNoteAsync(Guid reportId, Data.Mongo.Entities.ReportStatus status, string note);
         Task<bool> DeleteReportAsync(Guid reportId);
+        
+        // Helper methods
+        Task<User?> GetUserByAccountId(string accountId);
     }
 } 

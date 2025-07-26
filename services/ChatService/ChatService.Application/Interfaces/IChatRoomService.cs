@@ -6,6 +6,7 @@ namespace ChatService.Application.Interfaces
     {
         Task<ChatRoomResponseDto> CreateChatRoomAsync(CreateChatRoomDto createDto);
         Task<ChatRoomResponseDto> CreatePrivateRoomAsync(string userId1, string userId2);
+        Task<ChatRoomResponseDto> CreateUserEventManagerRoomAsync(string eventId, string userId);
         Task<ChatRoomResponseDto> GetChatRoomByIdAsync(string roomId);
         Task<List<ChatRoomResponseDto>> GetUserChatRoomsAsync(string userId);
         Task<ChatRoomResponseDto> UpdateChatRoomAsync(string roomId, UpdateChatRoomDto updateDto, string userId);

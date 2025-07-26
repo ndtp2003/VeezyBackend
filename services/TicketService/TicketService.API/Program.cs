@@ -10,6 +10,9 @@ using IdentityService.Infrastructure.Services;
 using AutoMapper;
 using MongoDB.Driver;
 using SharedPref.Hubs;
+using TicketService.API.Hubs;
+using TicketService.API.Services;
+using TicketService.Application.Interfaces;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -66,6 +69,9 @@ builder.Services.AddSignalR();
 
 // Add Ticket Services
 builder.Services.AddInfrastructureServices(builder.Configuration);
+
+// Add Fund Notification Service
+builder.Services.AddScoped<IFundNotificationService, FundNotificationService>();
 
 // Configure JWT Settings
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSettings"));
@@ -150,5 +156,6 @@ app.MapControllers();
 
 // Map SignalR Hub
 app.MapHub<NotificationHub>("/notificationHub");
+app.MapHub<FundHub>("/fundHub");
 
 app.Run();

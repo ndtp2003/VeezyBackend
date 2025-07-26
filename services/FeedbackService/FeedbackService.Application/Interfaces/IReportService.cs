@@ -1,6 +1,7 @@
 using FeedbackService.Application.DTOs.Requests;
 using FeedbackService.Application.DTOs.Responses;
 using FeedbackService.Application.Common;
+using Data.Mongo.Entities;
 
 namespace FeedbackService.Application.Interfaces
 {
@@ -22,5 +23,8 @@ namespace FeedbackService.Application.Interfaces
         Task<ApiResponse<ReportResponseDto>> RejectReportAsync(Guid reportId, string note);
         Task<ApiResponse<bool>> DeleteReportAsync(Guid reportId, string userId, bool isAdmin);
         Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetReportsByReporterIdAsync(string reporterId, PaginationRequestDto pagination);
+        
+        // Helper methods
+        Task<User?> GetUserByAccountId(string accountId);
     }
 } 
