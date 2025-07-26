@@ -39,6 +39,7 @@ namespace ChatService.Application.DTOs
         public int UnreadCount { get; set; }
         public List<string> CoLeaderIds { get; set; } = new List<string>(); // Danh sách userId phó nhóm
         public string? LastMessageId { get; set; } // Thêm trường này nếu cần
+        public string? EventId { get; set; } // Thêm EventId để sync event managers
     }
 
     public class ChatParticipantDto
@@ -57,6 +58,12 @@ namespace ChatService.Application.DTOs
         public string UserId1 { get; set; } = string.Empty;
         [Required]
         public string UserId2 { get; set; } = string.Empty;
+    }
+
+    public class CreateUserEventManagerRoomDto
+    {
+        [Required]
+        public string EventId { get; set; } = string.Empty;
     }
 
     public class CreateEventRoomDto

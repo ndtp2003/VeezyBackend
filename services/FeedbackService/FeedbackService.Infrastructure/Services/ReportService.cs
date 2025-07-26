@@ -23,12 +23,19 @@ namespace FeedbackService.Infrastructure.Services
         {
             try
             {
+                // Convert accountId to userId
+                var user = await GetUserByAccountId(reporterId);
+                if (user == null)
+                {
+                    return ApiResponse<ReportResponseDto>.Fail(404, "User not found for the given account ID.");
+                }
+
                 var report = new Report
                 {
                     ReportId = Guid.NewGuid(),
                     TargetId = eventId.ToString(),
                     TargetType = Data.Mongo.Entities.ReportTargetType.Event,
-                    ReporterId = reporterId,
+                    ReporterId = user.UserId.ToString(), // Use userId instead of accountId
                     Reason = reportDto.Reason,
                     Description = reportDto.Description,
                     Status = Data.Mongo.Entities.ReportStatus.Pending,
@@ -41,6 +48,7 @@ namespace FeedbackService.Infrastructure.Services
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "An error occurred while creating the report for event {EventId}", eventId);
                 return ApiResponse<ReportResponseDto>.Fail(500, "An error occurred while creating the report.");
             }
         }
@@ -49,12 +57,19 @@ namespace FeedbackService.Infrastructure.Services
         {
             try
             {
+                // Convert accountId to userId
+                var user = await GetUserByAccountId(reporterId);
+                if (user == null)
+                {
+                    return ApiResponse<ReportResponseDto>.Fail(404, "User not found for the given account ID.");
+                }
+
                 var report = new Report
                 {
                     ReportId = Guid.NewGuid(),
                     TargetId = eventManagerId,
                     TargetType = Data.Mongo.Entities.ReportTargetType.EventManager,
-                    ReporterId = reporterId,
+                    ReporterId = user.UserId.ToString(), // Use userId instead of accountId
                     Reason = reportDto.Reason,
                     Description = reportDto.Description,
                     Status = Data.Mongo.Entities.ReportStatus.Pending,
@@ -67,6 +82,7 @@ namespace FeedbackService.Infrastructure.Services
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "An error occurred while creating the report for event manager {EventManagerId}", eventManagerId);
                 return ApiResponse<ReportResponseDto>.Fail(500, "An error occurred while creating the report.");
             }
         }
@@ -75,12 +91,19 @@ namespace FeedbackService.Infrastructure.Services
         {
             try
             {
+                // Convert accountId to userId
+                var user = await GetUserByAccountId(reporterId);
+                if (user == null)
+                {
+                    return ApiResponse<ReportResponseDto>.Fail(404, "User not found for the given account ID.");
+                }
+
                 var report = new Report
                 {
                     ReportId = Guid.NewGuid(),
                     TargetId = commentId.ToString(),
                     TargetType = Data.Mongo.Entities.ReportTargetType.Comment,
-                    ReporterId = reporterId,
+                    ReporterId = user.UserId.ToString(), // Use userId instead of accountId
                     Reason = reportDto.Reason,
                     Description = reportDto.Description,
                     Status = Data.Mongo.Entities.ReportStatus.Pending,
@@ -93,6 +116,7 @@ namespace FeedbackService.Infrastructure.Services
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "An error occurred while creating the report for comment {CommentId}", commentId);
                 return ApiResponse<ReportResponseDto>.Fail(500, "An error occurred while creating the report.");
             }
         }
@@ -101,12 +125,19 @@ namespace FeedbackService.Infrastructure.Services
         {
             try
             {
+                // Convert accountId to userId
+                var user = await GetUserByAccountId(reporterId);
+                if (user == null)
+                {
+                    return ApiResponse<ReportResponseDto>.Fail(404, "User not found for the given account ID.");
+                }
+
                 var report = new Report
                 {
                     ReportId = Guid.NewGuid(),
                     TargetId = newsId.ToString(),
                     TargetType = Data.Mongo.Entities.ReportTargetType.News,
-                    ReporterId = reporterId,
+                    ReporterId = user.UserId.ToString(), // Use userId instead of accountId
                     Reason = reportDto.Reason,
                     Description = reportDto.Description,
                     Status = Data.Mongo.Entities.ReportStatus.Pending,
@@ -119,6 +150,7 @@ namespace FeedbackService.Infrastructure.Services
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "An error occurred while creating the report for news {NewsId}", newsId);
                 return ApiResponse<ReportResponseDto>.Fail(500, "An error occurred while creating the report.");
             }
         }
@@ -285,6 +317,11 @@ namespace FeedbackService.Infrastructure.Services
                 return ApiResponse<bool>.Fail(500, "Failed to delete report");
             }
             return ApiResponse<bool>.Success(true);
+        }
+
+        public async Task<User?> GetUserByAccountId(string accountId)
+        {
+            return await _reportRepository.GetUserByAccountId(accountId);
         }
 
         private ReportResponseDto MapToReportResponseDto(Report report)

@@ -28,6 +28,7 @@ namespace ChatService.Domain.Entities
     public enum ChatRoomType
     {
         Private,
-        Group
+        Group,
+        Event
     }
 } 
