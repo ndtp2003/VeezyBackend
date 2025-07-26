@@ -114,6 +114,10 @@ builder.Services.AddScoped<IFollowService, FollowService>();
 // Add Notification services
 builder.Services.AddScoped<NotificationService.Application.Interfaces.IAdminNotificationService, NotificationService.Infrastructure.Services.AdminNotificationService>();
 
+// ✅ Add Online Status services
+builder.Services.AddScoped<IOnlineStatusService, OnlineStatusService>();
+builder.Services.AddHostedService<OnlineStatusCleanupService>();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline
@@ -125,6 +129,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseRouting();
 app.UseCors("AllowFrontend");
+
 app.UseAuthentication();
 
 // ✅ NEW: Add OnlineStatus middleware to track user activity

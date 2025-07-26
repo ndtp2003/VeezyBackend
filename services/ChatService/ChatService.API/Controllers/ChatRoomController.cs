@@ -166,5 +166,67 @@ namespace ChatService.API.Controllers
             var result = await _chatRoomService.GetAllUserAdminChatRoomsAsync();
             return Ok(result);
         }
+
+        // AI Integration Endpoints
+        [HttpPost("ai/create-or-get")]
+        public async Task<ActionResult<ChatRoomResponseDto>> CreateOrGetAIChatRoom()
+        {
+            try
+            {
+                var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(userId))
+                    return Unauthorized("User ID not found in token");
+
+                var result = await _chatRoomService.CreateOrGetAIChatRoomAsync(userId);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, $"Error creating AI chat room: {ex.Message}");
+            }
+        }
+
+        [HttpPost("ai/transfer-to-admin/{aiRoomId}")]
+        public async Task<ActionResult<ChatRoomResponseDto>> TransferAIToAdmin(string aiRoomId)
+        {
+            try
+            {
+                var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(userId))
+                    return Unauthorized("User ID not found in token");
+
+                var result = await _chatRoomService.TransferAIToAdminAsync(aiRoomId, userId);
+                
+                // Notify admins about transfer
+                await _hubContext.Clients.All.SendAsync("NewAITransfer", new {
+                    roomId = result.Id,
+                    userId = userId,
+                    transferredAt = DateTime.UtcNow
+                });
+
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, $"Error transferring AI to admin: {ex.Message}");
+            }
+        }
+
+        [HttpGet("ai/linked-admin-room/{aiRoomId}")]
+        public async Task<ActionResult<ChatRoomResponseDto>> GetLinkedAdminRoom(string aiRoomId)
+        {
+            try
+            {
+                var result = await _chatRoomService.GetLinkedAdminRoomAsync(aiRoomId);
+                if (result == null)
+                    return NotFound("No linked admin room found");
+
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, $"Error getting linked admin room: {ex.Message}");
+            }
+        }
     }
 } 

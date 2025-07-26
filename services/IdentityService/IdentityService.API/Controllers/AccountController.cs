@@ -12,6 +12,7 @@ using MongoDB.Driver;
 using Data.Mongo.Entities;
 using Microsoft.AspNetCore.SignalR;
 using SharedPref.Hubs;
+using Microsoft.Extensions.Logging;
 
 
 namespace IdentityService.API.Controllers
@@ -24,13 +25,15 @@ namespace IdentityService.API.Controllers
         private readonly IUserService _userService;
         private readonly MongoDbContext _mongoDbContext;
         private readonly IHubContext<NotificationHub> _hubContext;
+        private readonly ILogger<AccountController> _logger;
 
-        public AccountController(IAccountService accountService, IUserService userService, MongoDbContext mongoDbContext, IHubContext<NotificationHub> hubContext)
+        public AccountController(IAccountService accountService, IUserService userService, MongoDbContext mongoDbContext, IHubContext<NotificationHub> hubContext, ILogger<AccountController> logger)
         {
             _accountService = accountService;
             _userService = userService;
             _mongoDbContext = mongoDbContext;
             _hubContext = hubContext;
+            _logger = logger;
         }
 
         [HttpPost("register")]
@@ -103,7 +106,7 @@ namespace IdentityService.API.Controllers
 
                     try
                     {
-                        var faceEmbedding = await GetFaceEmbeddingAsync(registerDto.FaceImage);
+                        var faceEmbedding = await GetFaceEmbeddingWithDuplicateCheckAsync(registerDto.FaceImage);
 
                         if (faceEmbedding.Data != null && faceEmbedding.Data.Length > 0)
                         {
@@ -207,36 +210,53 @@ namespace IdentityService.API.Controllers
         [Authorize]
         public async Task<ActionResult<ApiResponse<bool>>> UpdateFace([FromForm] UpdateFaceDto updateFaceDto)
         {        
+            _logger.LogInformation("[UpdateFace] Starting face update process...");
+            
             var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            _logger.LogInformation("[UpdateFace] User claim from token: {SubClaim}", subClaim);
+            
             if (string.IsNullOrEmpty(subClaim))
             {
+                _logger.LogWarning("[UpdateFace] Invalid token: missing user id");
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
             
             if (!Guid.TryParse(subClaim, out Guid accountId))
             {
+                _logger.LogWarning("[UpdateFace] Invalid token: user id is not a valid GUID. SubClaim: {SubClaim}", subClaim);
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: user id is not a valid GUID"));
             }
 
+            _logger.LogInformation("[UpdateFace] Account ID parsed: {AccountId}", accountId);
+            
             var accountResult = await _accountService.GetAccountByIdAsync(accountId);
             if (!accountResult.Flag || accountResult.Data == null)
             {
+                _logger.LogWarning("[UpdateFace] Account not found. AccountId: {AccountId}", accountId);
                 return BadRequest(ApiResponse<bool>.Fail(404, "Account not found"));
             }
             
             updateFaceDto.AccountId = accountResult.Data.AccountId;
+            _logger.LogInformation("[UpdateFace] UpdateFaceDto prepared. AccountId: {AccountId}, HasFaceImage: {HasFaceImage}, ImageSize: {ImageSize}", 
+                updateFaceDto.AccountId, updateFaceDto.FaceImage != null, updateFaceDto.FaceImage?.Length ?? 0);
+            
             try
             {
                 if (!ModelState.IsValid)
                 {
+                    _logger.LogWarning("[UpdateFace] Invalid model state");
                     return BadRequest(ApiResponseHelper.CreateErrorResponse<bool>(ModelState));
                 }
 
                 if (updateFaceDto.FaceImage != null && updateFaceDto.FaceImage.Length > 0)
                 {
+                    _logger.LogInformation("[UpdateFace] Processing face image. FileName: {FileName}, Size: {Size}, ContentType: {ContentType}", 
+                        updateFaceDto.FaceImage.FileName, updateFaceDto.FaceImage.Length, updateFaceDto.FaceImage.ContentType);
+                    
                     var allowedTypes = new[] { "image/jpeg", "image/jpg", "image/png" };
                     if (!allowedTypes.Contains(updateFaceDto.FaceImage.ContentType?.ToLower()))
                     {
+                        _logger.LogWarning("[UpdateFace] Invalid file type. ContentType: {ContentType}", updateFaceDto.FaceImage.ContentType);
                         return BadRequest(new ApiResponse<bool>
                         {
                             Flag = false,
@@ -248,6 +268,7 @@ namespace IdentityService.API.Controllers
 
                     if (updateFaceDto.FaceImage.Length > 5 * 1024 * 1024)
                     {
+                        _logger.LogWarning("[UpdateFace] File too large. Size: {Size} bytes", updateFaceDto.FaceImage.Length);
                         return BadRequest(new ApiResponse<bool>
                         {
                             Flag = false,
@@ -258,14 +279,39 @@ namespace IdentityService.API.Controllers
                     }
                     try
                     {
-                        var faceEmbedding = await GetFaceEmbeddingAsync(updateFaceDto.FaceImage);
+                        _logger.LogInformation("[UpdateFace] Checking existing face authentication status...");
+                        
+                        // Check if user already has face authentication by checking raw account entity
+                        var currentAccountEntity = await _mongoDbContext.Accounts
+                            .Find(a => a.AccountId == updateFaceDto.AccountId.Value)
+                            .FirstOrDefaultAsync();
+                        var hasExistingFaceAuth = currentAccountEntity != null && 
+                                                currentAccountEntity.FaceEmbedding != null && 
+                                                currentAccountEntity.FaceEmbedding.Length > 0;
+                        
+                        _logger.LogInformation("[UpdateFace] Face auth check result. AccountId: {AccountId}, HasExistingFaceAuth: {HasExistingFaceAuth}, EmbeddingLength: {EmbeddingLength}",
+                            updateFaceDto.AccountId, hasExistingFaceAuth, currentAccountEntity?.FaceEmbedding?.Length ?? 0);
+                        
+                        // Only send accountId if user already has face authentication (for update)
+                        // For first-time registration, don't send accountId (for enroll)
+                        var accountIdForAI = hasExistingFaceAuth ? updateFaceDto.AccountId.ToString() : null;
+                        
+                        _logger.LogInformation("[UpdateFace] Calling AI service. AccountIdForAI: {AccountIdForAI}, Operation: {Operation}",
+                            accountIdForAI, hasExistingFaceAuth ? "Update" : "Enroll");
+                        
+                        var faceEmbedding = await GetFaceEmbeddingWithDuplicateCheckAsync(updateFaceDto.FaceImage, accountIdForAI);
+                        
+                        _logger.LogInformation("[UpdateFace] AI service response. Flag: {Flag}, Code: {Code}, Message: {Message}, EmbeddingLength: {EmbeddingLength}",
+                            faceEmbedding.Flag, faceEmbedding.Code, faceEmbedding.Message, faceEmbedding.Data?.Length ?? 0);
                         
                         if (faceEmbedding.Data != null && faceEmbedding.Data.Length > 0)
                         {
                             updateFaceDto.FaceEmbedding = faceEmbedding.Data;
+                            _logger.LogInformation("[UpdateFace] Face embedding successfully generated and assigned");
                         }
                         else
                         {
+                            _logger.LogWarning("[UpdateFace] Face embedding generation failed or returned empty data");
                             return BadRequest(new ApiResponse<bool>
                             {
                                 Flag = faceEmbedding.Flag,
@@ -277,6 +323,7 @@ namespace IdentityService.API.Controllers
                     }
                     catch (HttpRequestException httpEx)
                     {
+                        _logger.LogError(httpEx, "[UpdateFace] AI service HTTP error. Message: {Message}", httpEx.Message);
                         updateFaceDto.FaceEmbedding = null;
                         return BadRequest(new ApiResponse<bool>
                         {
@@ -288,6 +335,7 @@ namespace IdentityService.API.Controllers
                     }
                     catch (Exception ex)
                     {
+                        _logger.LogError(ex, "[UpdateFace] Unexpected error during face processing. Message: {Message}", ex.Message);
                         updateFaceDto.FaceEmbedding = null;
                         return StatusCode(500, new ApiResponse<bool>
                         {
@@ -300,6 +348,7 @@ namespace IdentityService.API.Controllers
                 }
                 else
                 {
+                    _logger.LogWarning("[UpdateFace] Face image is required but not provided");
                     updateFaceDto.FaceEmbedding = null;
                     return BadRequest(new ApiResponse<bool>
                     {
@@ -310,19 +359,26 @@ namespace IdentityService.API.Controllers
                     });
                 }
 
+                _logger.LogInformation("[UpdateFace] Calling account service to update face data...");
                 var result = await _accountService.UpdateFaceAsync(updateFaceDto);
+
+                _logger.LogInformation("[UpdateFace] Account service response. Flag: {Flag}, Code: {Code}, Message: {Message}",
+                    result.Flag, result.Code, result.Message);
 
                 if (result.Flag)
                 {
+                    _logger.LogInformation("[UpdateFace] Sending SignalR notification to user: {UserId}", subClaim);
                     await _hubContext.Clients.User(subClaim).SendAsync("UserFaceUpdated", updateFaceDto);
                 }
                 if (!result.Flag)
                 {
+                    _logger.LogWarning("[UpdateFace] Account service failed. Returning error response");
                     return StatusCode(result.Code, result);
                 }
 
                 if (updateFaceDto.FaceEmbedding != null)
                 {
+                    _logger.LogInformation("[UpdateFace] Face update completed successfully");
                     return Ok(new ApiResponse<bool>
                     {
                         Flag = true,
@@ -333,6 +389,7 @@ namespace IdentityService.API.Controllers
                 }
                 else
                 {
+                    _logger.LogWarning("[UpdateFace] Face embedding is null despite successful processing");
                     return BadRequest(new ApiResponse<bool>
                     {
                         Flag = false,
@@ -346,6 +403,7 @@ namespace IdentityService.API.Controllers
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "[UpdateFace] Unexpected error in UpdateFace method. Message: {Message}", ex.Message);
                 return StatusCode(500, new ApiResponse<bool>
                 {
                     Flag = false,
@@ -353,6 +411,81 @@ namespace IdentityService.API.Controllers
                     Message = "An error while update",
                     Data = false
                 });
+            }
+        }
+
+        private async Task<FaceDto> GetFaceEmbeddingWithDuplicateCheckAsync(IFormFile imageFile, string? accountIdToUpdate = null)
+        {
+            const string aiServiceUrl = "https://lovely-integral-buck.ngrok-free.app/ai/enroll";
+
+            var jsonContent = new FaceDto
+            {
+                Flag = false,
+                Code = 500,
+                Message = "An error occurred while processing the face image",
+                Data = null
+            };
+
+            try
+            {
+                using var multipartFormContent = new MultipartFormDataContent();
+                using var memoryStream = new MemoryStream();
+
+                await imageFile.CopyToAsync(memoryStream);
+                memoryStream.Position = 0;
+
+                var streamContent = new StreamContent(memoryStream);
+                streamContent.Headers.ContentDisposition = new ContentDispositionHeaderValue("form-data")
+                {
+                    Name = "file",
+                    FileName = imageFile.FileName
+                };
+                streamContent.Headers.ContentType = new MediaTypeHeaderValue(imageFile.ContentType ?? "application/octet-stream");
+
+                multipartFormContent.Add(streamContent, "file", imageFile.FileName);
+
+                // Add accountId for UPDATE operations
+                if (!string.IsNullOrEmpty(accountIdToUpdate))
+                {
+                    multipartFormContent.Add(new StringContent(accountIdToUpdate), "accountId");
+                }
+
+                using var httpClient = new HttpClient();
+                httpClient.Timeout = TimeSpan.FromSeconds(30); // Set timeout
+
+                var response = await httpClient.PostAsync(aiServiceUrl, multipartFormContent);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var jsonResponse = await response.Content.ReadAsStringAsync();
+
+                    var embeddingResponse = JsonSerializer.Deserialize<EmbeddingResponse>(jsonResponse,
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    var faceDto = new FaceDto
+                    {
+                        Flag = true,
+                        Code = 200,
+                        Message = "Face embedding retrieved successfully",
+                        Data = embeddingResponse?.Embedding
+                    };
+                    return faceDto;
+                }
+                else
+                {
+                    var errorContent = await response.Content.ReadAsStringAsync();
+                    var faceDto = new FaceDto
+                    {
+                        Flag = false,
+                        Code = (int)response.StatusCode,
+                        Message = $"{errorContent}",
+                        Data = null
+                    };
+                    return faceDto;
+                }
+            }
+            catch (Exception ex)
+            {
+                throw ex;
             }
         }
 
@@ -422,6 +555,72 @@ namespace IdentityService.API.Controllers
             catch (Exception ex)
             {
                 throw ex;
+            }
+        }
+
+        [HttpGet("hasFaceAuth")]
+        [Authorize]
+        public async Task<ActionResult<ApiResponse<bool>>> HasFaceAuthentication()
+        {
+            try
+            {
+                _logger.LogInformation("[FaceAuth] Checking face authentication status...");
+                
+                // Get account ID from JWT token claims
+                var accountIdClaim = HttpContext.User.FindFirst("sub")?.Value;
+                _logger.LogInformation("[FaceAuth] Account ID from token: {AccountId}", accountIdClaim);
+                
+                if (string.IsNullOrEmpty(accountIdClaim) || !Guid.TryParse(accountIdClaim, out var accountId))
+                {
+                    _logger.LogWarning("[FaceAuth] Invalid token or account ID not found. AccountIdClaim: {AccountIdClaim}", accountIdClaim);
+                    return Unauthorized(new ApiResponse<bool>
+                    {
+                        Flag = false,
+                        Code = 401,
+                        Message = "Invalid token or account ID not found",
+                        Data = false
+                    });
+                }
+
+                _logger.LogInformation("[FaceAuth] Querying account from database. AccountId: {AccountId}", accountId);
+                var currentAccountEntity = await _mongoDbContext.Accounts
+                    .Find(a => a.AccountId == accountId)
+                    .FirstOrDefaultAsync();
+                
+                if (currentAccountEntity == null)
+                {
+                    _logger.LogWarning("[FaceAuth] Account not found in database. AccountId: {AccountId}", accountId);
+                    return NotFound(new ApiResponse<bool>
+                    {
+                        Flag = false,
+                        Code = 404,
+                        Message = "Account not found",
+                        Data = false
+                    });
+                }
+
+                var hasFaceAuth = currentAccountEntity.FaceEmbedding != null && currentAccountEntity.FaceEmbedding.Length > 0;
+                _logger.LogInformation("[FaceAuth] Face authentication check result. AccountId: {AccountId}, HasFaceAuth: {HasFaceAuth}, EmbeddingLength: {EmbeddingLength}", 
+                    accountId, hasFaceAuth, currentAccountEntity.FaceEmbedding?.Length ?? 0);
+                
+                return Ok(new ApiResponse<bool>
+                {
+                    Flag = true,
+                    Code = 200,
+                    Message = hasFaceAuth ? "User has face authentication" : "User does not have face authentication",
+                    Data = hasFaceAuth
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[FaceAuth] Error occurred while checking face authentication status");
+                return StatusCode(500, new ApiResponse<bool>
+                {
+                    Flag = false,
+                    Code = 500,
+                    Message = "An error occurred while checking face authentication status",
+                    Data = false
+                });
             }
         }
 
