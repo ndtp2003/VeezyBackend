@@ -140,7 +140,7 @@ namespace ChatService.Infrastructure.Services
             try
             {
                 using var httpClient = new HttpClient();
-                var response = await httpClient.GetAsync($"http://localhost:5002/api/Event/{eventId}/managers");
+                var response = await httpClient.GetAsync($"http://localhost:5004/api/Event/{eventId}/managers");
                 if (response.IsSuccessStatusCode)
                 {
                     var json = await response.Content.ReadAsStringAsync();

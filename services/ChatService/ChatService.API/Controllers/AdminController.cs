@@ -28,8 +28,18 @@ namespace ChatService.API.Controllers
         {
             try
             {
-                // Lấy tất cả rooms hoặc chỉ support rooms
-                var result = await _chatRoomService.GetAllChatRoomsAsync();
+                // Get current admin userId from JWT token
+                var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                string? currentUserId = null;
+                
+                if (!string.IsNullOrEmpty(accountId))
+                {
+                    var chatUser = await _userSyncService.GetChatUserByAccountIdAsync(accountId);
+                    currentUserId = chatUser?.UserId;
+                }
+                
+                // Lấy tất cả rooms với unread count cho admin hiện tại
+                var result = await _chatRoomService.GetAllChatRoomsAsync(currentUserId);
                 return Ok(result);
             }
             catch (Exception ex)

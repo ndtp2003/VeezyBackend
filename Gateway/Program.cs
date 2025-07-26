@@ -163,6 +163,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 // Map SignalR hubs BEFORE Ocelot to avoid routing conflicts
+app.MapHub<Gateway.Hubs.NotificationHub>("/notificationHub");
+app.MapHub<Gateway.Hubs.EventHub>("/eventHub");
 app.MapHub<Gateway.Hubs.MobileNotificationHub>("/hubs/mobile-notifications");
 
 // Use Ocelot AFTER SignalR mapping
