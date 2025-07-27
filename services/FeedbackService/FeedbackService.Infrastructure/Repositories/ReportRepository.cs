@@ -7,10 +7,12 @@ namespace FeedbackService.Infrastructure.Repositories
     public class ReportRepository : IReportRepository
     {
         private readonly IMongoCollection<Report> _reports;
+        private readonly IMongoCollection<User> _users;
 
         public ReportRepository(IMongoDatabase database)
         {
             _reports = database.GetCollection<Report>("Reports");
+            _users = database.GetCollection<User>("Users");
         }
 
         public async Task<Report> CreateReportAsync(Report report)
@@ -78,6 +80,11 @@ namespace FeedbackService.Infrastructure.Repositories
         {
             var result = await _reports.DeleteOneAsync(r => r.ReportId == reportId);
             return result.DeletedCount > 0;
+        }
+
+        public async Task<User?> GetUserByAccountId(string accountId)
+        {
+            return await _users.Find(u => u.AccountId == accountId).FirstOrDefaultAsync();
         }
     }
 } 

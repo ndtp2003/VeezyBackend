@@ -3,6 +3,7 @@ using ChatService.Application.Interfaces;
 using ChatService.Domain.Entities;
 using ChatService.Infrastructure.Repositories;
 using ChatService.Infrastructure.Services;
+using System.Text.Json;
 
 namespace ChatService.Infrastructure.Services
 {
@@ -79,6 +80,104 @@ namespace ChatService.Infrastructure.Services
             return await MapToResponseDto(created);
         }
 
+        public async Task<ChatRoomResponseDto> CreateUserEventManagerRoomAsync(string eventId, string userId)
+        {
+            // Kiểm tra đã có phòng chat cho event này chưa
+            var existingRoom = await _chatRoomRepository.GetByEventIdAsync(eventId);
+            if (existingRoom != null)
+            {
+                // Nếu user chưa có trong phòng thì thêm vào
+                if (!existingRoom.ParticipantIds.Contains(userId))
+                {
+                    await _chatRoomRepository.AddParticipantAsync(existingRoom.Id.ToString(), userId);
+                }
+                return await MapToResponseDto(existingRoom);
+            }
+
+            // Gọi API EventService để lấy danh sách EventManager
+            var eventManagers = await GetEventManagersFromEventService(eventId);
+            
+            // Tạo danh sách participants bao gồm user và tất cả event managers
+            var participantIds = new List<string> { userId };
+            foreach (var manager in eventManagers)
+            {
+                // Lấy userId từ accountId của event manager
+                var managerUserId = await GetUserIdFromAccountId(manager.AccountId);
+                if (!string.IsNullOrEmpty(managerUserId) && !participantIds.Contains(managerUserId))
+                {
+                    participantIds.Add(managerUserId);
+                }
+            }
+
+            // Đảm bảo tất cả participants đã được sync
+            foreach (var participantId in participantIds)
+            {
+                await _userSyncService.SyncUserAsync(participantId);
+            }
+
+            // Tạo phòng chat mới
+            var room = new ChatRoom
+            {
+                Id = Guid.NewGuid(),
+                Name = $"Event Support Chat",
+                Description = $"Support chat for event {eventId}",
+                CreatedByUserId = userId,
+                Type = ChatRoomType.Event,
+                ParticipantIds = participantIds,
+                EventId = eventId, // Thêm EventId để liên kết với event
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            var created = await _chatRoomRepository.CreateAsync(room);
+            
+            // Thêm tất cả participants vào phòng
+            foreach (var participantId in participantIds)
+            {
+                await _chatRoomRepository.AddParticipantAsync(created.Id.ToString(), participantId);
+            }
+
+            return await MapToResponseDto(created);
+        }
+
+        private async Task<List<EventManagerDto>> GetEventManagersFromEventService(string eventId)
+        {
+            try
+            {
+                using var httpClient = new HttpClient();
+                var response = await httpClient.GetAsync($"http://localhost:5004/api/Event/{eventId}/managers");
+                if (response.IsSuccessStatusCode)
+                {
+                    var json = await response.Content.ReadAsStringAsync();
+                    return System.Text.Json.JsonSerializer.Deserialize<List<EventManagerDto>>(json, new JsonSerializerOptions
+                    {
+                        PropertyNameCaseInsensitive = true
+                    }) ?? new List<EventManagerDto>();
+                }
+                return new List<EventManagerDto>();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error fetching event managers: {ex.Message}");
+                return new List<EventManagerDto>();
+            }
+        }
+
+        private async Task<string?> GetUserIdFromAccountId(string accountId)
+        {
+            try
+            {
+                // Gọi UserSyncService để lấy user từ accountId
+                var chatUser = await _userSyncService.GetChatUserByAccountIdAsync(accountId);
+                return chatUser?.UserId;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error getting userId from accountId {accountId}: {ex.Message}");
+                return null;
+            }
+        }
+
         public async Task<ChatRoomResponseDto> GetChatRoomByIdAsync(string roomId)
         {
             var room = await _chatRoomRepository.GetByIdAsync(roomId);
@@ -95,7 +194,7 @@ namespace ChatService.Infrastructure.Services
 
             foreach (var room in rooms)
             {
-                responseRooms.Add(await MapToResponseDto(room));
+                responseRooms.Add(await MapToResponseDto(room, userId));
             }
 
             return responseRooms;
@@ -327,11 +426,14 @@ namespace ChatService.Infrastructure.Services
             return result;
         }
 
-        private async Task<ChatRoomResponseDto> MapToResponseDto(ChatRoom room)
+        private async Task<ChatRoomResponseDto> MapToResponseDto(ChatRoom room, string? currentUserId = null)
         {
             var participants = await GetRoomParticipantsAsync(room.Id.ToString());
             var lastMessage = room.LastMessageId.HasValue ? await _messageRepository.GetByIdAsync(room.LastMessageId.Value.ToString()) : null;
-            var unreadCount = await GetUnreadCountAsync(room.Id.ToString(), room.CreatedByUserId);
+            
+            // Calculate unread count for current user if provided, otherwise use room creator
+            var userIdForUnreadCount = currentUserId ?? room.CreatedByUserId;
+            var unreadCount = await GetUnreadCountAsync(room.Id.ToString(), userIdForUnreadCount);
 
             var createdByUser = await _userSyncService.GetChatUserAsync(room.CreatedByUserId);
 
@@ -349,7 +451,8 @@ namespace ChatService.Infrastructure.Services
                 LastMessage = lastMessage != null ? MapToMessageDto(lastMessage) : null,
                 UnreadCount = unreadCount,
                 CoLeaderIds = room.CoLeaderIds,
-                LastMessageId = room.LastMessageId?.ToString()
+                LastMessageId = room.LastMessageId?.ToString(),
+                EventId = room.EventId // Thêm EventId
             };
         }
 
@@ -379,14 +482,14 @@ namespace ChatService.Infrastructure.Services
             };
         }
 
-        public async Task<List<ChatRoomResponseDto>> GetAllChatRoomsAsync()
+        public async Task<List<ChatRoomResponseDto>> GetAllChatRoomsAsync(string? currentUserId = null)
         {
             var chatRooms = await _chatRoomRepository.GetAllAsync();
             var result = new List<ChatRoomResponseDto>();
 
             foreach (var room in chatRooms)
             {
-                result.Add(await MapToResponseDto(room));
+                result.Add(await MapToResponseDto(room, currentUserId));
             }
 
             return result;
@@ -401,5 +504,176 @@ namespace ChatService.Infrastructure.Services
         {
             return await _chatRoomRepository.GetActiveCountAsync();
         }
+
+        // AI Chat Integration Methods
+        public async Task<ChatRoomResponseDto> CreateOrGetAIChatRoomAsync(string userId)
+        {
+            // Kiểm tra đã có AI room cho user này chưa
+            var userRooms = await _chatRoomRepository.GetByUserIdAsync(userId);
+            var existingAIRoom = userRooms.FirstOrDefault(r => r.Type == ChatRoomType.AISupport && r.IsAIRoom);
+            
+            if (existingAIRoom != null)
+            {
+                return await MapToResponseDto(existingAIRoom);
+            }
+
+            // Đảm bảo user được sync
+            await _userSyncService.SyncUserAsync(userId);
+
+            // Tạo AI chatroom mới
+            var aiRoom = new ChatRoom
+            {
+                Id = Guid.NewGuid(),
+                Name = "AI Assistant Chat",
+                Description = "Chat with AI Assistant for event support and information",
+                CreatedByUserId = userId,
+                Type = ChatRoomType.AISupport,
+                IsAIRoom = true,
+                ParticipantIds = new List<string> { userId },
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            var createdAIRoom = await _chatRoomRepository.CreateAsync(aiRoom);
+            await _chatRoomRepository.AddParticipantAsync(createdAIRoom.Id.ToString(), userId);
+
+            // Tự động tạo admin room song song
+            var adminRoom = await CreateLinkedAdminRoomAsync(createdAIRoom.Id.ToString(), userId);
+            
+            // Link AI room với admin room
+            createdAIRoom.LinkedAdminRoomId = adminRoom.Id;
+            await _chatRoomRepository.UpdateAsync(createdAIRoom);
+
+            return await MapToResponseDto(createdAIRoom);
+        }
+
+        public async Task<ChatRoomResponseDto> TransferAIToAdminAsync(string aiRoomId, string userId)
+        {
+            var aiRoom = await _chatRoomRepository.GetByIdAsync(aiRoomId);
+            if (aiRoom == null || !aiRoom.IsAIRoom)
+                throw new ArgumentException("AI room not found");
+
+            if (aiRoom.CreatedByUserId != userId)
+                throw new UnauthorizedAccessException("Only room creator can transfer to admin");
+
+            // Đánh dấu đã transfer
+            aiRoom.IsTransferredToAdmin = true;
+            aiRoom.TransferredToAdminAt = DateTime.UtcNow;
+            await _chatRoomRepository.UpdateAsync(aiRoom);
+
+            // Lấy hoặc tạo admin room
+            var adminRoom = await GetOrCreateLinkedAdminRoomAsync(aiRoomId, userId);
+            
+            return adminRoom;
+        }
+
+        public async Task<ChatRoomResponseDto?> GetLinkedAdminRoomAsync(string aiRoomId)
+        {
+            var aiRoom = await _chatRoomRepository.GetByIdAsync(aiRoomId);
+            if (aiRoom?.LinkedAdminRoomId == null)
+                return null;
+
+            var adminRoom = await _chatRoomRepository.GetByIdAsync(aiRoom.LinkedAdminRoomId);
+            return adminRoom != null ? await MapToResponseDto(adminRoom) : null;
+        }
+
+        public async Task<bool> SyncMessageToAdminRoomAsync(string aiRoomId, string messageContent, string senderUserId, bool isAIResponse = false)
+        {
+            try
+            {
+                var aiRoom = await _chatRoomRepository.GetByIdAsync(aiRoomId);
+                if (aiRoom?.LinkedAdminRoomId == null)
+                    return false;
+
+                // Tạo message trong admin room
+                var adminMessage = new ChatMessage
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    RoomId = aiRoom.LinkedAdminRoomId,
+                    SenderUserId = senderUserId,
+                    Content = isAIResponse ? $"[AI]: {messageContent}" : messageContent,
+                    Type = MessageType.Text,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+
+                await _messageRepository.CreateAsync(adminMessage);
+                
+                // Update admin room's last message
+                var adminRoom = await _chatRoomRepository.GetByIdAsync(aiRoom.LinkedAdminRoomId);
+                if (adminRoom != null)
+                {
+                    adminRoom.LastMessageId = Guid.Parse(adminMessage.Id);
+                    adminRoom.LastMessageAt = DateTime.UtcNow;
+                    adminRoom.UpdatedAt = DateTime.UtcNow;
+                    await _chatRoomRepository.UpdateAsync(adminRoom);
+                }
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error syncing message to admin room: {ex.Message}");
+                return false;
+            }
+        }
+
+        // Helper methods for AI integration
+        private async Task<ChatRoomResponseDto> CreateLinkedAdminRoomAsync(string aiRoomId, string userId)
+        {
+            // Lấy tất cả admin
+            var admins = await _userSyncService.GetAllAdminsAsync();
+            var adminIds = admins.Select(a => a.UserId).Distinct().ToList();
+            var participantIds = new List<string> { userId };
+            participantIds.AddRange(adminIds);
+            participantIds = participantIds.Distinct().ToList();
+
+            // Đảm bảo tất cả participants được sync
+            foreach (var participantId in participantIds)
+            {
+                await _userSyncService.SyncUserAsync(participantId);
+            }
+
+            // Tạo admin room
+            var adminRoom = new ChatRoom
+            {
+                Id = Guid.NewGuid(),
+                Name = "Admin Support Chat",
+                Description = $"Admin support room linked to AI chat {aiRoomId}",
+                CreatedByUserId = userId,
+                Type = ChatRoomType.Private,
+                ParticipantIds = participantIds,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            var createdAdminRoom = await _chatRoomRepository.CreateAsync(adminRoom);
+            
+            // Thêm tất cả participants vào room
+            foreach (var participantId in participantIds)
+            {
+                await _chatRoomRepository.AddParticipantAsync(createdAdminRoom.Id.ToString(), participantId);
+            }
+
+            return await MapToResponseDto(createdAdminRoom);
+        }
+
+        private async Task<ChatRoomResponseDto> GetOrCreateLinkedAdminRoomAsync(string aiRoomId, string userId)
+        {
+            var existingAdminRoom = await GetLinkedAdminRoomAsync(aiRoomId);
+            if (existingAdminRoom != null)
+                return existingAdminRoom;
+
+            return await CreateLinkedAdminRoomAsync(aiRoomId, userId);
+        }
+    }
+
+    // DTO for EventManager
+    public class EventManagerDto
+    {
+        public string AccountId { get; set; } = string.Empty;
+        public string UserName { get; set; } = string.Empty;
+        public string FullName { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
     }
 } 

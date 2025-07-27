@@ -71,6 +71,7 @@ builder.Services.AddScoped<IUserSyncService, UserSyncService>();
 builder.Services.AddScoped<IChatRoomService, ChatRoomService>();
 builder.Services.AddScoped<IChatMessageService, ChatMessageService>();
 builder.Services.AddScoped<IAIService, AIService>();
+builder.Services.AddScoped<ChatService.Application.Interfaces.IChatNotificationService, ChatService.API.Services.ChatNotificationService>();
 
 // Add HttpClient for NotificationService
 builder.Services.AddHttpClient<ChatService.Application.Interfaces.INotificationService, ChatService.Infrastructure.Services.NotificationService>();
@@ -84,6 +85,7 @@ builder.Services.AddHttpClient<IAIService, AIService>(client =>
 
 // Configure Background Services
 builder.Services.AddHostedService<UserSyncBackgroundService>();
+builder.Services.AddHostedService<EventManagerChatSyncService>();
 
 // Configure Authentication
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

@@ -23,11 +23,19 @@ namespace ChatService.Domain.Entities
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
         public bool IsActive { get; set; } = true;
         public string? EventId { get; set; } // Room group cho event sẽ có EventId, room private thì null
+        
+        // AI Chat Integration properties
+        public bool IsAIRoom { get; set; } = false; // Đánh dấu đây là AI chatroom
+        public string? LinkedAdminRoomId { get; set; } // ID của admin room được tự động tạo song song
+        public DateTime? TransferredToAdminAt { get; set; } // Thời điểm user chuyển sang chat với admin
+        public bool IsTransferredToAdmin { get; set; } = false; // Đánh dấu đã chuyển sang admin
     }
 
     public enum ChatRoomType
     {
         Private,
-        Group
+        Group,
+        Event,
+        AISupport // Loại room mới cho AI chatbot
     }
 } 

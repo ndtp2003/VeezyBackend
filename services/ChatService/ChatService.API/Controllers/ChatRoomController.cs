@@ -16,11 +16,16 @@ namespace ChatService.API.Controllers
     {
         private readonly IChatRoomService _chatRoomService;
         private readonly IHubContext<NotificationHub> _hubContext;
+        private readonly IChatNotificationService _chatNotificationService;
 
-        public ChatRoomController(IChatRoomService chatRoomService, IHubContext<NotificationHub> hubContext)
+        public ChatRoomController(
+            IChatRoomService chatRoomService, 
+            IHubContext<NotificationHub> hubContext,
+            IChatNotificationService chatNotificationService)
         {
             _chatRoomService = chatRoomService;
             _hubContext = hubContext;
+            _chatNotificationService = chatNotificationService;
         }
 
         // Tạo phòng chat riêng giữa 2 user (customer ↔ admin, customer ↔ event manager)
@@ -32,6 +37,64 @@ namespace ChatService.API.Controllers
             {
                 await _hubContext.Clients.All.SendAsync("OnChatRoomCreated", result);
             }
+            return Ok(result);
+        }
+
+        // Tạo phòng chat giữa user và event managers của event
+        [HttpPost("User-EventManager")]
+        public async Task<ActionResult<ChatRoomResponseDto>> CreateUserEventManagerRoom([FromBody] CreateUserEventManagerRoomDto dto)
+        {
+            var logger = HttpContext.RequestServices.GetRequiredService<ILogger<ChatRoomController>>();
+            logger.LogInformation("[User-EventManager] Hit endpoint. User.Identity.IsAuthenticated={IsAuth}", User?.Identity?.IsAuthenticated);
+            
+            var accountId = User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            logger.LogInformation("[User-EventManager] Extracted accountId={AccountId}", accountId);
+            
+            if (string.IsNullOrEmpty(accountId))
+            {
+                logger.LogWarning("[User-EventManager] accountId is null or empty. Returning Unauthorized.");
+                return Unauthorized();
+            }
+
+            var userId = await _chatRoomService.GetUserIdByAccountIdAsync(accountId);
+            logger.LogInformation("[User-EventManager] Mapped accountId to userId={UserId}", userId);
+            
+            if (string.IsNullOrEmpty(userId))
+            {
+                logger.LogWarning("[User-EventManager] userId not found for accountId={AccountId}. Returning NotFound.", accountId);
+                return NotFound(new { message = "User not found" });
+            }
+
+            logger.LogInformation("[User-EventManager] Creating user-event manager room for userId={UserId}, eventId={EventId}", userId, dto.EventId);
+            
+            var result = await _chatRoomService.CreateUserEventManagerRoomAsync(dto.EventId, userId);
+            if (result != null)
+            {
+                // Thông báo room được tạo
+                await _chatNotificationService.NotifyRoomCreated(result.Id, result);
+                logger.LogInformation("[User-EventManager] Room created: Id={Id}, Name={Name}", result.Id, result.Name);
+                
+                // Thông báo cho tất cả participants về room mới
+                foreach (var participant in result.Participants)
+                {
+                    await _chatNotificationService.NotifyUserJoinedRoom(participant.UserId, new
+                    {
+                        RoomId = result.Id,
+                        RoomName = result.Name,
+                        RoomType = result.Type.ToString(),
+                        EventId = result.EventId,
+                        ParticipantCount = result.Participants.Count,
+                        JoinedAt = DateTime.UtcNow
+                    });
+                    logger.LogInformation("[User-EventManager] Notified participant {UserId} about joining room {RoomId}", 
+                        participant.UserId, result.Id);
+                }
+            }
+            else
+            {
+                logger.LogWarning("[User-EventManager] Room creation result is null!");
+            }
+            
             return Ok(result);
         }
 
@@ -64,8 +127,11 @@ namespace ChatService.API.Controllers
         {
             var logger = HttpContext.RequestServices.GetRequiredService<ILogger<ChatRoomController>>();
             logger.LogInformation("[admin-chat] Hit endpoint. User.Identity.IsAuthenticated={IsAuth}", User?.Identity?.IsAuthenticated);
-            foreach (var claim in User.Claims)
-                logger.LogInformation("[admin-chat] Claim: {Type} = {Value}", claim.Type, claim.Value);
+            if (User?.Claims != null)
+            {
+                foreach (var claim in User.Claims)
+                    logger.LogInformation("[admin-chat] Claim: {Type} = {Value}", claim.Type, claim.Value);
+            }
             var accountId = User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             logger.LogInformation("[admin-chat] Extracted accountId={AccountId}", accountId);
             if (string.IsNullOrEmpty(accountId)) {
@@ -99,6 +165,68 @@ namespace ChatService.API.Controllers
         {
             var result = await _chatRoomService.GetAllUserAdminChatRoomsAsync();
             return Ok(result);
+        }
+
+        // AI Integration Endpoints
+        [HttpPost("ai/create-or-get")]
+        public async Task<ActionResult<ChatRoomResponseDto>> CreateOrGetAIChatRoom()
+        {
+            try
+            {
+                var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(userId))
+                    return Unauthorized("User ID not found in token");
+
+                var result = await _chatRoomService.CreateOrGetAIChatRoomAsync(userId);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, $"Error creating AI chat room: {ex.Message}");
+            }
+        }
+
+        [HttpPost("ai/transfer-to-admin/{aiRoomId}")]
+        public async Task<ActionResult<ChatRoomResponseDto>> TransferAIToAdmin(string aiRoomId)
+        {
+            try
+            {
+                var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(userId))
+                    return Unauthorized("User ID not found in token");
+
+                var result = await _chatRoomService.TransferAIToAdminAsync(aiRoomId, userId);
+                
+                // Notify admins about transfer
+                await _hubContext.Clients.All.SendAsync("NewAITransfer", new {
+                    roomId = result.Id,
+                    userId = userId,
+                    transferredAt = DateTime.UtcNow
+                });
+
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, $"Error transferring AI to admin: {ex.Message}");
+            }
+        }
+
+        [HttpGet("ai/linked-admin-room/{aiRoomId}")]
+        public async Task<ActionResult<ChatRoomResponseDto>> GetLinkedAdminRoom(string aiRoomId)
+        {
+            try
+            {
+                var result = await _chatRoomService.GetLinkedAdminRoomAsync(aiRoomId);
+                if (result == null)
+                    return NotFound("No linked admin room found");
+
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, $"Error getting linked admin room: {ex.Message}");
+            }
         }
     }
 } 

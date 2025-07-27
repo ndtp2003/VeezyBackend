@@ -78,6 +78,10 @@ namespace ChatService.API.Controllers
                 
                 // Broadcast qua SignalR
                 Console.WriteLine($"[SendMessage] Broadcasting message to room: {createDto.RoomId}");
+                Console.WriteLine($"[SendMessage] Message content: {result.Content}");
+                Console.WriteLine($"[SendMessage] Message ID: {result.Id}");
+                Console.WriteLine($"[SendMessage] Sender: {result.SenderUserName} ({result.SenderUserId})");
+                
                 await _chatHubContext.Clients.Group(createDto.RoomId).SendAsync("ReceiveMessage", result);
                 Console.WriteLine("[SendMessage] SignalR broadcast completed");
                 
@@ -128,12 +132,17 @@ namespace ChatService.API.Controllers
 
             try
             {
-                // Assuming there's a service method to mark messages as read
-                // You may need to implement this in your IChatMessageService
-                // await _chatMessageService.MarkRoomMessagesAsReadAsync(roomId, chatUser.UserId);
+                // Mark messages as read for this user
+                var success = await _chatMessageService.MarkRoomMessagesAsReadAsync(roomId, chatUser.UserId);
                 
-                // For now, return success - implement the actual service method later
-                return Ok(new { message = "Messages marked as read", roomId, userId = chatUser.UserId });
+                if (success)
+                {
+                    return Ok(new { message = "Messages marked as read", roomId, userId = chatUser.UserId });
+                }
+                else
+                {
+                    return BadRequest("Failed to mark messages as read");
+                }
             }
             catch (Exception ex)
             {
