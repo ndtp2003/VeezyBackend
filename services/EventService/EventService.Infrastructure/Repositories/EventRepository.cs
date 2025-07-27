@@ -24,6 +24,7 @@ namespace EventService.Infrastructure.Repositories
         private readonly IMongoCollection<Attendance> _attendances;
         private readonly IMongoCollection<Report> _reports;
         private readonly IMongoCollection<Comment> _comments;
+        private readonly IMongoCollection<EventFund> _funds;
 
         public EventRepository(IOptions<MongoDbSettings> settings)
         {
@@ -38,6 +39,7 @@ namespace EventService.Infrastructure.Repositories
             _attendances = database.GetCollection<Attendance>("Attendances");
             _reports = database.GetCollection<Report>("Reports");
             _comments = database.GetCollection<Comment>("Comments");
+            _funds = database.GetCollection<EventFund>("EventFunds");
         }
 
         public async Task<Account?> GetAccountByAccountId(string accountId)
@@ -611,6 +613,18 @@ namespace EventService.Infrastructure.Repositories
         {
             var events = await _events.Find(e => e.EndAt < DateTime.UtcNow && e.IsApproved == EventTime.Approved && !e.IsCancelled).ToListAsync();
             return events;
+        }
+        public async Task<bool> IsEnableWithdrawal(Guid eventId)
+        {
+            var fund = await _funds.Find(f => f.EventId == eventId).FirstOrDefaultAsync();
+            if (fund.IsWithdrawalEnabled)
+            {
+                return true;
+            }
+            else
+            {
+                return false;
+            }
         }
     }
 } 

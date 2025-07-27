@@ -877,15 +877,13 @@ namespace EventService.API.Controllers
             {
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(401, "Unauthorized: Missing user id in token");
             }
-            if (role == Role.Admin.GetStringValue())
+            if (role == "Admin")
             {
-                // Admin can see all completed events
                 var result = await _eventService.GetCompletedEventsAsync(pagination);
                 return Ok(result);
             }
-            else if (role == Role.EventManager.GetStringValue())
+            else if (role == "EventManager")
             {
-                // EventManager and Collaborator can only see their own completed events
                 var user = await _eventService.GetUserByAccountId(subClaim);
                 if (user == null)
                 {

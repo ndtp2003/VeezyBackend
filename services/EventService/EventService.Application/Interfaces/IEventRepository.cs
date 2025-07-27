@@ -94,5 +94,6 @@ namespace EventService.Application.Interfaces
         Task<(bool CanDelete, string? ErrorMessage)> CanDeleteEventAsync(Guid eventId);
         Task<List<Event>> GetCompletedEventsAsync();
         Task<List<Event>> GetCompletedEventsByUserAsync(string userId);
+        Task<bool> IsEnableWithdrawal(Guid eventId);
     }
 } 
