@@ -34,9 +34,6 @@ namespace FeedbackService.API.Controllers
         {
             try
             {
-                _logger.LogInformation("[ReportEvent] Start. EventId: {EventId}, ReportDto: {ReportDto}", 
-                    eventId, JsonSerializer.Serialize(reportDto));
-
                 var reporterId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
                 if (string.IsNullOrEmpty(reporterId))
                 {
@@ -52,7 +49,6 @@ namespace FeedbackService.API.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[ReportEvent] Error occurred while reporting event");
                 return StatusCode(500, "An error occurred while reporting the event");
             }
         }
@@ -63,9 +59,6 @@ namespace FeedbackService.API.Controllers
         {
             try
             {
-                _logger.LogInformation("[ReportEventManager] Start. EventManagerId: {EventManagerId}, ReportDto: {ReportDto}", 
-                    eventManagerId, JsonSerializer.Serialize(reportDto));
-
                 var reporterId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
                 if (string.IsNullOrEmpty(reporterId))
                 {
@@ -81,7 +74,6 @@ namespace FeedbackService.API.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[ReportEventManager] Error occurred while reporting event manager");
                 return StatusCode(500, "An error occurred while reporting the event manager");
             }
         }
@@ -92,9 +84,6 @@ namespace FeedbackService.API.Controllers
         {
             try
             {
-                _logger.LogInformation("[ReportComment] Start. CommentId: {CommentId}, ReportDto: {ReportDto}", 
-                    commentId, JsonSerializer.Serialize(reportDto));
-
                 var reporterId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
                 if (string.IsNullOrEmpty(reporterId))
                 {
@@ -110,7 +99,6 @@ namespace FeedbackService.API.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[ReportComment] Error occurred while reporting comment");
                 return StatusCode(500, "An error occurred while reporting the comment");
             }
         }
@@ -121,9 +109,6 @@ namespace FeedbackService.API.Controllers
         {
             try
             {
-                _logger.LogInformation("[ReportNews] Start. NewsId: {NewsId}, ReportDto: {ReportDto}", 
-                    newsId, JsonSerializer.Serialize(reportDto));
-
                 var reporterId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
                 if (string.IsNullOrEmpty(reporterId))
                 {
@@ -139,7 +124,6 @@ namespace FeedbackService.API.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[ReportNews] Error occurred while reporting news");
                 return StatusCode(500, "An error occurred while reporting the news");
             }
         }
@@ -155,7 +139,6 @@ namespace FeedbackService.API.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[GetReportsByTargetId] Error occurred while retrieving reports");
                 return StatusCode(500, "An error occurred while retrieving reports");
             }
         }
@@ -177,7 +160,6 @@ namespace FeedbackService.API.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[GetMyReports] Error occurred while retrieving reports");
                 return StatusCode(500, "An error occurred while retrieving reports");
             }
         }
@@ -316,7 +298,7 @@ namespace FeedbackService.API.Controllers
         public async Task<IActionResult> DeleteReport(Guid reportId)
         {
             // Lấy userId từ token
-            var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             var isAdmin = User.IsInRole("Admin");
             if (string.IsNullOrEmpty(userId))
             {

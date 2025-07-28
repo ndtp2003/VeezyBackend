@@ -8,11 +8,19 @@ namespace FeedbackService.Infrastructure.Repositories
     {
         private readonly IMongoCollection<Report> _reports;
         private readonly IMongoCollection<User> _users;
+        private readonly IMongoCollection<Event> _events;
+        private readonly IMongoCollection<Comment> _comments;
+        private readonly IMongoCollection<News> _news;
+        private readonly IMongoCollection<EventManager> _eventManagers;
 
         public ReportRepository(IMongoDatabase database)
         {
             _reports = database.GetCollection<Report>("Reports");
             _users = database.GetCollection<User>("Users");
+            _events = database.GetCollection<Event>("Events");
+            _comments = database.GetCollection<Comment>("Comments");
+            _news = database.GetCollection<News>("News");
+            _eventManagers = database.GetCollection<EventManager>("EventManagers");
         }
 
         public async Task<Report> CreateReportAsync(Report report)
@@ -85,6 +93,51 @@ namespace FeedbackService.Infrastructure.Repositories
         public async Task<User?> GetUserByAccountId(string accountId)
         {
             return await _users.Find(u => u.AccountId == accountId).FirstOrDefaultAsync();
+        }
+
+        public async Task<string?> GetTargetNameAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType)
+        {
+            try
+            {
+                switch (targetType)
+                {
+                    case Data.Mongo.Entities.ReportTargetType.Event:
+                        var @event = await _events.Find(e => e.EventId.ToString() == targetId).FirstOrDefaultAsync();
+                        return @event?.EventName ?? "unknown";
+                        
+                    case Data.Mongo.Entities.ReportTargetType.Comment:
+                        var comment = await _comments.Find(c => c.CommentId.ToString() == targetId).FirstOrDefaultAsync();
+                        return comment?.Content?.Length > 50 ? comment.Content.Substring(0, 50) + "..." : comment?.Content ?? "unknown";
+                        
+                    case Data.Mongo.Entities.ReportTargetType.News:
+                        var news = await _news.Find(n => n.NewsId.ToString() == targetId).FirstOrDefaultAsync();
+                        return news?.NewsTitle ?? "unknown";
+                        
+                    case Data.Mongo.Entities.ReportTargetType.EventManager:
+                            var eventManagerUser = await _users.Find(u => u.AccountId == targetId).FirstOrDefaultAsync();
+                            return eventManagerUser?.FullName ?? "unknown";
+                        
+                    default:
+                        return "unknown";
+                }
+            }
+            catch (Exception)
+            {
+                return "unknown";
+            }
+        }
+
+        public async Task<string?> GetReporterNameAsync(string reporterId)
+        {
+            try
+            {
+                var user = await _users.Find(u => u.UserId.ToString() == reporterId).FirstOrDefaultAsync();
+                return user?.FullName ?? "unknown";
+            }
+            catch (Exception)
+            {
+                return "unknown";
+            }
         }
     }
 } 

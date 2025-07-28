@@ -726,7 +726,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var events = await _eventRepository.GetApprovedEventsAsync();
-                var paginatedEvents = PaginateEvents(events, pagination);
+                var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
             }
             catch (Exception ex)
@@ -740,7 +740,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var events = await _eventRepository.GetRejectedEventsAsync();
-                var paginatedEvents = PaginateEvents(events, pagination);
+                var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
             }
             catch (Exception ex)
@@ -796,7 +796,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var events = await _eventRepository.GetCanceledEventsAsync();
-                var paginatedEvents = PaginateEvents(events, pagination);
+                var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
             }
             catch (Exception ex)
@@ -1107,6 +1107,35 @@ namespace EventService.Infrastructure.Services
                 HasPreviousPage = currentPage > 1
             };
         }
+
+        private async Task<PaginatedResponseDto<EventResponseDto>> PaginateEventsWithDetailsAsync(List<Event> events, PaginationRequestDto pagination)
+        {
+            var totalItems = events.Count;
+            var totalPages = (int)Math.Ceiling(totalItems / (double)pagination.PageSize);
+            var currentPage = pagination.Page;
+
+            var paginatedEvents = events
+                .Skip((currentPage - 1) * pagination.PageSize)
+                .Take(pagination.PageSize)
+                .ToList();
+
+            var paginatedItems = new List<EventResponseDto>();
+            foreach (var @event in paginatedEvents)
+            {
+                var eventDto = await EventMappingProfile.MapToResponseDtoWithDetailsAsync(@event, _eventRepository);
+                paginatedItems.Add(eventDto);
+            }
+
+            return new PaginatedResponseDto<EventResponseDto>
+            {
+                Items = paginatedItems,
+                TotalItems = totalItems,
+                TotalPages = totalPages,
+                CurrentPage = currentPage,
+                HasNextPage = currentPage < totalPages,
+                HasPreviousPage = currentPage > 1
+            };
+        }
         private PaginatedResponseDto<CommentResponseDto> PaginateComments(List<CommentResponseDto> comments, PaginationRequestDto pagination)
         {
             var totalItems = comments.Count;
@@ -1117,6 +1146,35 @@ namespace EventService.Infrastructure.Services
                 .Skip((currentPage - 1) * pagination.PageSize)
                 .Take(pagination.PageSize)
                 .ToList();
+
+            return new PaginatedResponseDto<CommentResponseDto>
+            {
+                Items = paginatedItems,
+                TotalItems = totalItems,
+                TotalPages = totalPages,
+                CurrentPage = currentPage,
+                HasNextPage = currentPage < totalPages,
+                HasPreviousPage = currentPage > 1
+            };
+        }
+
+        private async Task<PaginatedResponseDto<CommentResponseDto>> PaginateCommentsWithDetailsAsync(List<Comment> comments, PaginationRequestDto pagination)
+        {
+            var totalItems = comments.Count;
+            var totalPages = (int)Math.Ceiling(totalItems / (double)pagination.PageSize);
+            var currentPage = pagination.Page;
+
+            var paginatedComments = comments
+                .Skip((currentPage - 1) * pagination.PageSize)
+                .Take(pagination.PageSize)
+                .ToList();
+
+            var paginatedItems = new List<CommentResponseDto>();
+            foreach (var comment in paginatedComments)
+            {
+                var commentDto = await MapToCommentResponseDtoWithDetailsAsync(comment);
+                paginatedItems.Add(commentDto);
+            }
 
             return new PaginatedResponseDto<CommentResponseDto>
             {
@@ -1708,6 +1766,31 @@ namespace EventService.Infrastructure.Services
             };
         }
 
+        private async Task<CommentResponseDto> MapToCommentResponseDtoWithDetailsAsync(Comment comment)
+        {
+            var baseDto = MapToCommentResponseDto(comment);
+            
+            // Populate EventName
+            if (!string.IsNullOrEmpty(comment.EventId))
+            {
+                var eventEntity = await _eventRepository.GetEventByIdAsync(Guid.Parse(comment.EventId));
+                if (eventEntity != null)
+                {
+                    baseDto.EventName = eventEntity.EventName;
+                }
+            }
+
+            // Populate user details
+            var user = await _mongoContext.Users.Find(u => u.UserId.ToString() == comment.UserId).FirstOrDefaultAsync();
+            if (user != null)
+            {
+                baseDto.AvatarUrl = user.AvatarUrl;
+                baseDto.FullName = user.FullName;
+            }
+
+            return baseDto;
+        }
+
         // NEW: Get events assigned to collaborator
         public async Task<ApiResponse<List<EventResponseDto>>> GetEventsByCollaboratorAsync(string collaboratorAccountId)
         {
@@ -2005,21 +2088,12 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var comments = await _eventRepository.GetAllCommentsAsync();
-                var commentDtos = new List<CommentResponseDto>();
-                foreach (var comment in comments)
-                {
-                    var dto = MapToCommentResponseDto(comment);
-                    var user = await _mongoContext.Users.Find(u => u.UserId.ToString() == comment.UserId).FirstOrDefaultAsync();
-                    dto.AvatarUrl = user?.AvatarUrl;
-                    dto.FullName = user?.FullName;
-                    commentDtos.Add(dto);
-                }
-                var paginatedComments = PaginateComments(commentDtos, pagination);
+                var paginatedComments = await PaginateCommentsWithDetailsAsync(comments, pagination);
                 return ApiResponse<PaginatedResponseDto<CommentResponseDto>>.Success(paginatedComments);
             }
             catch (Exception ex)
             {
-                return ApiResponse<PaginatedResponseDto<CommentResponseDto>>.Fail(500, "An error occurred while retrieving pending events.");
+                return ApiResponse<PaginatedResponseDto<CommentResponseDto>>.Fail(500, "An error occurred while retrieving comments.");
             }
         }
         public async Task<ApiResponse<PaginatedResponseDto<CommentResponseDto>>> GetCommentsByEventPaginateAsync(Guid eventId, PaginationRequestDto pagination)
@@ -2027,21 +2101,12 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var comments = await _eventRepository.GetCommentsByEventIdAsync(eventId.ToString());
-                var commentDtos = new List<CommentResponseDto>();
-                foreach (var comment in comments)
-                {
-                    var dto = MapToCommentResponseDto(comment);
-                    var user = await _mongoContext.Users.Find(u => u.UserId.ToString() == comment.UserId).FirstOrDefaultAsync();
-                    dto.AvatarUrl = user?.AvatarUrl;
-                    dto.FullName = user?.FullName;
-                    commentDtos.Add(dto);
-                }
-                var paginatedComments = PaginateComments(commentDtos, pagination);
+                var paginatedComments = await PaginateCommentsWithDetailsAsync(comments, pagination);
                 return ApiResponse<PaginatedResponseDto<CommentResponseDto>>.Success(paginatedComments);
             }
             catch (Exception ex)
             {
-                return ApiResponse<PaginatedResponseDto<CommentResponseDto>>.Fail(500, "An error occurred while retrieving pending events.");
+                return ApiResponse<PaginatedResponseDto<CommentResponseDto>>.Fail(500, "An error occurred while retrieving comments by event.");
             }
         }
 
@@ -2141,7 +2206,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var events = await _eventRepository.GetCompletedEventsAsync();
-                var paginatedEvents = PaginateEvents(events, pagination);
+                var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
             }
             catch (Exception ex)
@@ -2155,12 +2220,12 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var events = await _eventRepository.GetCompletedEventsByUserAsync(userId);
-                var paginatedEvents = PaginateEvents(events, pagination);
+                var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
             }
             catch (Exception ex)
             {
-                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while retrieving pending events.");
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while retrieving completed events.");
             }
         }
     }

@@ -15,6 +15,7 @@ namespace FeedbackService.Application.Interfaces
         
         // Get reports methods
         Task<ApiResponse<List<ReportResponseDto>>> GetReportsByTargetIdAsync(string targetId, SharedPref.Enums.ReportTargetType targetType);
+        Task<ApiResponse<ReportResponseDto>> GetReportByIdAsync(Guid reportId);
         Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetAllReportsAsync(PaginationRequestDto pagination);
         Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetPendingReportsAsync(PaginationRequestDto pagination);
         Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetResolvedReportsAsync(PaginationRequestDto pagination);

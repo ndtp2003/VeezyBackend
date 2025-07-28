@@ -439,160 +439,160 @@ public class PaymentController : ControllerBase
 </html>";
     }
 
-    [HttpGet("PaymentCallbackVnpay2")]
-    public async Task<ApiResponse<PaymentFinalResponse>> PaymentCallbackVnpay2()
-    {
-        var response = _vnPayService.ExecutePaymentAsync(Request.Query);
-        if(response is null)
-        {
-            return ApiResponse<PaymentFinalResponse>.Fail("Invalid payment response");
-        }
+    //[HttpGet("PaymentCallbackVnpay2")]
+    //public async Task<ApiResponse<PaymentFinalResponse>> PaymentCallbackVnpay2()
+    //{
+    //    var response = _vnPayService.ExecutePaymentAsync(Request.Query);
+    //    if(response is null)
+    //    {
+    //        return ApiResponse<PaymentFinalResponse>.Fail("Invalid payment response");
+    //    }
 
-        var parts = response.OrderDescription.Split(' ');
-        string orderCode = parts.Length >= 2 ? parts[1] : null;
-        double amount = parts.Length == 3 ? double.Parse(parts[2]) : 0;
+    //    var parts = response.OrderDescription.Split(' ');
+    //    string orderCode = parts.Length >= 2 ? parts[1] : null;
+    //    double amount = parts.Length == 3 ? double.Parse(parts[2]) : 0;
 
-        // Check if payment was successful
-        if (response.Success != true || response.PaymentId == "0")
-        {
-            // ✅ ENHANCED: Payment failed - use rollback service to restore inventory and discount
-            if (!string.IsNullOrEmpty(orderCode))
-            {
-                // Use rollback service to handle failed payment comprehensively
-                var rollbackReason = $"VNPay payment failed. VnPayResponseCode: {response.VnPayResponseCode}, TransactionId: {response.TransactionId}";
-                var rollbackSuccess = await _rollbackService.RollbackFailedPaymentAsync(orderCode, rollbackReason);
+    //    // Check if payment was successful
+    //    if (response.Success != true || response.PaymentId == "0")
+    //    {
+    //        // ✅ ENHANCED: Payment failed - use rollback service to restore inventory and discount
+    //        if (!string.IsNullOrEmpty(orderCode))
+    //        {
+    //            // Use rollback service to handle failed payment comprehensively
+    //            var rollbackReason = $"VNPay payment failed. VnPayResponseCode: {response.VnPayResponseCode}, TransactionId: {response.TransactionId}";
+    //            var rollbackSuccess = await _rollbackService.RollbackFailedPaymentAsync(orderCode, rollbackReason);
                 
-                // Create failed payment record for tracking
-                var failedPayment = new PaymentFinalResponse
-                {
-                    OrderId = orderCode,
-                    Amount = amount.ToString(),
-                    PaymentMethod = PaymentMethod.VnPay,
-                    PaymentStatus = PaymentStatus.Failed,
-                    TransactionCode = response.TransactionId,
-                    PaidAt = DateTime.UtcNow,
-                };
+    //            // Create failed payment record for tracking
+    //            var failedPayment = new PaymentFinalResponse
+    //            {
+    //                OrderId = orderCode,
+    //                Amount = amount.ToString(),
+    //                PaymentMethod = PaymentMethod.VnPay,
+    //                PaymentStatus = PaymentStatus.Failed,
+    //                TransactionCode = response.TransactionId,
+    //                PaidAt = DateTime.UtcNow,
+    //            };
                 
-                await _paymentService.CreatePaymentVnPayAsync(failedPayment);
+    //            await _paymentService.CreatePaymentVnPayAsync(failedPayment);
 
-                // Log rollback result
-                if (!rollbackSuccess)
-                {
-                    Console.WriteLine($"WARNING: Rollback failed for order {orderCode}. Manual intervention may be required.");
-                }
-            }
+    //            // Log rollback result
+    //            if (!rollbackSuccess)
+    //            {
+    //                Console.WriteLine($"WARNING: Rollback failed for order {orderCode}. Manual intervention may be required.");
+    //            }
+    //        }
             
-            return ApiResponse<PaymentFinalResponse>.Fail($"Payment failed: {response.OrderDescription}");
-        }
+    //        return ApiResponse<PaymentFinalResponse>.Fail($"Payment failed: {response.OrderDescription}");
+    //    }
 
-        // Get order details for fund transaction
-        var orderResult = await _orderService.GetByIdAsync(orderCode);
-        if (!orderResult.Success)
-        {
-            return ApiResponse<PaymentFinalResponse>.Fail("Order not found");
-        }
+    //    // Get order details for fund transaction
+    //    var orderResult = await _orderService.GetByIdAsync(orderCode);
+    //    if (!orderResult.Success)
+    //    {
+    //        return ApiResponse<PaymentFinalResponse>.Fail("Order not found");
+    //    }
 
-        // Update order status
-        var updateOrderStatus = await _orderService.UpdateStatusAsync(orderCode, "Paid");
-        if (!updateOrderStatus.Success)
-        {
-            return ApiResponse<PaymentFinalResponse>.Fail("Failed to update order status");
-        }
+    //    // Update order status
+    //    var updateOrderStatus = await _orderService.UpdateStatusAsync(orderCode, "Paid");
+    //    if (!updateOrderStatus.Success)
+    //    {
+    //        return ApiResponse<PaymentFinalResponse>.Fail("Failed to update order status");
+    //    }
 
-        // Create payment record
-        var payment = new PaymentFinalResponse
-        {
-            OrderId = orderCode,
-            Amount = amount.ToString(),
-            PaymentMethod = PaymentMethod.VnPay,
-            PaymentStatus = PaymentStatus.Success,
-            TransactionCode = response.TransactionId,
-            PaidAt = DateTime.UtcNow,
-        };
-        var createPayment = await _paymentService.CreatePaymentVnPayAsync(payment);
-        if (!createPayment.Success)
-        {
-            return ApiResponse<PaymentFinalResponse>.Fail("Failed to create payment record");
-        }
+    //    // Create payment record
+    //    var payment = new PaymentFinalResponse
+    //    {
+    //        OrderId = orderCode,
+    //        Amount = amount.ToString(),
+    //        PaymentMethod = PaymentMethod.VnPay,
+    //        PaymentStatus = PaymentStatus.Success,
+    //        TransactionCode = response.TransactionId,
+    //        PaidAt = DateTime.UtcNow,
+    //    };
+    //    var createPayment = await _paymentService.CreatePaymentVnPayAsync(payment);
+    //    if (!createPayment.Success)
+    //    {
+    //        return ApiResponse<PaymentFinalResponse>.Fail("Failed to create payment record");
+    //    }
 
-        // Add revenue to event fund
-        if (Guid.TryParse(orderResult.Data.EventId, out Guid eventId) && 
-            Guid.TryParse(orderResult.Data.CustomerId, out Guid customerId))
-        {
-            var addRevenueResult = await _fundService.AddRevenueAsync(
-                eventId, 
-                orderCode, 
-                (decimal)amount, 
-                customerId, 
-                $"Ticket purchase payment - Order: {orderCode}"
-            );
+    //    // Add revenue to event fund
+    //    if (Guid.TryParse(orderResult.Data.EventId, out Guid eventId) && 
+    //        Guid.TryParse(orderResult.Data.CustomerId, out Guid customerId))
+    //    {
+    //        var addRevenueResult = await _fundService.AddRevenueAsync(
+    //            eventId, 
+    //            orderCode, 
+    //            (decimal)amount, 
+    //            customerId, 
+    //            $"Ticket purchase payment - Order: {orderCode}"
+    //        );
 
-            if (!addRevenueResult.Success)
-            {
-                // Log warning but don't fail the payment process
-                // TODO: Add logging here
-                Console.WriteLine($"Warning: Failed to add revenue to event fund: {addRevenueResult.Message}");
-            }
-        }
+    //        if (!addRevenueResult.Success)
+    //        {
+    //            // Log warning but don't fail the payment process
+    //            // TODO: Add logging here
+    //            Console.WriteLine($"Warning: Failed to add revenue to event fund: {addRevenueResult.Message}");
+    //        }
+    //    }
 
-        // ✅ NEW: Add customer to event attendance for notification feature
-        try
-        {
-            if (!string.IsNullOrEmpty(orderResult.Data.EventId) && !string.IsNullOrEmpty(orderResult.Data.CustomerId))
-            {
-                var attendanceResult = await _paymentService.CreateCustomerAttendanceAsync(
-                    orderResult.Data.EventId, 
-                    orderResult.Data.CustomerId
-                );
+    //    // ✅ NEW: Add customer to event attendance for notification feature
+    //    try
+    //    {
+    //        if (!string.IsNullOrEmpty(orderResult.Data.EventId) && !string.IsNullOrEmpty(orderResult.Data.CustomerId))
+    //        {
+    //            var attendanceResult = await _paymentService.CreateCustomerAttendanceAsync(
+    //                orderResult.Data.EventId, 
+    //                orderResult.Data.CustomerId
+    //            );
                 
-                if (!attendanceResult)
-                {
-                    Console.WriteLine("Warning: Failed to create customer attendance record");
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Warning: Failed to add customer attendance: {ex.Message}");
-        }
+    //            if (!attendanceResult)
+    //            {
+    //                Console.WriteLine("Warning: Failed to create customer attendance record");
+    //            }
+    //        }
+    //    }
+    //    catch (Exception ex)
+    //    {
+    //        Console.WriteLine($"Warning: Failed to add customer attendance: {ex.Message}");
+    //    }
 
-        // ✅ NEW: Update sold tickets count for event
-        try
-        {
-            var updateSoldTicketsResult = await _paymentService.UpdateSoldTicketsCountAfterPaymentAsync(orderCode);
-            if (!updateSoldTicketsResult)
-            {
-                Console.WriteLine("Warning: Failed to update sold tickets count for event");
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Warning: Failed to update sold tickets count: {ex.Message}");
-        }
+    //    // ✅ NEW: Update sold tickets count for event
+    //    try
+    //    {
+    //        var updateSoldTicketsResult = await _paymentService.UpdateSoldTicketsCountAfterPaymentAsync(orderCode);
+    //        if (!updateSoldTicketsResult)
+    //        {
+    //            Console.WriteLine("Warning: Failed to update sold tickets count for event");
+    //        }
+    //    }
+    //    catch (Exception ex)
+    //    {
+    //        Console.WriteLine($"Warning: Failed to update sold tickets count: {ex.Message}");
+    //    }
 
-        // Generate tickets for the order
-        var generateTickets = await _ticketIssuedService.GenerateTicketsAsync(orderCode);
-        if (!generateTickets.Success)
-        {
-            // ✅ CRITICAL: Payment successful but ticket generation failed
-            // This requires special handling as user has already paid
-            var rollbackReason = $"Ticket generation failed after successful payment. Error: {generateTickets.Message}";
-            var rollbackSuccess = await _rollbackService.RollbackTicketGenerationFailureAsync(
-                orderCode, 
-                payment.TransactionCode, 
-                rollbackReason
-            );
+    //    // Generate tickets for the order
+    //    var generateTickets = await _ticketIssuedService.GenerateTicketsAsync(orderCode);
+    //    if (!generateTickets.Success)
+    //    {
+    //        // ✅ CRITICAL: Payment successful but ticket generation failed
+    //        // This requires special handling as user has already paid
+    //        var rollbackReason = $"Ticket generation failed after successful payment. Error: {generateTickets.Message}";
+    //        var rollbackSuccess = await _rollbackService.RollbackTicketGenerationFailureAsync(
+    //            orderCode, 
+    //            payment.TransactionCode, 
+    //            rollbackReason
+    //        );
 
-            if (!rollbackSuccess)
-            {
-                Console.WriteLine($"CRITICAL ERROR: Failed to handle ticket generation failure rollback for order {orderCode}");
-            }
+    //        if (!rollbackSuccess)
+    //        {
+    //            Console.WriteLine($"CRITICAL ERROR: Failed to handle ticket generation failure rollback for order {orderCode}");
+    //        }
 
-            return ApiResponse<PaymentFinalResponse>.Fail($"Payment successful but failed to generate tickets: {generateTickets.Message}. Support team has been notified.");
-        }
+    //        return ApiResponse<PaymentFinalResponse>.Fail($"Payment successful but failed to generate tickets: {generateTickets.Message}. Support team has been notified.");
+    //    }
 
-        return createPayment;
-    }
+    //    return createPayment;
+    //}
 
     /*    [HttpGet("PaymentCallbackVnpay")]
         public PaymentResponseModel PaymentCallbackVnpay()

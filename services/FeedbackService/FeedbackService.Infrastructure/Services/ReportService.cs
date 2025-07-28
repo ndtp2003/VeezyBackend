@@ -35,7 +35,7 @@ namespace FeedbackService.Infrastructure.Services
                     ReportId = Guid.NewGuid(),
                     TargetId = eventId.ToString(),
                     TargetType = Data.Mongo.Entities.ReportTargetType.Event,
-                    ReporterId = user.UserId.ToString(), // Use userId instead of accountId
+                    ReporterId = user.UserId.ToString(),
                     Reason = reportDto.Reason,
                     Description = reportDto.Description,
                     Status = Data.Mongo.Entities.ReportStatus.Pending,
@@ -48,7 +48,6 @@ namespace FeedbackService.Infrastructure.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "An error occurred while creating the report for event {EventId}", eventId);
                 return ApiResponse<ReportResponseDto>.Fail(500, "An error occurred while creating the report.");
             }
         }
@@ -69,7 +68,7 @@ namespace FeedbackService.Infrastructure.Services
                     ReportId = Guid.NewGuid(),
                     TargetId = eventManagerId,
                     TargetType = Data.Mongo.Entities.ReportTargetType.EventManager,
-                    ReporterId = user.UserId.ToString(), // Use userId instead of accountId
+                    ReporterId = user.UserId.ToString(),
                     Reason = reportDto.Reason,
                     Description = reportDto.Description,
                     Status = Data.Mongo.Entities.ReportStatus.Pending,
@@ -82,7 +81,6 @@ namespace FeedbackService.Infrastructure.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "An error occurred while creating the report for event manager {EventManagerId}", eventManagerId);
                 return ApiResponse<ReportResponseDto>.Fail(500, "An error occurred while creating the report.");
             }
         }
@@ -103,7 +101,7 @@ namespace FeedbackService.Infrastructure.Services
                     ReportId = Guid.NewGuid(),
                     TargetId = commentId.ToString(),
                     TargetType = Data.Mongo.Entities.ReportTargetType.Comment,
-                    ReporterId = user.UserId.ToString(), // Use userId instead of accountId
+                    ReporterId = user.UserId.ToString(),
                     Reason = reportDto.Reason,
                     Description = reportDto.Description,
                     Status = Data.Mongo.Entities.ReportStatus.Pending,
@@ -116,7 +114,6 @@ namespace FeedbackService.Infrastructure.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "An error occurred while creating the report for comment {CommentId}", commentId);
                 return ApiResponse<ReportResponseDto>.Fail(500, "An error occurred while creating the report.");
             }
         }
@@ -137,7 +134,7 @@ namespace FeedbackService.Infrastructure.Services
                     ReportId = Guid.NewGuid(),
                     TargetId = newsId.ToString(),
                     TargetType = Data.Mongo.Entities.ReportTargetType.News,
-                    ReporterId = user.UserId.ToString(), // Use userId instead of accountId
+                    ReporterId = user.UserId.ToString(),
                     Reason = reportDto.Reason,
                     Description = reportDto.Description,
                     Status = Data.Mongo.Entities.ReportStatus.Pending,
@@ -155,13 +152,40 @@ namespace FeedbackService.Infrastructure.Services
             }
         }
 
+        public async Task<ApiResponse<ReportResponseDto>> GetReportByIdAsync(Guid reportId)
+        {
+            try
+            {
+                var report = await _reportRepository.GetReportByIdAsync(reportId);
+                if (report == null)
+                {
+                    return ApiResponse<ReportResponseDto>.Fail(404, "Report not found");
+                }
+                
+                var dto = await MapToReportResponseDtoWithDetailsAsync(report);
+                return ApiResponse<ReportResponseDto>.Success(dto);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<ReportResponseDto>.Fail(500, "An error occurred while retrieving the report.");
+            }
+        }
+
         public async Task<ApiResponse<List<ReportResponseDto>>> GetReportsByTargetIdAsync(string targetId, SharedPref.Enums.ReportTargetType targetType)
         {
             try
             {
                 var dbTargetType = (Data.Mongo.Entities.ReportTargetType)targetType;
                 var reports = await _reportRepository.GetReportsByTargetIdAsync(targetId, dbTargetType);
-                return ApiResponse<List<ReportResponseDto>>.Success(reports.Select(MapToReportResponseDto).ToList());
+                var reportDtos = new List<ReportResponseDto>();
+                
+                foreach (var report in reports)
+                {
+                    var dto = await MapToReportResponseDtoWithDetailsAsync(report);
+                    reportDtos.Add(dto);
+                }
+                
+                return ApiResponse<List<ReportResponseDto>>.Success(reportDtos);
             }
             catch (Exception ex)
             {
@@ -174,10 +198,17 @@ namespace FeedbackService.Infrastructure.Services
             try
             {
                 var reports = await _reportRepository.GetReportsByReporterIdAsync(reporterId);
-                var paginatedReports = reports
+                var reportDtos = new List<ReportResponseDto>();
+                
+                foreach (var report in reports)
+                {
+                    var dto = await MapToReportResponseDtoWithDetailsAsync(report);
+                    reportDtos.Add(dto);
+                }
+                
+                var paginatedReports = reportDtos
                     .Skip((pagination.Page - 1) * pagination.PageSize)
                     .Take(pagination.PageSize)
-                    .Select(MapToReportResponseDto)
                     .ToList();
                 return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Success(
                     new PaginatedResponseDto<ReportResponseDto>(paginatedReports, pagination.Page, pagination.PageSize, reports.Count));
@@ -193,10 +224,17 @@ namespace FeedbackService.Infrastructure.Services
             try
             {
                 var reports = await _reportRepository.GetAllReportsAsync();
-                var paginatedReports = reports
+                var reportDtos = new List<ReportResponseDto>();
+                
+                foreach (var report in reports)
+                {
+                    var dto = await MapToReportResponseDtoWithDetailsAsync(report);
+                    reportDtos.Add(dto);
+                }
+                
+                var paginatedReports = reportDtos
                     .Skip((pagination.Page - 1) * pagination.PageSize)
                     .Take(pagination.PageSize)
-                    .Select(MapToReportResponseDto)
                     .ToList();
                 return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Success(
                     new PaginatedResponseDto<ReportResponseDto>(paginatedReports, pagination.Page, pagination.PageSize, reports.Count));
@@ -212,10 +250,17 @@ namespace FeedbackService.Infrastructure.Services
             try
             {
                 var reports = await _reportRepository.GetReportsByStatusAsync(Data.Mongo.Entities.ReportStatus.Pending);
-                var paginatedReports = reports
+                var reportDtos = new List<ReportResponseDto>();
+                
+                foreach (var report in reports)
+                {
+                    var dto = await MapToReportResponseDtoWithDetailsAsync(report);
+                    reportDtos.Add(dto);
+                }
+                
+                var paginatedReports = reportDtos
                     .Skip((pagination.Page - 1) * pagination.PageSize)
                     .Take(pagination.PageSize)
-                    .Select(MapToReportResponseDto)
                     .ToList();
                 return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Success(
                     new PaginatedResponseDto<ReportResponseDto>(paginatedReports, pagination.Page, pagination.PageSize, reports.Count));
@@ -231,10 +276,17 @@ namespace FeedbackService.Infrastructure.Services
             try
             {
                 var reports = await _reportRepository.GetReportsByStatusAsync(Data.Mongo.Entities.ReportStatus.Resolved);
-                var paginatedReports = reports
+                var reportDtos = new List<ReportResponseDto>();
+                
+                foreach (var report in reports)
+                {
+                    var dto = await MapToReportResponseDtoWithDetailsAsync(report);
+                    reportDtos.Add(dto);
+                }
+                
+                var paginatedReports = reportDtos
                     .Skip((pagination.Page - 1) * pagination.PageSize)
                     .Take(pagination.PageSize)
-                    .Select(MapToReportResponseDto)
                     .ToList();
                 return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Success(
                     new PaginatedResponseDto<ReportResponseDto>(paginatedReports, pagination.Page, pagination.PageSize, reports.Count));
@@ -250,10 +302,17 @@ namespace FeedbackService.Infrastructure.Services
             try
             {
                 var reports = await _reportRepository.GetReportsByStatusAsync(Data.Mongo.Entities.ReportStatus.Rejected);
-                var paginatedReports = reports
+                var reportDtos = new List<ReportResponseDto>();
+                
+                foreach (var report in reports)
+                {
+                    var dto = await MapToReportResponseDtoWithDetailsAsync(report);
+                    reportDtos.Add(dto);
+                }
+                
+                var paginatedReports = reportDtos
                     .Skip((pagination.Page - 1) * pagination.PageSize)
                     .Take(pagination.PageSize)
-                    .Select(MapToReportResponseDto)
                     .ToList();
                 return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Success(
                     new PaginatedResponseDto<ReportResponseDto>(paginatedReports, pagination.Page, pagination.PageSize, reports.Count));
@@ -274,7 +333,8 @@ namespace FeedbackService.Infrastructure.Services
                     return ApiResponse<ReportResponseDto>.Fail(404, "Report not found");
                 }
                 var updatedReport = await _reportRepository.UpdateReportStatusAndNoteAsync(reportId, Data.Mongo.Entities.ReportStatus.Resolved, note);
-                return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(updatedReport));
+                var dto = await MapToReportResponseDtoWithDetailsAsync(updatedReport);
+                return ApiResponse<ReportResponseDto>.Success(dto);
             }
             catch (Exception ex)
             {
@@ -292,7 +352,8 @@ namespace FeedbackService.Infrastructure.Services
                     return ApiResponse<ReportResponseDto>.Fail(404, "Report not found");
                 }
                 var updatedReport = await _reportRepository.UpdateReportStatusAndNoteAsync(reportId, Data.Mongo.Entities.ReportStatus.Rejected, note);
-                return ApiResponse<ReportResponseDto>.Success(MapToReportResponseDto(updatedReport));
+                var dto = await MapToReportResponseDtoWithDetailsAsync(updatedReport);
+                return ApiResponse<ReportResponseDto>.Success(dto);
             }
             catch (Exception ex)
             {
@@ -339,6 +400,19 @@ namespace FeedbackService.Infrastructure.Services
                 UpdatedAt = report.UpdatedAt,
                 Note = report.Note
             };
+        }
+
+        private async Task<ReportResponseDto> MapToReportResponseDtoWithDetailsAsync(Report report)
+        {
+            var dto = MapToReportResponseDto(report);
+            
+            // Populate TargetName
+            dto.TargetName = await _reportRepository.GetTargetNameAsync(report.TargetId, report.TargetType);
+            
+            // Populate ReporterName
+            dto.ReporterName = await _reportRepository.GetReporterNameAsync(report.ReporterId);
+            
+            return dto;
         }
     }
 } 

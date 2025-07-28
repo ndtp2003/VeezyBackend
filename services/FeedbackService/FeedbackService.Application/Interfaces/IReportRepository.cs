@@ -16,5 +16,9 @@ namespace FeedbackService.Application.Interfaces
         
         // Helper methods
         Task<User?> GetUserByAccountId(string accountId);
+        
+        // New methods for getting target and reporter names
+        Task<string?> GetTargetNameAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType);
+        Task<string?> GetReporterNameAsync(string reporterId);
     }
 } 

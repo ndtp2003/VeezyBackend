@@ -3,6 +3,7 @@ using EventService.Application.DTOs.Requests;
 using EventService.Application.DTOs.Responses;
 using EventService.Application.Common;
 using SharedPref.Enums;
+using EventService.Application.Interfaces;
 
 namespace EventService.Application.Mappings
 {
@@ -39,6 +40,40 @@ namespace EventService.Application.Mappings
                 BankAccountName = @event.BankAccountName,
                 BankName = @event.BankName
             };
+        }
+
+        public static async Task<EventResponseDto> MapToResponseDtoWithDetailsAsync(Event @event, IEventRepository eventRepository)
+        {
+            var baseDto = MapToResponseDto(@event);
+            
+            // Populate CategoryNames
+            var categoryNames = new List<string>();
+            foreach (var categoryId in @event.CategoryIds)
+            {
+                if (Guid.TryParse(categoryId, out var categoryGuid))
+                {
+                    var category = await eventRepository.GetCategoryByIdAsync(categoryGuid);
+                    if (category != null)
+                    {
+                        categoryNames.Add(category.CategoryName);
+                    }
+                }
+            }
+            baseDto.CategoryName = categoryNames;
+
+            // Populate CreateByName
+            if (!string.IsNullOrEmpty(@event.CreatedBy))
+            {
+                baseDto.CreateByName = await eventRepository.GetUserNameByIdAsync(@event.CreatedBy);
+            }
+
+            // Populate ApprovedByName
+            if (!string.IsNullOrEmpty(@event.ApprovedBy))
+            {
+                baseDto.ApprovedByName = await eventRepository.GetUserNameByIdAsync(@event.ApprovedBy);
+            }
+
+            return baseDto;
         }
 
         public static CategoryResponseDto MapToResponseDto(Category category)

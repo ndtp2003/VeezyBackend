@@ -15,14 +15,17 @@ namespace EventService.Application.DTOs.Responses
         public DateTime EndAt { get; set; }
         public List<string> Tags { get; set; } = new();
         public List<string> CategoryIds { get; set; } = new();
+        public List<string>? CategoryName { get; set; } = new ();
         public List<EventContentDto> Contents { get; set; } = new();
         public EventTime IsApproved { get; set; }
         public string? ApprovedBy { get; set; }
+        public string? ApprovedByName { get; set; }
         public DateTime? ApprovedAt { get; set; }
         public string? RejectionReason { get; set; }
         public bool IsActive { get; set; }
         public bool IsCancelled { get; set; }
         public string CreatedBy { get; set; } = null!;
+        public string? CreateByName { get; set; }
         public DateTime CreatedAt { get; set; }
         public string? BankAccount { get; set; }
         public string? BankAccountName { get; set; }
