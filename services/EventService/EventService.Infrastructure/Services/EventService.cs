@@ -673,7 +673,13 @@ namespace EventService.Infrastructure.Services
         {
             try
             {
-                var eventDetail = _eventRepository.GetEventByIdAsync(Guid.Parse(eventId));
+                // Validate GUID format before parsing
+                if (!Guid.TryParse(eventId, out Guid parsedEventId))
+                {
+                    throw new ArgumentException($"Invalid eventId format: {eventId}. Expected GUID format.");
+                }
+
+                var eventDetail = _eventRepository.GetEventByIdAsync(parsedEventId);
                 if (eventDetail == null)
                     throw new Exception($"Event with ID {eventId} not found.");
                 return _eventRepository.GetEventManagersByEventIdAsync(eventId);

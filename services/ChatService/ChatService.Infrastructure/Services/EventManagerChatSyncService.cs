@@ -139,6 +139,20 @@ namespace ChatService.Infrastructure.Services
         {
             try
             {
+                // Handle special case for global event manager access
+                if (eventId == "event-manager-global" || eventId == "global" || eventId == "all")
+                {
+                    _logger.LogInformation("Special eventId '{EventId}' detected in sync - skipping EventService call", eventId);
+                    return new List<EventManagerDto>();
+                }
+
+                // Validate GUID format
+                if (!Guid.TryParse(eventId, out _))
+                {
+                    _logger.LogWarning("EventId '{EventId}' is not a valid GUID format - skipping EventService call", eventId);
+                    return new List<EventManagerDto>();
+                }
+
                 using var httpClient = new HttpClient();
                 var response = await httpClient.GetAsync($"http://localhost:5004/api/Event/{eventId}/managers");
                 if (response.IsSuccessStatusCode)

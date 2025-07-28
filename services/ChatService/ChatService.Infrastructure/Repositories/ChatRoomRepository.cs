@@ -63,6 +63,11 @@ namespace ChatService.Infrastructure.Repositories
             return await _chatRooms.Find(r => r.EventId == eventId).FirstOrDefaultAsync();
         }
 
+        public async Task<List<ChatRoom>> GetAllByEventIdAsync(string eventId)
+        {
+            return await _chatRooms.Find(r => r.EventId == eventId).ToListAsync();
+        }
+
         public async Task<ChatRoom> UpdateAsync(ChatRoom chatRoom)
         {
             var filter = Builders<ChatRoom>.Filter.Eq(r => r.Id, chatRoom.Id);
