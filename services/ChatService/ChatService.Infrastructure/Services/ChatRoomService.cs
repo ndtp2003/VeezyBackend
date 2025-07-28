@@ -144,6 +144,27 @@ namespace ChatService.Infrastructure.Services
         {
             try
             {
+                // Validate eventId format before making HTTP call
+                if (string.IsNullOrEmpty(eventId))
+                {
+                    Console.WriteLine($"[GetEventManagersFromEventService] EventId is null or empty");
+                    return new List<EventManagerDto>();
+                }
+
+                // Handle special case for global event manager access
+                if (eventId == "event-manager-global" || eventId == "global" || eventId == "all")
+                {
+                    Console.WriteLine($"[GetEventManagersFromEventService] Special eventId '{eventId}' detected - returning empty list (global access)");
+                    return new List<EventManagerDto>();
+                }
+
+                // Validate GUID format if EventService expects GUID
+                if (!Guid.TryParse(eventId, out _))
+                {
+                    Console.WriteLine($"[GetEventManagersFromEventService] EventId {eventId} is not a valid GUID format");
+                    return new List<EventManagerDto>();
+                }
+
                 using var httpClient = new HttpClient();
                 var response = await httpClient.GetAsync($"http://localhost:5004/api/Event/{eventId}/managers");
                 if (response.IsSuccessStatusCode)
@@ -154,6 +175,7 @@ namespace ChatService.Infrastructure.Services
                         PropertyNameCaseInsensitive = true
                     }) ?? new List<EventManagerDto>();
                 }
+                Console.WriteLine($"[GetEventManagersFromEventService] API call failed with status: {response.StatusCode}");
                 return new List<EventManagerDto>();
             }
             catch (Exception ex)
@@ -424,6 +446,299 @@ namespace ChatService.Infrastructure.Services
                 }
             }
             return result;
+        }
+
+        public async Task<List<ChatRoomWithUserRoleDto>> GetEventManagerChatRoomsAsync(string accountId)
+        {
+            try
+            {
+                // Get Event Manager UserId from AccountId
+                var eventManager = await _userSyncService.GetChatUserByAccountIdAsync(accountId);
+                if (eventManager == null)
+                {
+                    return new List<ChatRoomWithUserRoleDto>();
+                }
+
+                // Get all admins for role identification
+                var admins = await _userSyncService.GetAllAdminsAsync();
+                var adminIds = admins.Select(a => a.UserId).ToHashSet();
+
+                // Get all rooms where this event manager is a participant
+                var allRooms = await _chatRoomRepository.GetByUserIdAsync(eventManager.UserId);
+                var result = new List<ChatRoomWithUserRoleDto>();
+
+                foreach (var room in allRooms)
+                {
+                    var participants = new List<ChatParticipantWithRoleDto>();
+                    
+                    foreach (var userId in room.ParticipantIds)
+                    {
+                        var user = await _userSyncService.GetChatUserAsync(userId);
+                        if (user == null) continue;
+
+                        string role = "user";
+                        if (adminIds.Contains(userId))
+                        {
+                            role = "admin";
+                        }
+                        else if (user.Role == "EventManager")
+                        {
+                            role = "eventmanager";
+                        }
+                        
+                        if (userId == room.CreatedByUserId) 
+                        {
+                            role = "owner";
+                        }
+
+                        participants.Add(new ChatParticipantWithRoleDto
+                        {
+                            UserId = userId,
+                            UserName = user.UserName,
+                            AvatarUrl = user.AvatarUrl,
+                            Role = role
+                        });
+                    }
+
+                    result.Add(new ChatRoomWithUserRoleDto
+                    {
+                        RoomId = room.Id.ToString(),
+                        RoomName = room.Name,
+                        Description = room.Description,
+                        CreatedAt = room.CreatedAt,
+                        UpdatedAt = room.UpdatedAt,
+                        Participants = participants
+                    });
+                }
+
+                return result;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[EventManagerChatRooms] Error: {ex.Message}");
+                return new List<ChatRoomWithUserRoleDto>();
+            }
+        }
+
+        public async Task<ChatRoomResponseDto?> GetEventChatRoomAsync(string eventId, string accountId)
+        {
+            try
+            {
+                Console.WriteLine($"[GetEventChatRoom] Starting - EventId: '{eventId}', AccountId: '{accountId}'");
+                
+                // Validate eventId format
+                if (string.IsNullOrEmpty(eventId))
+                {
+                    Console.WriteLine($"[GetEventChatRoom] EventId is null or empty");
+                    throw new ArgumentException("EventId cannot be null or empty");
+                }
+
+                // Get the chat room for this event
+                var eventRoom = await _chatRoomRepository.GetByEventIdAsync(eventId);
+                if (eventRoom == null)
+                {
+                    Console.WriteLine($"[GetEventChatRoom] No chat room found for event {eventId}");
+                    return null;
+                }
+
+                Console.WriteLine($"[GetEventChatRoom] Found event room: {eventRoom.Id}, Name: {eventRoom.Name}");
+
+                // Get user from accountId
+                var user = await _userSyncService.GetChatUserByAccountIdAsync(accountId);
+                if (user == null)
+                {
+                    Console.WriteLine($"[GetEventChatRoom] User not found for accountId: {accountId}");
+                    throw new UnauthorizedAccessException("User not found");
+                }
+
+                Console.WriteLine($"[GetEventChatRoom] Found user: {user.UserId}, Role: {user.Role}");
+
+                // Check if user is admin
+                var admins = await _userSyncService.GetAllAdminsAsync();
+                var isAdmin = admins.Any(a => a.UserId == user.UserId);
+                
+                if (isAdmin)
+                {
+                    Console.WriteLine($"[GetEventChatRoom] User {user.UserId} is admin - access granted");
+                    // Admin can access any event chat room
+                    return await MapToResponseDto(eventRoom, user.UserId);
+                }
+
+                // Check if user is event manager for this event
+                var eventManagers = await GetEventManagersFromEventService(eventId);
+                Console.WriteLine($"[GetEventChatRoom] Found {eventManagers.Count} event managers for event {eventId}");
+                
+                var isEventManager = eventManagers.Any(em => em.AccountId == accountId);
+                
+                if (!isEventManager)
+                {
+                    Console.WriteLine($"[GetEventChatRoom] User {accountId} is not an event manager for event {eventId} - access denied");
+                    throw new UnauthorizedAccessException($"You are not authorized to access this event's chat room. You must be an event manager for event {eventId} or an admin.");
+                }
+
+                Console.WriteLine($"[GetEventChatRoom] User {accountId} is event manager for event {eventId} - access granted");
+
+                // User is event manager, check if they are participant in the room
+                if (!eventRoom.ParticipantIds.Contains(user.UserId))
+                {
+                    Console.WriteLine($"[GetEventChatRoom] Adding event manager {user.UserId} to room {eventRoom.Id}");
+                    // Add event manager to the room if not already a participant
+                    await _chatRoomRepository.AddParticipantAsync(eventRoom.Id.ToString(), user.UserId);
+                    eventRoom.ParticipantIds.Add(user.UserId);
+                }
+
+                return await MapToResponseDto(eventRoom, user.UserId);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[GetEventChatRoom] Error: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<List<ChatRoomResponseDto>> GetEventChatRoomsAsync(string eventId, string accountId)
+        {
+            try
+            {
+                Console.WriteLine($"[GetEventChatRooms] Starting - EventId: '{eventId}', AccountId: '{accountId}'");
+                
+                // Validate eventId format
+                if (string.IsNullOrEmpty(eventId))
+                {
+                    Console.WriteLine($"[GetEventChatRooms] EventId is null or empty");
+                    throw new ArgumentException("EventId cannot be null or empty");
+                }
+
+                // Handle special case for global event manager access
+                if (eventId == "event-manager-global" || eventId == "global" || eventId == "all")
+                {
+                    Console.WriteLine($"[GetEventChatRooms] Special eventId '{eventId}' detected - returning all event manager chat rooms");
+                    
+                    // Get all event manager chat rooms and convert to ChatRoomResponseDto
+                    var allEventManagerRooms = await GetEventManagerChatRoomsAsync(accountId);
+                    return allEventManagerRooms.Select(room => new ChatRoomResponseDto
+                    {
+                        Id = room.RoomId,
+                        Name = room.RoomName,
+                        Description = room.Description,
+                        CreatedByUserId = room.Participants.FirstOrDefault(p => p.Role.Contains("owner") || p.Role.Contains("admin"))?.UserId ?? "",
+                        CreatedByUserName = room.Participants.FirstOrDefault(p => p.Role.Contains("owner") || p.Role.Contains("admin"))?.UserName ?? "",
+                        Type = ChatRoomType.Event, // Use enum value
+                        CreatedAt = room.CreatedAt,
+                        UpdatedAt = room.UpdatedAt,
+                        Participants = room.Participants.Select(p => new ChatParticipantDto
+                        {
+                            UserId = p.UserId,
+                            UserName = p.UserName,
+                            AvatarUrl = p.AvatarUrl // Use correct property name
+                        }).ToList(),
+                        LastMessage = null, // EventManagerChatRooms không có LastMessage
+                        UnreadCount = 0,    // EventManagerChatRooms không có UnreadCount
+                        CoLeaderIds = new List<string>(), // Default empty list
+                        LastMessageId = null,
+                        EventId = "event-manager-global" // Special event ID for global access
+                    }).ToList();
+                }
+
+                // Validate GUID format for real event IDs
+                if (!Guid.TryParse(eventId, out _))
+                {
+                    Console.WriteLine($"[GetEventChatRooms] EventId {eventId} is not a valid GUID format");
+                    throw new ArgumentException($"Invalid eventId format: {eventId}. Expected GUID format.");
+                }
+
+                // Get user from accountId
+                var user = await _userSyncService.GetChatUserByAccountIdAsync(accountId);
+                if (user == null)
+                {
+                    Console.WriteLine($"[GetEventChatRooms] User not found for accountId: {accountId}");
+                    throw new UnauthorizedAccessException("User not found");
+                }
+
+                Console.WriteLine($"[GetEventChatRooms] Found user: {user.UserId}, Role: {user.Role}");
+
+                // Check if user is admin
+                var admins = await _userSyncService.GetAllAdminsAsync();
+                var isAdmin = admins.Any(a => a.UserId == user.UserId);
+                
+                if (!isAdmin)
+                {
+                    // Check if user is event manager for this event
+                    var eventManagers = await GetEventManagersFromEventService(eventId);
+                    Console.WriteLine($"[GetEventChatRooms] Found {eventManagers.Count} event managers for event {eventId}");
+                    
+                    var isEventManager = eventManagers.Any(em => em.AccountId == accountId);
+                    
+                    if (!isEventManager)
+                    {
+                        Console.WriteLine($"[GetEventChatRooms] User {accountId} is not an event manager for event {eventId} - access denied");
+                        throw new UnauthorizedAccessException($"You are not authorized to access this event's chat rooms. You must be an event manager for event {eventId} or an admin.");
+                    }
+                }
+
+                Console.WriteLine($"[GetEventChatRooms] User {accountId} has access - fetching chat rooms");
+
+                // Get all chat rooms for this event
+                var eventRooms = await _chatRoomRepository.GetAllByEventIdAsync(eventId);
+                Console.WriteLine($"[GetEventChatRooms] Found {eventRooms.Count} chat rooms for event {eventId}");
+
+                // Convert to response DTOs
+                var result = new List<ChatRoomResponseDto>();
+                foreach (var room in eventRooms)
+                {
+                    // For event managers, add them to room if not already participant
+                    if (!isAdmin && !room.ParticipantIds.Contains(user.UserId))
+                    {
+                        Console.WriteLine($"[GetEventChatRooms] Adding event manager {user.UserId} to room {room.Id}");
+                        await _chatRoomRepository.AddParticipantAsync(room.Id.ToString(), user.UserId);
+                        room.ParticipantIds.Add(user.UserId);
+                    }
+
+                    var roomDto = await MapToResponseDto(room, user.UserId);
+                    result.Add(roomDto);
+                }
+
+                Console.WriteLine($"[GetEventChatRooms] Successfully mapped {result.Count} chat rooms");
+                return result;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[GetEventChatRooms] Error: {ex.Message}");
+                throw;
+            }
+        }
+
+        public async Task<bool> CanAccessEventChatRoomAsync(string eventId, string accountId)
+        {
+            try
+            {
+                // Get user from accountId
+                var user = await _userSyncService.GetChatUserByAccountIdAsync(accountId);
+                if (user == null)
+                {
+                    return false;
+                }
+
+                // Check if user is admin
+                var admins = await _userSyncService.GetAllAdminsAsync();
+                var isAdmin = admins.Any(a => a.UserId == user.UserId);
+                
+                if (isAdmin)
+                {
+                    return true;
+                }
+
+                // Check if user is event manager for this event
+                var eventManagers = await GetEventManagersFromEventService(eventId);
+                var isEventManager = eventManagers.Any(em => em.AccountId == accountId);
+                
+                return isEventManager;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[CanAccessEventChatRoom] Error: {ex.Message}");
+                return false;
+            }
         }
 
         private async Task<ChatRoomResponseDto> MapToResponseDto(ChatRoom room, string? currentUserId = null)

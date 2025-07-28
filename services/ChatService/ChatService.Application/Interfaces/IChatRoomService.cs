@@ -24,6 +24,18 @@ namespace ChatService.Application.Interfaces
         // NEW: Get all chat rooms between user and admin (admin only)
         Task<List<ChatRoomWithUserRoleDto>> GetAllUserAdminChatRoomsAsync();
         
+        // NEW: Get all chat rooms for event manager (event manager only)
+        Task<List<ChatRoomWithUserRoleDto>> GetEventManagerChatRoomsAsync(string accountId);
+        
+        // NEW: Get chat room by event ID with authorization (only event managers and admins)
+        Task<ChatRoomResponseDto?> GetEventChatRoomAsync(string eventId, string accountId);
+        
+        // NEW: Get all chat rooms of an event (only event managers and admins)
+        Task<List<ChatRoomResponseDto>> GetEventChatRoomsAsync(string eventId, string accountId);
+        
+        // NEW: Check if user has access to event chat room (for validation)
+        Task<bool> CanAccessEventChatRoomAsync(string eventId, string accountId);
+        
         // AI Chat Integration methods
         Task<ChatRoomResponseDto> CreateOrGetAIChatRoomAsync(string userId);
         Task<ChatRoomResponseDto> TransferAIToAdminAsync(string aiRoomId, string userId);
