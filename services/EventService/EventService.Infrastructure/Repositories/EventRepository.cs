@@ -25,6 +25,7 @@ namespace EventService.Infrastructure.Repositories
         private readonly IMongoCollection<Report> _reports;
         private readonly IMongoCollection<Comment> _comments;
         private readonly IMongoCollection<EventFund> _funds;
+        private readonly IMongoCollection<News> _news;
 
         public EventRepository(IOptions<MongoDbSettings> settings)
         {
@@ -40,6 +41,7 @@ namespace EventService.Infrastructure.Repositories
             _reports = database.GetCollection<Report>("Reports");
             _comments = database.GetCollection<Comment>("Comments");
             _funds = database.GetCollection<EventFund>("EventFunds");
+            _news = database.GetCollection<News>("News");
         }
 
         public async Task<Account?> GetAccountByAccountId(string accountId)
@@ -625,6 +627,118 @@ namespace EventService.Infrastructure.Repositories
             {
                 return false;
             }
+        }
+
+        // NEW: Global search methods
+        public async Task<List<Event>> SearchEventsByKeywordAsync(string searchTerm)
+        {
+            if (string.IsNullOrWhiteSpace(searchTerm))
+                return new List<Event>();
+
+            // Split search term into keywords for AND logic
+            var keywords = searchTerm.ToLower().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            
+            var builder = Builders<Event>.Filter;
+            var filters = new List<FilterDefinition<Event>>();
+
+            // Base filter: only approved and active events
+            filters.Add(builder.Eq(e => e.IsApproved, EventTime.Approved));
+            filters.Add(builder.Eq(e => e.IsActive, true));
+            filters.Add(builder.Eq(e => e.IsCancelled, false));
+
+            // For each keyword, create OR filter across multiple fields
+            var keywordFilters = new List<FilterDefinition<Event>>();
+            foreach (var keyword in keywords)
+            {
+                var regex = new BsonRegularExpression(keyword, "i"); // Case insensitive
+                
+                // Search in EventName, EventDescription, EventLocation, Tags
+                var keywordFilter = builder.Or(
+                    builder.Regex(e => e.EventName, regex),
+                    builder.Regex(e => e.EventDescription, regex),
+                    builder.Regex(e => e.EventLocation, regex),
+                    builder.AnyEq(e => e.Tags, keyword)
+                );
+                keywordFilters.Add(keywordFilter);
+            }
+
+            // Combine all keyword filters with AND logic
+            if (keywordFilters.Any())
+            {
+                filters.Add(builder.And(keywordFilters));
+            }
+
+            // Also search in CategoryNames
+            var categories = await _categories.Find(_ => true).ToListAsync();
+            var categoryKeywordFilters = new List<FilterDefinition<Event>>();
+            
+            foreach (var keyword in keywords)
+            {
+                var matchingCategories = categories.Where(c => 
+                    c.CategoryName.ToLower().Contains(keyword.ToLower())).ToList();
+                
+                if (matchingCategories.Any())
+                {
+                    var categoryIds = matchingCategories.Select(c => c.CategoryId.ToString()).ToList();
+                    categoryKeywordFilters.Add(builder.AnyIn(e => e.CategoryIds, categoryIds));
+                }
+            }
+
+            if (categoryKeywordFilters.Any())
+            {
+                filters.Add(builder.Or(categoryKeywordFilters));
+            }
+
+            var combinedFilter = builder.And(filters);
+            
+            return await _events
+                .Find(combinedFilter)
+                .SortByDescending(e => e.StartAt)
+                .ToListAsync();
+        }
+
+        public async Task<List<News>> SearchNewsByKeywordAsync(string searchTerm)
+        {
+            if (string.IsNullOrWhiteSpace(searchTerm))
+                return new List<News>();
+
+            // Split search term into keywords for AND logic
+            var keywords = searchTerm.ToLower().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            
+            var builder = Builders<News>.Filter;
+            var filters = new List<FilterDefinition<News>>();
+
+            // Base filter: only approved and active news
+            filters.Add(builder.Eq(n => n.IsApprove, NewsStatus.Approved));
+            filters.Add(builder.Eq(n => n.Status, true));
+
+            // For each keyword, create OR filter across multiple fields
+            var keywordFilters = new List<FilterDefinition<News>>();
+            foreach (var keyword in keywords)
+            {
+                var regex = new BsonRegularExpression(keyword, "i"); // Case insensitive
+                
+                // Search in NewsTitle, NewsDescription, NewsContent
+                var keywordFilter = builder.Or(
+                    builder.Regex(n => n.NewsTitle, regex),
+                    builder.Regex(n => n.NewsDescription, regex),
+                    builder.Regex(n => n.NewsContent, regex)
+                );
+                keywordFilters.Add(keywordFilter);
+            }
+
+            // Combine all keyword filters with AND logic
+            if (keywordFilters.Any())
+            {
+                filters.Add(builder.And(keywordFilters));
+            }
+
+            var combinedFilter = builder.And(filters);
+            
+            return await _news
+                .Find(combinedFilter)
+                .SortByDescending(n => n.CreatedAt)
+                .ToListAsync();
         }
     }
 } 

@@ -2234,5 +2234,73 @@ namespace EventService.Infrastructure.Services
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while retrieving completed events.");
             }
         }
+
+        // NEW: Global search method for both Event and News
+        public async Task<ApiResponse<List<SearchResultDto>>> GlobalSearchAsync(string searchTerm)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(searchTerm))
+                {
+                    return ApiResponse<List<SearchResultDto>>.Success(new List<SearchResultDto>());
+                }
+
+                // Search for events and news concurrently
+                var eventsTask = _eventRepository.SearchEventsByKeywordAsync(searchTerm);
+                var newsTask = _eventRepository.SearchNewsByKeywordAsync(searchTerm);
+
+                await Task.WhenAll(eventsTask, newsTask);
+
+                var events = await eventsTask;
+                var news = await newsTask;
+
+                var results = new List<SearchResultDto>();
+
+                // Add events first (priority)
+                foreach (var @event in events)
+                {
+                    results.Add(new SearchResultDto
+                    {
+                        Id = @event.EventId.ToString(),
+                        Name = @event.EventName,
+                        Description = @event.EventDescription,
+                        Type = "event",
+                        ImageUrl = !string.IsNullOrWhiteSpace(@event.EventCoverImageUrl) 
+                            ? @event.EventCoverImageUrl 
+                            : "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/public/avatars//f2247cf7-105b-439d-a2a1-d7490fca53b1.jpg",
+                        Date = @event.StartAt
+                    });
+                }
+
+                // Add news
+                foreach (var newsItem in news)
+                {
+                    results.Add(new SearchResultDto
+                    {
+                        Id = newsItem.NewsId.ToString(),
+                        Name = newsItem.NewsTitle,
+                        Description = newsItem.NewsDescription,
+                        Type = "news",
+                        ImageUrl = !string.IsNullOrWhiteSpace(newsItem.ImageUrl) 
+                            ? newsItem.ImageUrl 
+                            : "https://oqijlbtsoeobnditrqxf.supabase.co/storage/v1/object/public/avatars//f2247cf7-105b-439d-a2a1-d7490fca53b1.jpg",
+                        Date = newsItem.CreatedAt
+                    });
+                }
+
+                // Sort by date (newest first) and limit to 20 results
+                var sortedResults = results
+                    .OrderByDescending(r => r.Date)
+                    .Take(20)
+                    .ToList();
+
+                return ApiResponse<List<SearchResultDto>>.Success(sortedResults);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error occurred during global search for term: {SearchTerm}", searchTerm);
+                return ApiResponse<List<SearchResultDto>>.Fail(500, "An error occurred while performing the search.");
+            }
+        }
     }
 } 

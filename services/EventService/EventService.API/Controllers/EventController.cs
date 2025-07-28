@@ -744,6 +744,24 @@ namespace EventService.API.Controllers
             return Ok(new { success = true });
         }
 
+        // NEW: Global search endpoint for both Event and News
+        [HttpGet("global-search")]
+        [AllowAnonymous]
+        public async Task<ActionResult<ApiResponse<List<SearchResultDto>>>> GlobalSearch([FromQuery] string searchTerm)
+        {
+            if (string.IsNullOrWhiteSpace(searchTerm))
+            {
+                return BadRequest(ApiResponse<List<SearchResultDto>>.Fail(400, "Search term is required"));
+            }
+
+            var result = await _eventService.GlobalSearchAsync(searchTerm);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
         // NEW: Recommend events for user (AI service)
         [HttpGet("recommend")]
         [Authorize]

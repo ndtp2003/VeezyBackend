@@ -91,5 +91,8 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<CollaboratorStaticDto>> GetCollaboratorStaticAsync(string userId);
         Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetCompletedEventsAsync(PaginationRequestDto pagination);
         Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetCompletedEventsByUserAsync(string userId, PaginationRequestDto pagination);
+        
+        // NEW: Global search method for both Event and News
+        Task<ApiResponse<List<SearchResultDto>>> GlobalSearchAsync(string searchTerm);
     }
 } 

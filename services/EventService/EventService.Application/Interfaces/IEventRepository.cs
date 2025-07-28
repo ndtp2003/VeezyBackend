@@ -95,5 +95,9 @@ namespace EventService.Application.Interfaces
         Task<List<Event>> GetCompletedEventsAsync();
         Task<List<Event>> GetCompletedEventsByUserAsync(string userId);
         Task<bool> IsEnableWithdrawal(Guid eventId);
+        
+        // NEW: Global search methods
+        Task<List<Event>> SearchEventsByKeywordAsync(string searchTerm);
+        Task<List<News>> SearchNewsByKeywordAsync(string searchTerm);
     }
 } 
