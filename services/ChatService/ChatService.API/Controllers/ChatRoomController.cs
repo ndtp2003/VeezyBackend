@@ -167,6 +167,104 @@ namespace ChatService.API.Controllers
             return Ok(result);
         }
 
+        // NEW: Lấy toàn bộ chat room cho event manager (event manager only)
+        [HttpGet("eventmanager/rooms")]
+        [Authorize(Roles = "EventManager")]
+        public async Task<ActionResult<List<ChatRoomWithUserRoleDto>>> GetEventManagerChatRooms()
+        {
+            try
+            {
+                // Get AccountId from JWT token
+                var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(accountId))
+                {
+                    return Unauthorized("AccountId not found in token");
+                }
+
+                var result = await _chatRoomService.GetEventManagerChatRoomsAsync(accountId);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, $"Error fetching event manager chat rooms: {ex.Message}");
+            }
+        }
+
+        // NEW: Lấy tất cả chat rooms của một event cụ thể (chỉ event manager của event đó và admin)
+        [HttpGet("event/{eventId}")]
+        public async Task<ActionResult<List<ChatRoomResponseDto>>> GetEventChatRooms(string eventId)
+        {
+            var logger = HttpContext.RequestServices.GetRequiredService<ILogger<ChatRoomController>>();
+            
+            try
+            {
+                logger.LogInformation("[GetEventChatRooms] Starting request for eventId: {EventId}", eventId);
+                
+                var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                var userRole = User.FindFirst(ClaimTypes.Role)?.Value;
+                
+                logger.LogInformation("[GetEventChatRooms] User - AccountId: {AccountId}, Role: {Role}", accountId, userRole);
+                
+                if (string.IsNullOrEmpty(accountId))
+                {
+                    logger.LogWarning("[GetEventChatRooms] AccountId not found in JWT token");
+                    return Unauthorized("AccountId not found in token");
+                }
+
+                var result = await _chatRoomService.GetEventChatRoomsAsync(eventId, accountId);
+                if (result == null || result.Count == 0)
+                {
+                    logger.LogWarning("[GetEventChatRooms] No chat rooms found for event {EventId}", eventId);
+                    return Ok(new List<ChatRoomResponseDto>()); // Trả về empty list thay vì 404
+                }
+
+                logger.LogInformation("[GetEventChatRooms] Successfully retrieved {Count} chat rooms for event {EventId}", result.Count, eventId);
+                return Ok(result);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                logger.LogWarning("[GetEventChatRooms] Unauthorized access for accountId {AccountId} to event {EventId}: {Message}", 
+                    User.FindFirst(ClaimTypes.NameIdentifier)?.Value, eventId, ex.Message);
+                return Forbid(ex.Message);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "[GetEventChatRooms] Error fetching event chat rooms for event {EventId}: {Message}", eventId, ex.Message);
+                return StatusCode(500, $"Error fetching event chat rooms: {ex.Message}");
+            }
+        }
+
+        // NEW: Kiểm tra quyền truy cập chat room của event
+        [HttpGet("event/{eventId}/access")]
+        public async Task<ActionResult<bool>> CheckEventChatRoomAccess(string eventId)
+        {
+            var logger = HttpContext.RequestServices.GetRequiredService<ILogger<ChatRoomController>>();
+            
+            try
+            {
+                logger.LogInformation("[CheckEventChatRoomAccess] Checking access for eventId: {EventId}", eventId);
+                
+                var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (string.IsNullOrEmpty(accountId))
+                {
+                    logger.LogWarning("[CheckEventChatRoomAccess] AccountId not found in JWT token");
+                    return Unauthorized("AccountId not found in token");
+                }
+
+                var hasAccess = await _chatRoomService.CanAccessEventChatRoomAsync(eventId, accountId);
+                
+                logger.LogInformation("[CheckEventChatRoomAccess] Access check result for accountId {AccountId} to event {EventId}: {HasAccess}", 
+                    accountId, eventId, hasAccess);
+                
+                return Ok(hasAccess);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "[CheckEventChatRoomAccess] Error checking access for event {EventId}: {Message}", eventId, ex.Message);
+                return StatusCode(500, $"Error checking access: {ex.Message}");
+            }
+        }
+
         // AI Integration Endpoints
         [HttpPost("ai/create-or-get")]
         public async Task<ActionResult<ChatRoomResponseDto>> CreateOrGetAIChatRoom()

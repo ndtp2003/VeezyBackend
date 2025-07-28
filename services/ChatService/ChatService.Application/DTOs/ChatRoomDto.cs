@@ -97,5 +97,14 @@ namespace ChatService.Application.DTOs
         public string Role { get; set; } = string.Empty; // owner, admin, member, ...
     }
 
+    public class EventChatRoomAccessDto
+    {
+        public string EventId { get; set; } = string.Empty;
+        public string UserId { get; set; } = string.Empty;
+        public string UserRole { get; set; } = string.Empty; // Admin, EventManager, User
+        public bool HasAccess { get; set; }
+        public string AccessReason { get; set; } = string.Empty;
+        public ChatRoomResponseDto? ChatRoom { get; set; }
+    }
 
 } 

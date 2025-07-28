@@ -69,6 +69,34 @@
             }
         },
         {
+            "DownstreamPathTemplate": "/api/ChatRoom/eventmanager/rooms",
+            "DownstreamScheme": "http",
+            "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5007 } ],
+            "UpstreamPathTemplate": "/api/ChatRoom/eventmanager/rooms",
+            "UpstreamHttpMethod": [ "GET" ]
+        },
+        {
+            "DownstreamPathTemplate": "/api/ChatRoom/event/{eventId}",
+            "DownstreamScheme": "http",
+            "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5007 } ],
+            "UpstreamPathTemplate": "/api/ChatRoom/event/{eventId}",
+            "UpstreamHttpMethod": [ "GET" ]
+        },
+        {
+            "DownstreamPathTemplate": "/api/ChatRoom/message",
+            "DownstreamScheme": "http",
+            "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5007 } ],
+            "UpstreamPathTemplate": "/api/ChatRoom/message",
+            "UpstreamHttpMethod": [ "POST" ]
+        },
+        {
+            "DownstreamPathTemplate": "/api/ChatRoom/message/{messageId}",
+            "DownstreamScheme": "http",
+            "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5007 } ],
+            "UpstreamPathTemplate": "/api/ChatRoom/message/{messageId}",
+            "UpstreamHttpMethod": [ "PUT", "DELETE" ]
+        },
+        {
             "DownstreamPathTemplate": "/api/Content/{everything}",
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [

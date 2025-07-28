@@ -236,7 +236,20 @@ namespace FeedbackService.API.Controllers
             var result = await _reportService.ResolveReportAsync(reportId, dto.Note);
             if (result.Flag)
             {
+                // Gửi thông báo cho admin (tất cả)
                 await _hubContext.Clients.All.SendAsync("OnReportStatusChanged", result.Data);
+                
+                // Gửi thông báo cho user đã tạo báo cáo
+                await _hubContext.Clients.Group($"User_{result.Data?.ReporterId}")
+                    .SendAsync("OnMyReportStatusChanged", new {
+                        ReportId = result.Data?.ReportId,
+                        Status = "Resolved",
+                        Note = dto.Note,
+                        UpdatedAt = DateTime.UtcNow,
+                        TargetType = result.Data?.TargetType.ToString(),
+                        TargetId = result.Data?.TargetId,
+                        Reason = result.Data?.Reason
+                    });
             }
             if (!result.Flag)
             {
@@ -252,7 +265,20 @@ namespace FeedbackService.API.Controllers
             var result = await _reportService.RejectReportAsync(reportId, dto.Note);
             if (result.Flag)
             {
+                // Gửi thông báo cho admin (tất cả)
                 await _hubContext.Clients.All.SendAsync("OnReportStatusChanged", result.Data);
+                
+                // Gửi thông báo cho user đã tạo báo cáo
+                await _hubContext.Clients.Group($"User_{result.Data?.ReporterId}")
+                    .SendAsync("OnMyReportStatusChanged", new {
+                        ReportId = result.Data?.ReportId,
+                        Status = "Rejected",
+                        Note = dto.Note,
+                        UpdatedAt = DateTime.UtcNow,
+                        TargetType = result.Data?.TargetType.ToString(),
+                        TargetId = result.Data?.TargetId,
+                        Reason = result.Data?.Reason
+                    });
             }
             if (!result.Flag)
             {
