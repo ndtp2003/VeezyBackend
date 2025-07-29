@@ -12,5 +12,8 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<CategoryResponseDto>> UpdateCategoryAsync(Guid categoryId, CategoryDto categoryDto);
         Task<ApiResponse<bool>> DeleteCategoryAsync(Guid categoryId);
         Task<ApiResponse<PaginatedResponseDto<CategoryResponseDto>>> GetCategoriesByPaginateAsync(PaginationRequestDto pagination);
+        
+        // New method with filtering
+        Task<ApiResponse<PaginatedResponseDto<CategoryResponseDto>>> GetCategoriesWithFilterAsync(CategoryFilterDto filter);
     }
 } 

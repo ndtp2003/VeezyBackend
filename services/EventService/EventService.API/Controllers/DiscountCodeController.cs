@@ -8,6 +8,8 @@ using System.Security.Claims;
 using EventService.Infrastructure.Services;
 using Microsoft.AspNetCore.SignalR;
 using SharedPref.Hubs;
+using System.Web;
+using SharedPref.Enums;
 
 namespace EventService.API.Controllers
 {
@@ -25,9 +27,45 @@ namespace EventService.API.Controllers
         }
 
         [HttpGet]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<DiscountCodeResponseDto>>>> GetAllDiscountCodes([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<DiscountCodeResponseDto>>>> GetAllDiscountCodes(
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] string? eventId = null,
+            [FromQuery] DiscountType? discountType = null,
+            [FromQuery] bool? isExpired = null,
+            [FromQuery] bool? isAvailable = null,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDescending = true)
         {
-            var result = await _discountCodeService.GetAllDiscountCodesAsync(pagination);
+            // URL decode search term
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+
+            var filter = new DiscountCodeFilterDto
+            {
+                SearchTerm = searchTerm,
+                EventId = eventId,
+                DiscountType = discountType,
+                IsExpired = isExpired,
+                IsAvailable = isAvailable,
+                Page = page,
+                PageSize = pageSize,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _discountCodeService.GetDiscountCodesWithFilterAsync(filter);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("DiscountCodeListFetched", result.Data);
+            }
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
             return Ok(result);
         }
 

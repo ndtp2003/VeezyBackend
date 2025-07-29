@@ -1,4 +1,6 @@
 using Data.Mongo.Entities;
+using EventService.Application.DTOs.Requests;
+using EventService.Application.Common;
 
 namespace EventService.Application.Interfaces
 {
@@ -14,5 +16,8 @@ namespace EventService.Application.Interfaces
         Task<List<DiscountCode>> GetActiveDiscountCodesAsync(string eventId);
         Task<bool> IncrementUsageCountAsync(Guid discountId);
         Task<List<DiscountCode>> GetAllDiscountCodesAsync();
+        
+        // New method with filtering
+        Task<PaginatedResponseDto<DiscountCode>> GetDiscountCodesWithFilterAsync(DiscountCodeFilterDto filter);
     }
 } 

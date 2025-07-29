@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using SharedPref.Hubs;
 using EventService.Infrastructure.Services;
+using System.Web;
 
 namespace EventService.API.Controllers
 {
@@ -95,9 +96,37 @@ namespace EventService.API.Controllers
 
         [HttpGet("getCategoriesByPaginate")]
         //[Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<CategoryResponseDto>>>> GetCategoriesByPaginateAsync([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<CategoryResponseDto>>>> GetCategoriesByPaginateAsync(
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDescending = false)
         {
-            var result = await _categoryService.GetCategoriesByPaginateAsync(pagination);
+            // URL decode search term
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+
+            var filter = new CategoryFilterDto
+            {
+                SearchTerm = searchTerm,
+                Page = page,
+                PageSize = pageSize,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _categoryService.GetCategoriesWithFilterAsync(filter);
+            if (result.Flag)
+            {
+                await _hubContext.Clients.All.SendAsync("CategoryListFetched", result.Data);
+            }
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
             return Ok(result);
         }
     }

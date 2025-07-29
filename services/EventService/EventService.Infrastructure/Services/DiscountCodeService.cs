@@ -366,5 +366,33 @@ namespace EventService.Infrastructure.Services
                 return ApiResponse<List<DiscountCodeResponseDto>>.Fail(500, "An error occurred while retrieving active discount codes.");
             }
         }
+        
+        // New method with filtering
+        public async Task<ApiResponse<PaginatedResponseDto<DiscountCodeResponseDto>>> GetDiscountCodesWithFilterAsync(DiscountCodeFilterDto filter)
+        {
+            try
+            {
+                var paginatedDiscountCodes = await _discountCodeRepository.GetDiscountCodesWithFilterAsync(filter);
+                
+                // Map DiscountCode entities to DiscountCodeResponseDto
+                var discountCodeDtos = paginatedDiscountCodes.Items.Select(DiscountCodeMappingProfile.MapToResponseDto).ToList();
+                
+                var result = new PaginatedResponseDto<DiscountCodeResponseDto>
+                {
+                    Items = discountCodeDtos,
+                    TotalItems = paginatedDiscountCodes.TotalItems,
+                    TotalPages = paginatedDiscountCodes.TotalPages,
+                    CurrentPage = paginatedDiscountCodes.CurrentPage,
+                    HasNextPage = paginatedDiscountCodes.HasNextPage,
+                    HasPreviousPage = paginatedDiscountCodes.HasPreviousPage
+                };
+                
+                return ApiResponse<PaginatedResponseDto<DiscountCodeResponseDto>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<DiscountCodeResponseDto>>.Fail(500, "An error occurred while retrieving filtered discount codes.");
+            }
+        }
     }
 } 

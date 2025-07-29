@@ -4,7 +4,7 @@
     {
         Percentage = 0,
         Fixed = 1,
-        Other = 3
+        Other = 2
     }
 }
 

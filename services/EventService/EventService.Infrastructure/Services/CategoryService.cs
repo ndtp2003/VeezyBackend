@@ -151,5 +151,33 @@ namespace EventService.Infrastructure.Services
                 return ApiResponse<PaginatedResponseDto<CategoryResponseDto>>.Fail(500, "An error occurred while retrieving paginated categories.");
             }
         }
+        
+        // New method with filtering
+        public async Task<ApiResponse<PaginatedResponseDto<CategoryResponseDto>>> GetCategoriesWithFilterAsync(CategoryFilterDto filter)
+        {
+            try
+            {
+                var paginatedCategories = await _categoryRepository.GetCategoriesWithFilterAsync(filter);
+                
+                // Map Category entities to CategoryResponseDto
+                var categoryDtos = paginatedCategories.Items.Select(EventMappingProfile.MapToResponseDto).ToList();
+                
+                var result = new PaginatedResponseDto<CategoryResponseDto>
+                {
+                    Items = categoryDtos,
+                    TotalItems = paginatedCategories.TotalItems,
+                    TotalPages = paginatedCategories.TotalPages,
+                    CurrentPage = paginatedCategories.CurrentPage,
+                    HasNextPage = paginatedCategories.HasNextPage,
+                    HasPreviousPage = paginatedCategories.HasPreviousPage
+                };
+                
+                return ApiResponse<PaginatedResponseDto<CategoryResponseDto>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<CategoryResponseDto>>.Fail(500, "An error occurred while retrieving filtered categories.");
+            }
+        }
     }
 } 

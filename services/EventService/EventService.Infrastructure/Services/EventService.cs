@@ -2035,10 +2035,10 @@ namespace EventService.Infrastructure.Services
         public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetHomeEventsAsync(PaginationRequestDto pagination, HomeEventsFilterDto? filter = null)
         {
             try
-            {
+        {
                 var events = await _eventRepository.GetHomeEventsAsync(filter);
                 var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
-                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
+            return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
             }
             catch (Exception ex)
             {
