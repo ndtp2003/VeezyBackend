@@ -14,6 +14,7 @@ using System.Net.Http;
 using SharedPref.Enums;
 using Microsoft.AspNetCore.SignalR;
 using SharedPref.Hubs;
+using System.Web;
 
 namespace EventService.API.Controllers
 {
@@ -67,9 +68,37 @@ namespace EventService.API.Controllers
         }
 
         [HttpGet("all")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetAllNews([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetAllNews(
+            [FromQuery] PaginationRequestDto pagination,
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] string? authorFullName = null,
+            [FromQuery] string? eventId = null,
+            [FromQuery] string? authorId = null,
+            [FromQuery] string? sortBy = "CreatedAt",
+            [FromQuery] bool sortDescending = true)
         {
-            var result = await _newsService.GetAllNewsAsync(pagination);
+            // URL decode parameters
+            if (!string.IsNullOrEmpty(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+            
+            if (!string.IsNullOrEmpty(authorFullName))
+            {
+                authorFullName = HttpUtility.UrlDecode(authorFullName);
+            }
+
+            var filter = new NewsFilterDto
+            {
+                SearchTerm = searchTerm,
+                AuthorFullName = authorFullName,
+                EventId = eventId,
+                AuthorId = authorId,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _newsService.GetAllNewsAsync(pagination, filter);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -78,9 +107,37 @@ namespace EventService.API.Controllers
         }
 
         [HttpGet("all-Home")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetAllNewsHome([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetAllNewsHome(
+            [FromQuery] PaginationRequestDto pagination,
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] string? authorFullName = null,
+            [FromQuery] string? eventId = null,
+            [FromQuery] string? authorId = null,
+            [FromQuery] string? sortBy = "CreatedAt",
+            [FromQuery] bool sortDescending = true)
         {
-            var result = await _newsService.GetAllNewsHomeAsync(pagination);
+            // URL decode parameters
+            if (!string.IsNullOrEmpty(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+            
+            if (!string.IsNullOrEmpty(authorFullName))
+            {
+                authorFullName = HttpUtility.UrlDecode(authorFullName);
+            }
+
+            var filter = new NewsFilterDto
+            {
+                SearchTerm = searchTerm,
+                AuthorFullName = authorFullName,
+                EventId = eventId,
+                AuthorId = authorId,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _newsService.GetAllNewsHomeAsync(pagination, filter);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -89,9 +146,37 @@ namespace EventService.API.Controllers
         }
 
         [HttpGet("approve")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetAllActiveNews([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetAllActiveNews(
+            [FromQuery] PaginationRequestDto pagination,
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] string? authorFullName = null,
+            [FromQuery] string? eventId = null,
+            [FromQuery] string? authorId = null,
+            [FromQuery] string? sortBy = "CreatedAt",
+            [FromQuery] bool sortDescending = true)
         {
-            var result = await _newsService.GetAllNewsActiveAsync(pagination);
+            // URL decode parameters
+            if (!string.IsNullOrEmpty(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+            
+            if (!string.IsNullOrEmpty(authorFullName))
+            {
+                authorFullName = HttpUtility.UrlDecode(authorFullName);
+            }
+
+            var filter = new NewsFilterDto
+            {
+                SearchTerm = searchTerm,
+                AuthorFullName = authorFullName,
+                EventId = eventId,
+                AuthorId = authorId,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _newsService.GetAllNewsActiveAsync(pagination, filter);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -101,9 +186,37 @@ namespace EventService.API.Controllers
 
         [HttpGet("pending")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetPendingNews([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetPendingNews(
+            [FromQuery] PaginationRequestDto pagination,
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] string? authorFullName = null,
+            [FromQuery] string? eventId = null,
+            [FromQuery] string? authorId = null,
+            [FromQuery] string? sortBy = "CreatedAt",
+            [FromQuery] bool sortDescending = true)
         {
-            var result = await _newsService.GetPendingNewsAsync(pagination);
+            // URL decode parameters
+            if (!string.IsNullOrEmpty(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+            
+            if (!string.IsNullOrEmpty(authorFullName))
+            {
+                authorFullName = HttpUtility.UrlDecode(authorFullName);
+            }
+
+            var filter = new NewsFilterDto
+            {
+                SearchTerm = searchTerm,
+                AuthorFullName = authorFullName,
+                EventId = eventId,
+                AuthorId = authorId,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _newsService.GetPendingNewsAsync(pagination, filter);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -113,9 +226,37 @@ namespace EventService.API.Controllers
 
         [HttpGet("rejected")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetRejectedNews([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetRejectedNews(
+            [FromQuery] PaginationRequestDto pagination,
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] string? authorFullName = null,
+            [FromQuery] string? eventId = null,
+            [FromQuery] string? authorId = null,
+            [FromQuery] string? sortBy = "CreatedAt",
+            [FromQuery] bool sortDescending = true)
         {
-            var result = await _newsService.GetRejectedNewsAsync(pagination);
+            // URL decode parameters
+            if (!string.IsNullOrEmpty(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+            
+            if (!string.IsNullOrEmpty(authorFullName))
+            {
+                authorFullName = HttpUtility.UrlDecode(authorFullName);
+            }
+
+            var filter = new NewsFilterDto
+            {
+                SearchTerm = searchTerm,
+                AuthorFullName = authorFullName,
+                EventId = eventId,
+                AuthorId = authorId,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _newsService.GetRejectedNewsAsync(pagination, filter);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -125,7 +266,12 @@ namespace EventService.API.Controllers
 
         [HttpGet("my-news")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetMyNews([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetMyNews(
+            [FromQuery] PaginationRequestDto pagination,
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] string? eventId = null,
+            [FromQuery] string? sortBy = "CreatedAt",
+            [FromQuery] bool sortDescending = true)
         {
             var accountId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(accountId))
@@ -138,7 +284,22 @@ namespace EventService.API.Controllers
                 return Unauthorized(new ApiResponse<string> { Flag = false, Code = 401, Message = "User not found." });
             }
             var userId = user.UserId.ToString();
-            var result = await _newsService.GetMyNewsAsync(pagination, userId);
+            
+            // URL decode parameters
+            if (!string.IsNullOrEmpty(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+
+            var filter = new NewsFilterDto
+            {
+                SearchTerm = searchTerm,
+                EventId = eventId,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _newsService.GetMyNewsAsync(pagination, userId, filter);
             if (!result.Flag)
             {
                 return StatusCode(result.Code, result);
@@ -211,17 +372,12 @@ namespace EventService.API.Controllers
         [HttpDelete("{newsId}")]
         [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<bool>>> DeleteNews(Guid newsId)
-        {
-            Console.WriteLine($"[DeleteNews] Start. NewsId: {newsId}");
-            
+        {  
             var result = await _newsService.DeleteNewsAsync(newsId);
-            Console.WriteLine($"[DeleteNews] DeleteNewsAsync result: {result.Flag}, Message: {result.Message}");
             
             if (result.Flag)
             {
-                Console.WriteLine($"[DeleteNews] Calling DeleteReportsByTargetIdAndTypeAsync for newsId: {newsId}");
                 await _newsService.DeleteReportsByTargetIdAndTypeAsync(newsId.ToString(), Data.Mongo.Entities.ReportTargetType.News);
-                Console.WriteLine($"[DeleteNews] DeleteReportsByTargetIdAndTypeAsync completed");
                 await _newsHubContext.Clients.All.SendAsync("OnNewsDeleted", newsId);
             }
             

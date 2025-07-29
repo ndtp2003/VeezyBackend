@@ -11,12 +11,12 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<NewsResponseDto>> GetNewsByIdAsync(Guid newsId);
         Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetNewsByAuthorAsync(PaginationRequestDto pagination, string authorId);
         Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetNewsByEventAsync(PaginationRequestDto pagination, string eventId);
-        Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetAllNewsAsync(PaginationRequestDto pagination);
-        Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetPendingNewsAsync(PaginationRequestDto pagination);
-        Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetRejectedNewsAsync(PaginationRequestDto pagination);
-        Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetMyNewsAsync(PaginationRequestDto pagination, string authorId);
-        Task<ApiResponse<PaginatedResponseDto<NewsResponseHomeDto>>> GetAllNewsHomeAsync(PaginationRequestDto pagination);
-        Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetAllNewsActiveAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetAllNewsAsync(PaginationRequestDto pagination, NewsFilterDto? filter = null);
+        Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetPendingNewsAsync(PaginationRequestDto pagination, NewsFilterDto? filter = null);
+        Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetRejectedNewsAsync(PaginationRequestDto pagination, NewsFilterDto? filter = null);
+        Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetMyNewsAsync(PaginationRequestDto pagination, string authorId, NewsFilterDto? filter = null);
+        Task<ApiResponse<PaginatedResponseDto<NewsResponseHomeDto>>> GetAllNewsHomeAsync(PaginationRequestDto pagination, NewsFilterDto? filter = null);
+        Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetAllNewsActiveAsync(PaginationRequestDto pagination, NewsFilterDto? filter = null);
         Task<ApiResponse<NewsResponseDto>> UpdateNewsAsync(Guid newsId, UpdateNewsDto updateNewsDto);
         Task<ApiResponse<bool>> DeleteNewsAsync(Guid newsId);
         Task<ApiResponse<NewsReportResponseDto>> ReportNewsAsync(Guid newsId, ReportNewsDto reportDto, string reporterId);

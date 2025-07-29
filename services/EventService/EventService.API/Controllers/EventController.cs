@@ -13,6 +13,7 @@ using SharedPref.Hubs;
 using Microsoft.Extensions.Logging;
 using SharedPref.Enums;
 using QRCoder.Extensions;
+using System.Web;
 
 namespace EventService.API.Controllers
 {
@@ -112,9 +113,47 @@ namespace EventService.API.Controllers
 
         [HttpGet("pending")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetPendingEvents([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetPendingEvents(
+            [FromQuery] PaginationRequestDto pagination,
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] string? createdByFullName = null,
+            [FromQuery] List<string>? categoryIds = null,
+            [FromQuery] string? location = null,
+            [FromQuery] DateTime? startFrom = null,
+            [FromQuery] DateTime? startTo = null,
+            [FromQuery] DateTime? endFrom = null,
+            [FromQuery] DateTime? endTo = null,
+            [FromQuery] string? createdBy = null,
+            [FromQuery] string? sortBy = "CreatedAt",
+            [FromQuery] bool sortDescending = true)
         {
-            var result = await _eventService.GetPendingEventsAsync(pagination);
+            // URL decode parameters
+            if (!string.IsNullOrEmpty(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+            
+            if (!string.IsNullOrEmpty(createdByFullName))
+            {
+                createdByFullName = HttpUtility.UrlDecode(createdByFullName);
+            }
+
+            var filter = new EventStatusFilterDto
+            {
+                SearchTerm = searchTerm,
+                CreatedByFullName = createdByFullName,
+                CategoryIds = categoryIds,
+                Location = location,
+                StartFrom = startFrom,
+                StartTo = startTo,
+                EndFrom = endFrom,
+                EndTo = endTo,
+                CreatedBy = createdBy,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _eventService.GetPendingEventsAsync(pagination, filter);
             return Ok(result);
         }
 
@@ -177,17 +216,93 @@ namespace EventService.API.Controllers
         }
 
         [HttpGet("approved")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetApprovedEvents([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetApprovedEvents(
+            [FromQuery] PaginationRequestDto pagination,
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] string? createdByFullName = null,
+            [FromQuery] List<string>? categoryIds = null,
+            [FromQuery] string? location = null,
+            [FromQuery] DateTime? startFrom = null,
+            [FromQuery] DateTime? startTo = null,
+            [FromQuery] DateTime? endFrom = null,
+            [FromQuery] DateTime? endTo = null,
+            [FromQuery] string? createdBy = null,
+            [FromQuery] string? sortBy = "CreatedAt",
+            [FromQuery] bool sortDescending = true)
         {
-            var result = await _eventService.GetApprovedEventsAsync(pagination);
+            // URL decode parameters
+            if (!string.IsNullOrEmpty(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+            
+            if (!string.IsNullOrEmpty(createdByFullName))
+            {
+                createdByFullName = HttpUtility.UrlDecode(createdByFullName);
+            }
+
+            var filter = new EventStatusFilterDto
+            {
+                SearchTerm = searchTerm,
+                CreatedByFullName = createdByFullName,
+                CategoryIds = categoryIds,
+                Location = location,
+                StartFrom = startFrom,
+                StartTo = startTo,
+                EndFrom = endFrom,
+                EndTo = endTo,
+                CreatedBy = createdBy,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _eventService.GetApprovedEventsAsync(pagination, filter);
             return Ok(result);
         }
 
         [HttpGet("rejected")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetRejectedEvents([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetRejectedEvents(
+            [FromQuery] PaginationRequestDto pagination,
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] string? createdByFullName = null,
+            [FromQuery] List<string>? categoryIds = null,
+            [FromQuery] string? location = null,
+            [FromQuery] DateTime? startFrom = null,
+            [FromQuery] DateTime? startTo = null,
+            [FromQuery] DateTime? endFrom = null,
+            [FromQuery] DateTime? endTo = null,
+            [FromQuery] string? createdBy = null,
+            [FromQuery] string? sortBy = "CreatedAt",
+            [FromQuery] bool sortDescending = true)
         {
-            var result = await _eventService.GetRejectedEventsAsync(pagination);
+            // URL decode parameters
+            if (!string.IsNullOrEmpty(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+            
+            if (!string.IsNullOrEmpty(createdByFullName))
+            {
+                createdByFullName = HttpUtility.UrlDecode(createdByFullName);
+            }
+
+            var filter = new EventStatusFilterDto
+            {
+                SearchTerm = searchTerm,
+                CreatedByFullName = createdByFullName,
+                CategoryIds = categoryIds,
+                Location = location,
+                StartFrom = startFrom,
+                StartTo = startTo,
+                EndFrom = endFrom,
+                EndTo = endTo,
+                CreatedBy = createdBy,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _eventService.GetRejectedEventsAsync(pagination, filter);
             return Ok(result);
         }
 
@@ -208,7 +323,7 @@ namespace EventService.API.Controllers
             [FromQuery] List<string>? categoryIds,
             [FromQuery] bool? isApproved,
             [FromQuery] bool? isActive,
-            [FromQuery] bool onlyUpcoming = true,
+            [FromQuery] bool onlyUpcoming = false,
             [FromQuery] PaginationRequestDto pagination = null)
         {
             var criteria = new EventSearchCriteria
@@ -297,9 +412,47 @@ namespace EventService.API.Controllers
 
         [HttpGet("canceled")]
         [Authorize(Roles = "Admin,EventManager")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetCanceledEvents([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetCanceledEvents(
+            [FromQuery] PaginationRequestDto pagination,
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] string? createdByFullName = null,
+            [FromQuery] List<string>? categoryIds = null,
+            [FromQuery] string? location = null,
+            [FromQuery] DateTime? startFrom = null,
+            [FromQuery] DateTime? startTo = null,
+            [FromQuery] DateTime? endFrom = null,
+            [FromQuery] DateTime? endTo = null,
+            [FromQuery] string? createdBy = null,
+            [FromQuery] string? sortBy = "CreatedAt",
+            [FromQuery] bool sortDescending = true)
         {
-            var result = await _eventService.GetCanceledEventsAsync(pagination);
+            // URL decode parameters
+            if (!string.IsNullOrEmpty(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+            
+            if (!string.IsNullOrEmpty(createdByFullName))
+            {
+                createdByFullName = HttpUtility.UrlDecode(createdByFullName);
+            }
+
+            var filter = new EventStatusFilterDto
+            {
+                SearchTerm = searchTerm,
+                CreatedByFullName = createdByFullName,
+                CategoryIds = categoryIds,
+                Location = location,
+                StartFrom = startFrom,
+                StartTo = startTo,
+                EndFrom = endFrom,
+                EndTo = endTo,
+                CreatedBy = createdBy,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _eventService.GetCanceledEventsAsync(pagination, filter);
             return Ok(result);
         }
 
@@ -684,9 +837,54 @@ namespace EventService.API.Controllers
 
         [HttpGet("home")]
         [AllowAnonymous]
-        public async Task<ActionResult<ApiResponse<List<EventResponseDto>>>> GetHomeEvents()
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetHomeEvents(
+            [FromQuery] PaginationRequestDto pagination,
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] string? createdByFullName = null,
+            [FromQuery] List<string>? categoryIds = null,
+            [FromQuery] string? location = null,
+            [FromQuery] bool onlyUpcoming = false,
+            [FromQuery] string? sortBy = "StartAt",
+            [FromQuery] bool sortDescending = false)
         {
-            var result = await _eventService.GetHomeEventsAsync();
+            // Debug logging
+            Console.WriteLine($"GetHomeEvents - searchTerm: '{searchTerm}'");
+            Console.WriteLine($"GetHomeEvents - createdByFullName: '{createdByFullName}'");
+            
+            if (!string.IsNullOrEmpty(searchTerm))
+            {
+                // URL decode searchTerm
+                var decodedTerm = HttpUtility.UrlDecode(searchTerm);
+                if (decodedTerm != searchTerm)
+                {
+                    searchTerm = decodedTerm;
+                    Console.WriteLine($"GetHomeEvents - Using decoded searchTerm: '{searchTerm}'");
+                }
+            }
+            
+            if (!string.IsNullOrEmpty(createdByFullName))
+            {
+                // URL decode createdByFullName
+                var decodedFullName = HttpUtility.UrlDecode(createdByFullName);
+                if (decodedFullName != createdByFullName)
+                {
+                    createdByFullName = decodedFullName;
+                    Console.WriteLine($"GetHomeEvents - Using decoded createdByFullName: '{createdByFullName}'");
+                }
+            }
+
+            var filter = new HomeEventsFilterDto
+            {
+                SearchTerm = searchTerm,
+                CreatedByFullName = createdByFullName,
+                CategoryIds = categoryIds,
+                Location = location,
+                OnlyUpcoming = onlyUpcoming,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _eventService.GetHomeEventsAsync(pagination, filter);
             return Ok(result);
         }
 
@@ -887,7 +1085,19 @@ namespace EventService.API.Controllers
 
         [HttpGet("completedEvents")]
         [Authorize]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetCompletedEvents([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetCompletedEvents(
+            [FromQuery] PaginationRequestDto pagination,
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] string? createdByFullName = null,
+            [FromQuery] List<string>? categoryIds = null,
+            [FromQuery] string? location = null,
+            [FromQuery] DateTime? startFrom = null,
+            [FromQuery] DateTime? startTo = null,
+            [FromQuery] DateTime? endFrom = null,
+            [FromQuery] DateTime? endTo = null,
+            [FromQuery] string? createdBy = null,
+            [FromQuery] string? sortBy = "CreatedAt",
+            [FromQuery] bool sortDescending = true)
         {
             var role = User.FindFirst(ClaimTypes.Role)?.Value;
             var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -895,9 +1105,36 @@ namespace EventService.API.Controllers
             {
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(401, "Unauthorized: Missing user id in token");
             }
+
+            // URL decode parameters
+            if (!string.IsNullOrEmpty(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+            
+            if (!string.IsNullOrEmpty(createdByFullName))
+            {
+                createdByFullName = HttpUtility.UrlDecode(createdByFullName);
+            }
+
+            var filter = new EventStatusFilterDto
+            {
+                SearchTerm = searchTerm,
+                CreatedByFullName = createdByFullName,
+                CategoryIds = categoryIds,
+                Location = location,
+                StartFrom = startFrom,
+                StartTo = startTo,
+                EndFrom = endFrom,
+                EndTo = endTo,
+                CreatedBy = createdBy,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
             if (role == "Admin")
             {
-                var result = await _eventService.GetCompletedEventsAsync(pagination);
+                var result = await _eventService.GetCompletedEventsAsync(pagination, filter);
                 return Ok(result);
             }
             else if (role == "EventManager")

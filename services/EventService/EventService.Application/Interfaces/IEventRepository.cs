@@ -1,5 +1,6 @@
 using Data.Mongo.Entities;
 using EventService.Application.DTOs.Responses;
+using EventService.Application.DTOs.Requests;
 using EventService.Application.Common;
 using EventService.Domain.Models;
 
@@ -26,16 +27,16 @@ namespace EventService.Application.Interfaces
         Task<Account?> GetAccountByAccountId(string accountId);
         Task<Category?> GetCategoryByIdAsync(Guid categoryId);
         Task<List<Event>> GetEventsByCreatorAsync(string creatorId);
-        Task<List<Event>> GetPendingEventsAsync();
+        Task<List<Event>> GetPendingEventsAsync(EventStatusFilterDto? filter = null);
         Task<Event> UpdateEventAsync(Event @event);
-        Task<List<Event>> GetApprovedEventsAsync();
-        Task<List<Event>> GetRejectedEventsAsync();
+        Task<List<Event>> GetApprovedEventsAsync(EventStatusFilterDto? filter = null);
+        Task<List<Event>> GetRejectedEventsAsync(EventStatusFilterDto? filter = null);
         Task<List<Event>> GetEventsByCategoryAsync(string categoryId);
         Task<List<Event>> SearchEventsAsync(EventSearchCriteria criteria);
         
         // New methods
         Task<List<Event>> GetAllEventsAsync();
-        Task<List<Event>> GetCanceledEventsAsync();
+        Task<List<Event>> GetCanceledEventsAsync(EventStatusFilterDto? filter = null);
         Task<List<Event>> GetEventsByAccountIdAsync(string accountId);
 
         Task<List<Event>> GetEventsByEventManagerAsync(string accountId);
@@ -86,13 +87,13 @@ namespace EventService.Application.Interfaces
         Task<Event> HideEventAsync(Guid eventId);
         Task<Event> ShowEventAsync(Guid eventId);
 
-        Task<List<Event>> GetHomeEventsAsync();
+        Task<List<Event>> GetHomeEventsAsync(HomeEventsFilterDto? filter = null);
 
         // Methods for managing sold tickets count
         Task<bool> IncrementSoldTicketsCountAsync(Guid eventId, int incrementAmount = 1);
         Task<bool> DecrementSoldTicketsCountAsync(Guid eventId, int decrementAmount = 1);
         Task<(bool CanDelete, string? ErrorMessage)> CanDeleteEventAsync(Guid eventId);
-        Task<List<Event>> GetCompletedEventsAsync();
+        Task<List<Event>> GetCompletedEventsAsync(EventStatusFilterDto? filter = null);
         Task<List<Event>> GetCompletedEventsByUserAsync(string userId);
         Task<bool> IsEnableWithdrawal(Guid eventId);
         

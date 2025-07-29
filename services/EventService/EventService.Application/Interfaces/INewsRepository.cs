@@ -1,5 +1,6 @@
 using Data.Mongo.Entities;
 using EventService.Domain.Models;
+using EventService.Application.DTOs.Requests;
 
 namespace EventService.Application.Interfaces
 {
@@ -9,10 +10,10 @@ namespace EventService.Application.Interfaces
         Task<News?> GetNewsByIdAsync(Guid newsId);
         Task<List<News>> GetNewsByEventAsync(string eventId);
         Task<List<News>> GetNewsByAuthorAsync(string authorId);
-        Task<List<News>> GetAllNewsAsync();
-        Task<List<News>> GetNewsByIsApproveAsync(NewsStatus isApprove);
-        Task<List<News>> GetAllNewsHomeAsync();
-        Task<List<News>> GetAllNewsActiveAsync();
+        Task<List<News>> GetAllNewsAsync(NewsFilterDto? filter = null);
+        Task<List<News>> GetNewsByIsApproveAsync(NewsStatus isApprove, NewsFilterDto? filter = null);
+        Task<List<News>> GetAllNewsHomeAsync(NewsFilterDto? filter = null);
+        Task<List<News>> GetAllNewsActiveAsync(NewsFilterDto? filter = null);
         Task<News> UpdateNewsAsync(News news);
         Task<bool> DeleteNewsAsync(Guid newsId);
         Task<long> DeleteNewsByEventIdAsync(string eventId);

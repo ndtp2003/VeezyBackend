@@ -183,7 +183,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var events = await _eventRepository.GetEventsByCreatorAsync(creatorId);
-                var paginatedEvents = PaginateEvents(events, pagination);
+                var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
             }
             catch (Exception ex)
@@ -220,7 +220,7 @@ namespace EventService.Infrastructure.Services
                     }
                 }
 
-                var paginatedEvents = PaginateEvents(events, pagination);
+                var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
             }
             catch (Exception ex)
@@ -229,12 +229,12 @@ namespace EventService.Infrastructure.Services
             }
         }
 
-        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetPendingEventsAsync(PaginationRequestDto pagination)
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetPendingEventsAsync(PaginationRequestDto pagination, EventStatusFilterDto? filter = null)
         {
             try
             {
-                var events = await _eventRepository.GetPendingEventsAsync();
-                var paginatedEvents = PaginateEvents(events, pagination);
+                var events = await _eventRepository.GetPendingEventsAsync(filter);
+                var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
             }
             catch (Exception ex)
@@ -727,11 +727,11 @@ namespace EventService.Infrastructure.Services
             }
         }
 
-        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetApprovedEventsAsync(PaginationRequestDto pagination)
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetApprovedEventsAsync(PaginationRequestDto pagination, EventStatusFilterDto? filter = null)
         {
             try
             {
-                var events = await _eventRepository.GetApprovedEventsAsync();
+                var events = await _eventRepository.GetApprovedEventsAsync(filter);
                 var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
             }
@@ -741,11 +741,11 @@ namespace EventService.Infrastructure.Services
             }
         }
 
-        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetRejectedEventsAsync(PaginationRequestDto pagination)
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetRejectedEventsAsync(PaginationRequestDto pagination, EventStatusFilterDto? filter = null)
         {
             try
             {
-                var events = await _eventRepository.GetRejectedEventsAsync();
+                var events = await _eventRepository.GetRejectedEventsAsync(filter);
                 var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
             }
@@ -760,7 +760,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var events = await _eventRepository.GetEventsByCategoryAsync(categoryId);
-                var paginatedEvents = PaginateEvents(events, pagination);
+                var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
             }
             catch (Exception ex)
@@ -774,7 +774,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var events = await _eventRepository.SearchEventsAsync(criteria);
-                var paginatedEvents = PaginateEvents(events, pagination);
+                var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
             }
             catch (Exception ex)
@@ -788,7 +788,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var events = await _eventRepository.GetAllEventsAsync();
-                var paginatedEvents = PaginateEvents(events, pagination);
+                var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
             }
             catch (Exception ex)
@@ -797,11 +797,11 @@ namespace EventService.Infrastructure.Services
             }
         }
 
-        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetCanceledEventsAsync(PaginationRequestDto pagination)
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetCanceledEventsAsync(PaginationRequestDto pagination, EventStatusFilterDto? filter = null)
         {
             try
             {
-                var events = await _eventRepository.GetCanceledEventsAsync();
+                var events = await _eventRepository.GetCanceledEventsAsync(filter);
                 var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
             }
@@ -816,7 +816,7 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var events = await _eventRepository.GetEventsByAccountIdAsync(accountId);
-                var paginatedEvents = PaginateEvents(events, pagination);
+                var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
             }
             catch (Exception ex)
@@ -1108,6 +1108,7 @@ namespace EventService.Infrastructure.Services
                 Items = paginatedItems,
                 TotalItems = totalItems,
                 TotalPages = totalPages,
+                PageSize = pagination.PageSize,
                 CurrentPage = currentPage,
                 HasNextPage = currentPage < totalPages,
                 HasPreviousPage = currentPage > 1
@@ -2031,11 +2032,19 @@ namespace EventService.Infrastructure.Services
             }
         }
 
-        public async Task<ApiResponse<List<EventResponseDto>>> GetHomeEventsAsync()
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetHomeEventsAsync(PaginationRequestDto pagination, HomeEventsFilterDto? filter = null)
         {
-            var events = await _eventRepository.GetHomeEventsAsync();
-            var eventDtos = events.Select(EventMappingProfile.MapToResponseDto).ToList();
-            return ApiResponse<List<EventResponseDto>>.Success(eventDtos);
+            try
+            {
+                var events = await _eventRepository.GetHomeEventsAsync(filter);
+                var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error occurred while getting home events with filter");
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while retrieving home events.");
+            }
         }
 
         public async Task<ApiResponse<bool>> IncrementSoldTicketsCountAsync(Guid eventId, int incrementAmount = 1)
@@ -2207,11 +2216,11 @@ namespace EventService.Infrastructure.Services
             return ApiResponse<CollaboratorStaticDto>.Success(dto);
         }
 
-        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetCompletedEventsAsync(PaginationRequestDto pagination)
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetCompletedEventsAsync(PaginationRequestDto pagination, EventStatusFilterDto? filter = null)
         {
             try
             {
-                var events = await _eventRepository.GetCompletedEventsAsync();
+                var events = await _eventRepository.GetCompletedEventsAsync(filter);
                 var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
             }

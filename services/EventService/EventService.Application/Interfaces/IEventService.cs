@@ -12,17 +12,17 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<EventResponseDto>> GetEventByIdAsync(Guid eventId);
         Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetEventsByCreatorAsync(string creatorId, PaginationRequestDto pagination);
         Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetManagedEventsAsync(string managerId, PaginationRequestDto pagination);
-        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetPendingEventsAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetPendingEventsAsync(PaginationRequestDto pagination, EventStatusFilterDto? filter = null);
         Task<ApiResponse<EventResponseDto>> ApproveEventAsync(Guid eventId, ApproveEventDto approveEventDto, string adminId);
         Task<ApiResponse<bool>> CancelEventAsync(Guid eventId, string userId);
-        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetApprovedEventsAsync(PaginationRequestDto pagination);
-        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetRejectedEventsAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetApprovedEventsAsync(PaginationRequestDto pagination, EventStatusFilterDto? filter = null);
+        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetRejectedEventsAsync(PaginationRequestDto pagination, EventStatusFilterDto? filter = null);
         Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetEventsByCategoryAsync(string categoryId, PaginationRequestDto pagination);
         Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> SearchEventsAsync(EventSearchCriteria criteria, PaginationRequestDto pagination);
         
         // New methods
         Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetAllEventsAsync(PaginationRequestDto pagination);
-        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetCanceledEventsAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetCanceledEventsAsync(PaginationRequestDto pagination, EventStatusFilterDto? filter = null);
         Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetEventsByAccountIdAsync(string accountId, PaginationRequestDto pagination);
         Task<ApiResponse<EventResponseDto>> UpdateEventAsync(Guid eventId, UpdateEventDto updateEventDto, string userId);
 
@@ -80,7 +80,7 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<EventResponseDto>> HideEventAsync(Guid eventId, string userId);
         Task<ApiResponse<EventResponseDto>> ShowEventAsync(Guid eventId, string userId);
 
-        Task<ApiResponse<List<EventResponseDto>>> GetHomeEventsAsync();
+        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetHomeEventsAsync(PaginationRequestDto pagination, HomeEventsFilterDto? filter = null);
 
         // Methods for managing sold tickets count
         Task<ApiResponse<bool>> IncrementSoldTicketsCountAsync(Guid eventId, int incrementAmount = 1);
@@ -89,7 +89,7 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<PaginatedResponseDto<CommentResponseDto>>> GetCommentsByPaginateAsync(PaginationRequestDto pagination);
         Task<ApiResponse<PaginatedResponseDto<CommentResponseDto>>> GetCommentsByEventPaginateAsync(Guid eventId, PaginationRequestDto pagination);
         Task<ApiResponse<CollaboratorStaticDto>> GetCollaboratorStaticAsync(string userId);
-        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetCompletedEventsAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetCompletedEventsAsync(PaginationRequestDto pagination, EventStatusFilterDto? filter = null);
         Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetCompletedEventsByUserAsync(string userId, PaginationRequestDto pagination);
         
         // NEW: Global search method for both Event and News
