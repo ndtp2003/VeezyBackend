@@ -1,5 +1,6 @@
 using Data.Mongo.Entities;
 using IdentityService.Application.DTOs.Requests;
+using IdentityService.Application.DTOs.Responses;
 using IdentityService.Application.Common;
 using IdentityService.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -9,7 +10,7 @@ using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using Microsoft.AspNetCore.SignalR;
 using SharedPref.Hubs;
-
+using System.Web;
 
 namespace IdentityService.API.Controllers
 {
@@ -27,11 +28,124 @@ namespace IdentityService.API.Controllers
             _hubContext = hubContext;
         }
 
+        //[HttpGet]
+        //[Authorize(Roles = "Admin")]
+        //public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllUsers([FromQuery] PaginationRequestDto request)
+        //{
+        //    var result = await _userService.GetAllUsersAsync(request.Page, request.PageSize);
+        //    if (result.Flag)
+        //        await _hubContext.Clients.All.SendAsync("UserListFetched", result.Data);
+        //    if (!result.Flag)
+        //    {
+        //        return StatusCode(result.Code, result);
+        //    }
+        //    return Ok(result);
+        //}
+
+        //[HttpGet("admins")]
+        //[Authorize(Roles = "Admin")]
+        //public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllAdmins([FromQuery] PaginationRequestDto request)
+        //{
+        //    var result = await _userService.GetAllAdminUsersAsync(request.Page, request.PageSize);
+        //    if (result.Flag)
+        //        await _hubContext.Clients.All.SendAsync("AdminListFetched", result.Data);
+        //    if (!result.Flag)
+        //    {
+        //        return StatusCode(result.Code, result);
+        //    }
+        //    return Ok(result);
+        //}
+
+        //[HttpGet("customers")]
+        //[Authorize(Roles = "Admin")]
+        //public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllCustomers([FromQuery] PaginationRequestDto request)
+        //{
+        //    var result = await _userService.GetAllCustomerUsersAsync(request.Page, request.PageSize);
+        //    if (result.Flag)
+        //        await _hubContext.Clients.All.SendAsync("CustomerListFetched", result.Data);
+        //    if (!result.Flag)
+        //    {
+        //        return StatusCode(result.Code, result);
+        //    }
+        //    return Ok(result);
+        //}
+
+        //[HttpGet("event-managers")]
+        //[Authorize(Roles = "Admin")]
+        //public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllEventManagers([FromQuery] PaginationRequestDto request)
+        //{
+        //    var result = await _userService.GetUsersByRoleAsync(Role.EventManager, request.Page, request.PageSize);
+        //    if (result.Flag)
+        //        await _hubContext.Clients.All.SendAsync("EventManagerListFetched", result.Data);
+        //    if (!result.Flag)
+        //    {
+        //        return StatusCode(result.Code, result);
+        //    }
+        //    return Ok(result);
+        //}
+
+        //[HttpGet("collaborators")]
+        //[Authorize(Roles = "Admin")]
+        //public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllCollaborators([FromQuery] PaginationRequestDto request)
+        //{
+        //    var result = await _userService.GetUsersByRoleAsync(Role.Collaborator, request.Page, request.PageSize);
+        //    if (result.Flag)
+        //        await _hubContext.Clients.All.SendAsync("CollaboratorListFetched", result.Data);
+        //    if (!result.Flag)
+        //    {
+        //        return StatusCode(result.Code, result);
+        //    }
+        //    return Ok(result);
+        //}
+
+        //[HttpGet("inactive")]
+        //[Authorize(Roles = "Admin")]
+        //public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllInactiveUsers([FromQuery] PaginationRequestDto request)
+        //{
+        //    var result = await _userService.GetAllInactiveUsersAsync(request.Page, request.PageSize);
+        //    if (result.Flag)
+        //        await _hubContext.Clients.All.SendAsync("InactiveUserListFetched", result.Data);
+        //    if (!result.Flag)
+        //    {
+        //        return StatusCode(result.Code, result);
+        //    }
+        //    return Ok(result);
+        //}
+
+        // New comprehensive search endpoints with UserAccountFilterDto
         [HttpGet]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllUsers([FromQuery] PaginationRequestDto request)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>>> GetAllUsers(
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] string? role = null,
+            [FromQuery] bool? isActive = null,
+            [FromQuery] bool? isOnline = null,
+            [FromQuery] bool? isEmailVerified = null,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDescending = true)
         {
-            var result = await _userService.GetAllUsersAsync(request.Page, request.PageSize);
+            // URL decode search term
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+
+            var filter = new UserAccountFilterDto
+            {
+                SearchTerm = searchTerm,
+                Role = role,
+                IsActive = isActive,
+                IsOnline = isOnline,
+                IsEmailVerified = isEmailVerified,
+                Page = page,
+                PageSize = pageSize,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _userService.GetUsersWithAccountFilterAsync(filter);
             if (result.Flag)
                 await _hubContext.Clients.All.SendAsync("UserListFetched", result.Data);
             if (!result.Flag)
@@ -43,9 +157,36 @@ namespace IdentityService.API.Controllers
 
         [HttpGet("admins")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllAdmins([FromQuery] PaginationRequestDto request)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>>> GetAllAdmins(
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] bool? isActive = null,
+            [FromQuery] bool? isOnline = null,
+            [FromQuery] bool? isEmailVerified = null,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDescending = true)
         {
-            var result = await _userService.GetAllAdminUsersAsync(request.Page, request.PageSize);
+            // URL decode search term
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+
+            var filter = new UserAccountFilterDto
+            {
+                SearchTerm = searchTerm,
+                Role = "Admin", // Fixed role for admin search
+                IsActive = isActive,
+                IsOnline = isOnline,
+                IsEmailVerified = isEmailVerified,
+                Page = page,
+                PageSize = pageSize,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _userService.GetAllAdminsWithFilterAsync(filter);
             if (result.Flag)
                 await _hubContext.Clients.All.SendAsync("AdminListFetched", result.Data);
             if (!result.Flag)
@@ -57,9 +198,36 @@ namespace IdentityService.API.Controllers
 
         [HttpGet("customers")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllCustomers([FromQuery] PaginationRequestDto request)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>>> GetAllCustomers(
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] bool? isActive = null,
+            [FromQuery] bool? isOnline = null,
+            [FromQuery] bool? isEmailVerified = null,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDescending = true)
         {
-            var result = await _userService.GetAllCustomerUsersAsync(request.Page, request.PageSize);
+            // URL decode search term
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+
+            var filter = new UserAccountFilterDto
+            {
+                SearchTerm = searchTerm,
+                Role = "Customer", // Fixed role for customer search
+                IsActive = isActive,
+                IsOnline = isOnline,
+                IsEmailVerified = isEmailVerified,
+                Page = page,
+                PageSize = pageSize,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _userService.GetAllCustomersWithFilterAsync(filter);
             if (result.Flag)
                 await _hubContext.Clients.All.SendAsync("CustomerListFetched", result.Data);
             if (!result.Flag)
@@ -69,25 +237,38 @@ namespace IdentityService.API.Controllers
             return Ok(result);
         }
 
-        [HttpGet("event-managers")]
-        [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllEventManagers([FromQuery] PaginationRequestDto request)
-        {
-            var result = await _userService.GetUsersByRoleAsync(Role.EventManager, request.Page, request.PageSize);
-            if (result.Flag)
-                await _hubContext.Clients.All.SendAsync("EventManagerListFetched", result.Data);
-            if (!result.Flag)
-            {
-                return StatusCode(result.Code, result);
-            }
-            return Ok(result);
-        }
-
         [HttpGet("collaborators")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllCollaborators([FromQuery] PaginationRequestDto request)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>>> GetAllCollaborators(
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] bool? isActive = null,
+            [FromQuery] bool? isOnline = null,
+            [FromQuery] bool? isEmailVerified = null,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDescending = true)
         {
-            var result = await _userService.GetUsersByRoleAsync(Role.Collaborator, request.Page, request.PageSize);
+            // URL decode search term
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+
+            var filter = new UserAccountFilterDto
+            {
+                SearchTerm = searchTerm,
+                Role = "Collaborator", // Fixed role for collaborator search
+                IsActive = isActive,
+                IsOnline = isOnline,
+                IsEmailVerified = isEmailVerified,
+                Page = page,
+                PageSize = pageSize,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _userService.GetAllCollaboratorsWithFilterAsync(filter);
             if (result.Flag)
                 await _hubContext.Clients.All.SendAsync("CollaboratorListFetched", result.Data);
             if (!result.Flag)
@@ -97,11 +278,79 @@ namespace IdentityService.API.Controllers
             return Ok(result);
         }
 
+        [HttpGet("event-managers")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>>> GetAllEventManagers(
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] bool? isActive = null,
+            [FromQuery] bool? isOnline = null,
+            [FromQuery] bool? isEmailVerified = null,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDescending = true)
+        {
+            // URL decode search term
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+
+            var filter = new UserAccountFilterDto
+            {
+                SearchTerm = searchTerm,
+                Role = "EventManager", // Fixed role for collaborator search
+                IsActive = isActive,
+                IsOnline = isOnline,
+                IsEmailVerified = isEmailVerified,
+                Page = page,
+                PageSize = pageSize,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _userService.GetAllEventManagersWithFilterAsync(filter);
+            if (result.Flag)
+                await _hubContext.Clients.All.SendAsync("EventManagerListFetched", result.Data);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
         [HttpGet("inactive")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<User>>>> GetAllInactiveUsers([FromQuery] PaginationRequestDto request)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>>> GetAllInactiveUsers(
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] string? role = null,
+            [FromQuery] bool? isOnline = null,
+            [FromQuery] bool? isEmailVerified = null,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDescending = true)
         {
-            var result = await _userService.GetAllInactiveUsersAsync(request.Page, request.PageSize);
+            // URL decode search term
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+
+            var filter = new UserAccountFilterDto
+            {
+                SearchTerm = searchTerm,
+                Role = role,
+                IsActive = false, // Fixed to inactive for inactive user search
+                IsOnline = isOnline,
+                IsEmailVerified = isEmailVerified,
+                Page = page,
+                PageSize = pageSize,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _userService.GetAllInactiveUsersWithFilterAsync(filter);
             if (result.Flag)
                 await _hubContext.Clients.All.SendAsync("InactiveUserListFetched", result.Data);
             if (!result.Flag)
@@ -157,8 +406,6 @@ namespace IdentityService.API.Controllers
             }
             return Ok(result);
         }
-
-
 
         [HttpGet("{userId}/config")]
         public async Task<ActionResult<ApiResponse<UserConfigDto>>> GetUserConfig(Guid userId)

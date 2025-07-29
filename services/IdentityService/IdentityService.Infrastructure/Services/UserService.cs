@@ -1,12 +1,15 @@
 using Data.Mongo;
 using Data.Mongo.Entities;
 using IdentityService.Application.DTOs.Requests;
+using IdentityService.Application.DTOs.Responses;
 using IdentityService.Application.Common;
 using IdentityService.Application.Interfaces;
 using MongoDB.Driver;
 using SharedPref.Enums;
 using Microsoft.AspNetCore.Http;
 using Data.Postgre;
+using IdentityService.Application.Mappings;
+using IdentityService.Infrastructure.Repositories;
 
 namespace IdentityService.Infrastructure.Services
 {
@@ -14,11 +17,13 @@ namespace IdentityService.Infrastructure.Services
     {
         private readonly IUserRepository _userRepository;
         private readonly SupabaseStorageService _supabaseStorage;
+        private readonly IAccountRepository _accountRepository;
 
-        public UserService(IUserRepository userRepository, SupabaseStorageService supabaseStorage)
+        public UserService(IUserRepository userRepository, SupabaseStorageService supabaseStorage, IAccountRepository accountRepository)
         {
             _userRepository = userRepository;
             _supabaseStorage = supabaseStorage;
+            _accountRepository = accountRepository;
         }
 
         public async Task<ApiResponse<User>> GetUserByIdAsync(Guid userId)
@@ -318,6 +323,94 @@ namespace IdentityService.Infrastructure.Services
             catch (Exception ex)
             {
                 return ApiResponse<string>.Fail(500, "An error occurred while retrieving user avatar.");
+            }
+        }
+        
+        // New comprehensive search methods
+        public async Task<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>> GetUsersWithAccountFilterAsync(UserAccountFilterDto filter)
+        {
+            try
+            {
+                var result = await _userRepository.GetUsersWithAccountFilterAsync(filter);
+                return ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>.Fail(500, $"Error retrieving users with filter: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>> GetAllAdminsWithFilterAsync(UserAccountFilterDto filter)
+        {
+            try
+            {
+                // Set role filter to Admin
+                filter.Role = Role.Admin.ToString();
+                var result = await _userRepository.GetUsersWithAccountFilterAsync(filter);
+                return ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>.Fail(500, $"Error retrieving admin users with filter: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>> GetAllCustomersWithFilterAsync(UserAccountFilterDto filter)
+        {
+            try
+            {
+                // Set role filter to Customer
+                filter.Role = Role.Customer.ToString();
+                var result = await _userRepository.GetUsersWithAccountFilterAsync(filter);
+                return ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>.Fail(500, $"Error retrieving customer users with filter: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>> GetAllCollaboratorsWithFilterAsync(UserAccountFilterDto filter)
+        {
+            try
+            {
+                // Set role filter to Collaborator
+                filter.Role = Role.Collaborator.ToString();
+                var result = await _userRepository.GetUsersWithAccountFilterAsync(filter);
+                return ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>.Fail(500, $"Error retrieving collaborator users with filter: {ex.Message}");
+            }
+        }
+        public async Task<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>> GetAllEventManagersWithFilterAsync(UserAccountFilterDto filter)
+        {
+            try
+            {
+                // Set role filter to Collaborator
+                filter.Role = Role.EventManager.ToString();
+                var result = await _userRepository.GetUsersWithAccountFilterAsync(filter);
+                return ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>.Fail(500, $"Error retrieving collaborator users with filter: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>> GetAllInactiveUsersWithFilterAsync(UserAccountFilterDto filter)
+        {
+            try
+            {
+                // Set IsActive filter to false
+                filter.IsActive = false;
+                var result = await _userRepository.GetUsersWithAccountFilterAsync(filter);
+                return ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>.Fail(500, $"Error retrieving inactive users with filter: {ex.Message}");
             }
         }
     }

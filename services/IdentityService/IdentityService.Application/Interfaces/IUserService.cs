@@ -1,5 +1,6 @@
 using Data.Mongo.Entities;
 using IdentityService.Application.DTOs.Requests;
+using IdentityService.Application.DTOs.Responses;
 using IdentityService.Application.Common;
 using SharedPref.Enums;
 using Microsoft.AspNetCore.Http;
@@ -21,5 +22,13 @@ namespace IdentityService.Application.Interfaces
         Task<ApiResponse<bool>> UpdateUserConfigAsync(Guid userId, UserConfigDto configDto);
         Task<ApiResponse<string>> UpdateAvatarUrlAsync(Guid userId, IFormFile avatarFile);
         Task<ApiResponse<string>> GetUserAvatarUrlAsync(Guid userId);
+        
+        // New comprehensive search methods
+        Task<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>> GetUsersWithAccountFilterAsync(UserAccountFilterDto filter);
+        Task<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>> GetAllAdminsWithFilterAsync(UserAccountFilterDto filter);
+        Task<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>> GetAllCustomersWithFilterAsync(UserAccountFilterDto filter);
+        Task<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>> GetAllEventManagersWithFilterAsync(UserAccountFilterDto filter);
+        Task<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>> GetAllCollaboratorsWithFilterAsync(UserAccountFilterDto filter);
+        Task<ApiResponse<PaginatedResponseDto<UserAccountResponseDto>>> GetAllInactiveUsersWithFilterAsync(UserAccountFilterDto filter);
     }
 } 

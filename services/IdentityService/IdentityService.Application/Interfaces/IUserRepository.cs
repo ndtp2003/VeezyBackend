@@ -1,4 +1,6 @@
 using Data.Mongo.Entities;
+using IdentityService.Application.DTOs.Requests;
+using IdentityService.Application.DTOs.Responses;
 using IdentityService.Application.Common;
 using SharedPref.Enums;
 using MongoDB.Driver;
@@ -27,5 +29,11 @@ namespace IdentityService.Application.Interfaces
         Task<UserConfig?> GetUserConfigAsync(Guid userId);
         Task<bool> UpdateUserConfigAsync(Guid userId, UpdateDefinition<UserConfig> update);
         Task CreateUserConfigAsync(UserConfig userConfig);
+
+        // New methods with filtering and account info
+        Task<PaginatedResponseDto<UserWithAccountResponseDto>> GetUsersWithAccountInfoAsync(FilterDefinition<User> userFilter, FilterDefinition<Account> accountFilter, int page, int pageSize, string? sortBy = null, bool sortDescending = true);
+        
+        // New comprehensive search method
+        Task<PaginatedResponseDto<UserAccountResponseDto>> GetUsersWithAccountFilterAsync(UserAccountFilterDto filter);
     }
 } 
