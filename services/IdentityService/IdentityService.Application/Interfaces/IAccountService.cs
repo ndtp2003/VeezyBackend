@@ -10,6 +10,8 @@ namespace IdentityService.Application.Interfaces
         Task<ApiResponse<AuthResponseDto>> RegisterWithFaceAsync(RegisterAccountWithFaceDto registerDto);
         Task<ApiResponse<AuthResponseDto>> LoginAsync(LoginAccountDto loginDto);
         Task<ApiResponse<AuthResponseDto>> LoginByFaceIdAsync(string userId, string? deviceInfo = null, string? ipAddress = null, string? location = null);
+        Task<ApiResponse<AuthResponseDto>> LoginMobileAsync(LoginAccountDto loginDto);
+        Task<ApiResponse<AuthResponseDto>> LoginByFaceIdMobileAsync(string userId, string? deviceInfo = null, string? ipAddress = null, string? location = null);
         Task<ApiResponse<AccountResponseDto>> GetAccountByIdAsync(Guid accountId);
         Task<ApiResponse<AccountResponseDto>> UpdateAccountAsync(Guid accountId, UpdateProfileDto updateDto);
         Task<ApiResponse<bool>> UpdateFaceAsync(UpdateFaceDto updateDto);
