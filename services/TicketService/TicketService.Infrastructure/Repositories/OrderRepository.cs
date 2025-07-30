@@ -1,7 +1,9 @@
 using Data.Mongo;
 using Data.Mongo.Entities;
 using MongoDB.Driver;
+using MongoDB.Bson;
 using SharedPref.Enums;
+using TicketService.Application.Common;
 using TicketService.Application.DTOs.Responses;
 using TicketService.Domain.Interfaces;
 using TicketService.Domain.Models;
@@ -268,5 +270,162 @@ public class OrderRepository : IOrderRepository
     {
         var user = await _users.Find(u => u.AccountId == accountId.ToString()).FirstOrDefaultAsync();
         return user?.UserId.ToString() ?? string.Empty;
+    }
+
+    // ✅ NEW: Method with filtering and search
+    public async Task<PaginatedResponseModel<TicketOrder>> GetOrdersWithFilterAsync(OrderFilterModel filter)
+    {
+        var builder = Builders<TicketOrder>.Filter;
+        var filterDefinition = builder.Empty;
+        
+        // Search term filter - search by OrderId, User fullName, Event eventName
+        if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
+        {
+            // Use aggregation pipeline for complex search
+            var pipeline = new BsonDocument[]
+            {
+                new BsonDocument("$lookup", new BsonDocument
+                {
+                    { "from", "Users" },
+                    { "localField", "customerId" },
+                    { "foreignField", "_id" },
+                    { "as", "user" }
+                }),
+                new BsonDocument("$unwind", new BsonDocument
+                {
+                    { "path", "$user" },
+                    { "preserveNullAndEmptyArrays", true }
+                }),
+                new BsonDocument("$lookup", new BsonDocument
+                {
+                    { "from", "Events" },
+                    { "localField", "eventId" },
+                    { "foreignField", "_id" },
+                    { "as", "event" }
+                }),
+                new BsonDocument("$unwind", new BsonDocument
+                {
+                    { "path", "$event" },
+                    { "preserveNullAndEmptyArrays", true }
+                }),
+                new BsonDocument("$addFields", new BsonDocument
+                {
+                    { "userName", new BsonDocument("$ifNull", new BsonArray { "$user.fullName", "" }) },
+                    { "eventName", new BsonDocument("$ifNull", new BsonArray { "$event.eventName", "" }) }
+                }),
+                new BsonDocument("$match", new BsonDocument
+                {
+                    { "$or", new BsonArray
+                    {
+                        new BsonDocument("orderId", new BsonRegularExpression(filter.SearchTerm, "i")),
+                        new BsonDocument("userName", new BsonDocument("$regex", ".*" + filter.SearchTerm + ".*").Add("$options", "i")),
+                        new BsonDocument("eventName", new BsonDocument("$regex", ".*" + filter.SearchTerm + ".*").Add("$options", "i"))
+                    }}
+                })
+            };
+
+            // Use BsonDocument instead of TicketOrder to avoid mapping conflicts
+            var searchResults = await _orders.Aggregate<BsonDocument>(pipeline).ToListAsync();
+            var orderIds = searchResults.Select(doc => doc["_id"].AsString).ToList();
+            
+            if (orderIds.Any())
+            {
+                filterDefinition = builder.In(o => o.OrderId, orderIds);
+            }
+            else
+            {
+                // No search results found
+                return new PaginatedResponseModel<TicketOrder>
+                {
+                    Items = new List<TicketOrder>(),
+                    TotalItems = 0,
+                    TotalPages = 0,
+                    CurrentPage = filter.Page,
+                    HasNextPage = false,
+                    HasPreviousPage = false
+                };
+            }
+        }
+        
+        // Customer ID filter
+        if (!string.IsNullOrWhiteSpace(filter.CustomerId))
+        {
+            filterDefinition = builder.And(filterDefinition, builder.Eq(o => o.CustomerId, filter.CustomerId));
+        }
+        
+        // Event ID filter
+        if (!string.IsNullOrWhiteSpace(filter.EventId))
+        {
+            filterDefinition = builder.And(filterDefinition, builder.Eq(o => o.EventId, filter.EventId));
+        }
+        
+        // Order status filter
+        if (filter.OrderStatus.HasValue)
+        {
+            filterDefinition = builder.And(filterDefinition, builder.Eq(o => o.OrderStatus, filter.OrderStatus.Value));
+        }
+        
+        // Amount range filter
+        if (filter.MinAmount.HasValue)
+        {
+            filterDefinition = builder.And(filterDefinition, builder.Gte(o => o.TotalAmount, filter.MinAmount.Value));
+        }
+        
+        if (filter.MaxAmount.HasValue)
+        {
+            filterDefinition = builder.And(filterDefinition, builder.Lte(o => o.TotalAmount, filter.MaxAmount.Value));
+        }
+        
+        // Discount code filter
+        if (!string.IsNullOrWhiteSpace(filter.DiscountCode))
+        {
+            filterDefinition = builder.And(filterDefinition, builder.Eq(o => o.DiscountCode, filter.DiscountCode));
+        }
+        
+        // Count total documents for pagination
+        var totalItems = await _orders.CountDocumentsAsync(filterDefinition);
+        var totalPages = (int)Math.Ceiling(totalItems / (double)filter.PageSize);
+        var skip = (filter.Page - 1) * filter.PageSize;
+        
+        // Build sort definition
+        var sortDefinition = filter.SortBy?.ToLower() switch
+        {
+            "orderid" => filter.SortDescending ? Builders<TicketOrder>.Sort.Descending(o => o.OrderId) : Builders<TicketOrder>.Sort.Ascending(o => o.OrderId),
+            "customerid" => filter.SortDescending ? Builders<TicketOrder>.Sort.Descending(o => o.CustomerId) : Builders<TicketOrder>.Sort.Ascending(o => o.CustomerId),
+            "eventid" => filter.SortDescending ? Builders<TicketOrder>.Sort.Descending(o => o.EventId) : Builders<TicketOrder>.Sort.Ascending(o => o.EventId),
+            "totalamount" => filter.SortDescending ? Builders<TicketOrder>.Sort.Descending(o => o.TotalAmount) : Builders<TicketOrder>.Sort.Ascending(o => o.TotalAmount),
+            "orderstatus" => filter.SortDescending ? Builders<TicketOrder>.Sort.Descending(o => o.OrderStatus) : Builders<TicketOrder>.Sort.Ascending(o => o.OrderStatus),
+            "holduntil" => filter.SortDescending ? Builders<TicketOrder>.Sort.Descending(o => o.HoldUntil) : Builders<TicketOrder>.Sort.Ascending(o => o.HoldUntil),
+            "paidat" => filter.SortDescending ? Builders<TicketOrder>.Sort.Descending(o => o.PaidAt) : Builders<TicketOrder>.Sort.Ascending(o => o.PaidAt),
+            "createdat" => filter.SortDescending ? Builders<TicketOrder>.Sort.Descending(o => o.CreatedAt) : Builders<TicketOrder>.Sort.Ascending(o => o.CreatedAt),
+            _ => Builders<TicketOrder>.Sort.Combine(
+                // Priority 1: Completed orders first (Paid status = enum lớn nhất)
+                Builders<TicketOrder>.Sort.Descending(o => o.OrderStatus),
+                // Priority 2: Then by CreatedAt (newest first)
+                Builders<TicketOrder>.Sort.Descending(o => o.CreatedAt),
+                // Priority 3: Then by PaidAt (newest first)
+                Builders<TicketOrder>.Sort.Descending(o => o.PaidAt),
+                // Priority 4: Then by TotalAmount (highest first)
+                Builders<TicketOrder>.Sort.Descending(o => o.TotalAmount)
+            )
+        };
+        
+        // Execute query with pagination and sorting
+        var orders = await _orders
+            .Find(filterDefinition)
+            .Sort(sortDefinition)
+            .Skip(skip)
+            .Limit(filter.PageSize)
+            .ToListAsync();
+        
+        return new PaginatedResponseModel<TicketOrder>
+        {
+            Items = orders,
+            TotalItems = (int)totalItems,
+            TotalPages = totalPages,
+            CurrentPage = filter.Page,
+            HasNextPage = filter.Page < totalPages,
+            HasPreviousPage = filter.Page > 1
+        };
     }
 } 

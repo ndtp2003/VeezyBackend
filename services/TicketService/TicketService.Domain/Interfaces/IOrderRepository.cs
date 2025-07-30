@@ -12,6 +12,7 @@ public interface IOrderRepository
     Task<List<Payment>> GetAllPaymentAsync(int pageNumber, int pageSize);
     Task<List<TicketOrder>> GetByCustomerIdAsync(string customerId, int pageNumber, int pageSize);
     Task<List<TicketOrder>> GetByEventIdAsync(string eventId, int pageNumber, int pageSize);
+    Task<PaginatedResponseModel<TicketOrder>> GetOrdersWithFilterAsync(OrderFilterModel filter);
     Task<TicketOrder> CreateAsync(TicketOrder order);
     Task<TicketOrder> UpdateAsync(TicketOrder order);
     Task<DiscountCode> UpdateDiscountAsync(DiscountCode discount);

@@ -8,7 +8,7 @@
         Refunded = 3,
         Expired = 4,
         Orther = 5,
-        PaymentSuccessButTicketFailed = 6, // ✅ NEW: Critical status cho rollback mechanism
-        Failed = 7 // ✅ NEW: General failed status
+        PaymentSuccessButTicketFailed = 6,
+        Failed = 7
     }
 }

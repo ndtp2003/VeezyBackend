@@ -9,6 +9,8 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using Microsoft.AspNetCore.SignalR;
 using SharedPref.Hubs;
+using SharedPref.Enums;
+using System.Web;
 //using static TicketService.Application.DTOs.Responses.AIResponseHelper;
 
 namespace TicketService.API.Controllers;
@@ -33,9 +35,62 @@ public class OrderController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ApiResponse<PaginatedResponseDto<OrderResponse>>> GetAll([FromQuery] PaginationRequestDto pagination)
+    public async Task<ApiResponse<PaginatedResponseDto<OrderResponse>>> GetAll(
+        [FromQuery] string? searchTerm,
+        [FromQuery] string? customerId,
+        [FromQuery] string? eventId,
+        [FromQuery] string? orderStatus,
+        [FromQuery] decimal? minAmount,
+        [FromQuery] decimal? maxAmount,
+        [FromQuery] string? discountCode,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? sortBy = null,
+        [FromQuery] bool sortDescending = true)
     {
-        return await _orderService.GetAllAsync(pagination);
+        try
+        {
+            // URL decode search term
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+
+            // Parse order status
+            TicketOrderStatus? status = null;
+            if (!string.IsNullOrWhiteSpace(orderStatus) && Enum.TryParse<TicketOrderStatus>(orderStatus, out var parsedStatus))
+            {
+                status = parsedStatus;
+            }
+
+            var filter = new OrderFilterDto
+            {
+                SearchTerm = searchTerm,
+                CustomerId = customerId,
+                EventId = eventId,
+                OrderStatus = status,
+                MinAmount = minAmount,
+                MaxAmount = maxAmount,
+                DiscountCode = discountCode,
+                Page = page,
+                PageSize = pageSize,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _orderService.GetOrdersWithFilterAsync(filter);
+            
+            if (result.Success)
+            {
+                await _hubContext.Clients.All.SendAsync("OrderListFetched", result.Data);
+            }
+            
+            return result;
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<PaginatedResponseDto<OrderResponse>>.Fail($"An error occurred while retrieving orders: {ex.Message}");
+        }
     }
 
     [HttpGet("customer/{customerId}")]

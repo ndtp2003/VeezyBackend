@@ -9,6 +9,7 @@ using TicketService.Application.DTOs.Responses;
 using TicketService.Application.Interfaces;
 using TicketService.Domain.Interfaces;
 using Microsoft.Extensions.Logging;
+using TicketService.Domain.Models;
 
 namespace TicketService.Infrastructure.Services;
 
@@ -138,11 +139,130 @@ public class OrderService : IOrderService
             var orders = await _orderRepository.GetByEventIdAsync(eventId, request.PageNumber, request.PageSize);
             var totalItems = await _orderRepository.GetTotalCountByEventIdAsync(eventId);
 
+            // ✅ BULK LOADING: Collect all unique IDs first
+            var customerIds = orders.Select(x => x.CustomerId).Distinct().ToList();
+            var eventIds = orders.Select(x => x.EventId).Distinct().ToList();
+
+            // ✅ BULK LOADING: Get all customers and events in 2 queries instead of N queries
+            var customers = await _orderRepository.GetUsersByIdsAsync(customerIds);
+            var events = await _orderRepository.GetEventsByIdsAsync(eventIds);
+
+            // ✅ BULK LOADING: Map orders to responses using in-memory data
+            var orderResponses = new List<OrderResponse>();
+            foreach (var order in orders)
+            {
+                var orderResponse = _mapper.Map<OrderResponse>(order);
+                
+                // ✅ FIX: Parse CustomerId to Guid for direct comparison (avoid .ToString() in LINQ)
+                User? customer = null;
+                if (Guid.TryParse(order.CustomerId, out var customerGuid))
+                {
+                    customer = customers.FirstOrDefault(x => x.UserId == customerGuid);
+                }
+                orderResponse.CustomerName = customer?.FullName ?? "Unknown Customer";
+                
+                // ✅ FIX: Parse EventId to Guid for comparison
+                if (Guid.TryParse(order.EventId, out var eventGuid))
+                {
+                    var eventDetail = events.FirstOrDefault(x => x.EventId == eventGuid);
+                    orderResponse.EventName = eventDetail?.EventName ?? "Unknown Event";
+                }
+                else
+                {
+                    orderResponse.EventName = "Unknown Event";
+                }
+                
+                orderResponses.Add(orderResponse);
+            }
+
             var response = new PaginatedResponseDto<OrderResponse>(
-                _mapper.Map<List<OrderResponse>>(orders),
+                orderResponses,
                 request.PageNumber,
                 request.PageSize,
-                int.Parse(totalItems.ToString())
+                (int)totalItems
+            );
+
+            return ApiResponse<PaginatedResponseDto<OrderResponse>>.Succeed(response);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<PaginatedResponseDto<OrderResponse>>.Fail(ex.Message);
+        }
+    }
+
+    public async Task<ApiResponse<PaginatedResponseDto<OrderResponse>>> GetOrdersWithFilterAsync(OrderFilterDto filter)
+    {
+        try
+        {
+            // Map from DTO to Domain Model
+            var filterModel = new OrderFilterModel
+            {
+                SearchTerm = filter.SearchTerm,
+                CustomerId = filter.CustomerId,
+                EventId = filter.EventId,
+                OrderStatus = filter.OrderStatus,
+                MinAmount = filter.MinAmount,
+                MaxAmount = filter.MaxAmount,
+                DiscountCode = filter.DiscountCode,
+                Page = filter.Page,
+                PageSize = filter.PageSize,
+                SortBy = filter.SortBy,
+                SortDescending = filter.SortDescending
+            };
+
+            var paginatedOrders = await _orderRepository.GetOrdersWithFilterAsync(filterModel);
+            
+            if (paginatedOrders.Items == null || !paginatedOrders.Items.Any())
+            {
+                return ApiResponse<PaginatedResponseDto<OrderResponse>>.Succeed(new PaginatedResponseDto<OrderResponse>(
+                    new List<OrderResponse>(),
+                    filter.Page,
+                    filter.PageSize,
+                    0
+                ));
+            }
+
+            // ✅ BULK LOADING: Collect all unique IDs first
+            var customerIds = paginatedOrders.Items.Select(x => x.CustomerId).Distinct().ToList();
+            var eventIds = paginatedOrders.Items.Select(x => x.EventId).Distinct().ToList();
+
+            // ✅ BULK LOADING: Get all customers and events in 2 queries instead of N queries
+            var customers = await _orderRepository.GetUsersByIdsAsync(customerIds);
+            var events = await _orderRepository.GetEventsByIdsAsync(eventIds);
+
+            // ✅ BULK LOADING: Map orders to responses using in-memory data
+            var orderResponses = new List<OrderResponse>();
+            foreach (var order in paginatedOrders.Items)
+            {
+                var orderResponse = _mapper.Map<OrderResponse>(order);
+                
+                // ✅ FIX: Parse CustomerId to Guid for direct comparison (avoid .ToString() in LINQ)
+                User? customer = null;
+                if (Guid.TryParse(order.CustomerId, out var customerGuid))
+                {
+                    customer = customers.FirstOrDefault(x => x.UserId == customerGuid);
+                }
+                orderResponse.CustomerName = customer?.FullName ?? "Unknown Customer";
+                
+                // ✅ FIX: Parse EventId to Guid for comparison
+                if (Guid.TryParse(order.EventId, out var eventGuid))
+                {
+                    var eventDetail = events.FirstOrDefault(x => x.EventId == eventGuid);
+                    orderResponse.EventName = eventDetail?.EventName ?? "Unknown Event";
+                }
+                else
+                {
+                    orderResponse.EventName = "Unknown Event";
+                }
+                
+                orderResponses.Add(orderResponse);
+            }
+
+            var response = new PaginatedResponseDto<OrderResponse>(
+                orderResponses,
+                paginatedOrders.CurrentPage,
+                filter.PageSize,
+                paginatedOrders.TotalItems
             );
 
             return ApiResponse<PaginatedResponseDto<OrderResponse>>.Succeed(response);
