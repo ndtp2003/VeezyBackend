@@ -6,6 +6,7 @@ using System.Security.Claims;
 using TicketService.Application.Common;
 using TicketService.Application.Interfaces;
 using TicketService.Application.DTOs.Responses;
+using TicketService.Application.DTOs.Requests;
 
 namespace TicketService.API.Controllers;
 
@@ -190,26 +191,23 @@ public class FundController : ControllerBase
 
     [HttpGet("pending-withdrawals-details")]
     [Authorize(Roles = "Admin")]
-    public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetPendingWithdrawalsWithDetails(
-        [FromQuery] PaginationRequestDto pagination)
+    public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetPendingWithdrawalsWithDetails([FromQuery] WithdrawalFilterDto filter)
     {
-        return await _fundService.GetPendingWithdrawalsWithDetailsAsync(pagination);
+        return await _fundService.GetPendingWithdrawalsWithDetailsAsync(filter);
     }
 
     [HttpGet("processing-withdrawals-details")]
     [Authorize(Roles = "Admin")]
-    public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetProcessingWithdrawalsWithDetails(
-        [FromQuery] PaginationRequestDto pagination)
+    public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetProcessingWithdrawalsWithDetails([FromQuery] WithdrawalFilterDto filter)
     {
-        return await _fundService.GetProcessingWithdrawalsWithDetailsAsync(pagination);
+        return await _fundService.GetProcessingWithdrawalsWithDetailsAsync(filter);
     }
 
     [HttpGet("all-withdrawal-requests-details")]
     [Authorize(Roles = "Admin")]
-    public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetAllWithdrawalRequestsWithDetails(
-        [FromQuery] PaginationRequestDto pagination)
+    public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetAllWithdrawalRequestsWithDetails([FromQuery] WithdrawalFilterDto filter)
     {
-        return await _fundService.GetAllWithdrawalRequestsWithDetailsAsync(pagination);
+        return await _fundService.GetAllWithdrawalRequestsWithDetailsAsync(filter);
     }
 
     [HttpGet("all")]
@@ -243,10 +241,9 @@ public class FundController : ControllerBase
 
     [HttpGet("successful-withdrawals-details")]
     [Authorize(Roles = "Admin")]
-    public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetSuccessfulWithdrawalsWithDetails(
-        [FromQuery] PaginationRequestDto pagination)
+    public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetSuccessfulWithdrawalsWithDetails([FromQuery] WithdrawalFilterDto filter)
     {
-        return await _fundService.GetSuccessfulWithdrawalsWithDetailsAsync(pagination);
+        return await _fundService.GetSuccessfulWithdrawalsWithDetailsAsync(filter);
     }
 
     [HttpGet("withdrawals-by-user/{userId}")]
@@ -268,6 +265,13 @@ public class FundController : ControllerBase
     public async Task<ApiResponse<PaginatedResponseDto<EventFund>>> GetFundsByUserId(Guid userId, [FromQuery] PaginationRequestDto pagination)
     {
         return await _fundService.GetFundsByUserIdAsync(userId, pagination);
+    }
+
+    [HttpGet("rejected-withdrawals-details")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetRejectWithdrawalsWithDetails([FromQuery] WithdrawalFilterDto filter)
+    {
+        return await _fundService.GetRejectWithdrawalsWithDetailsAsync(filter);
     }
 }
 

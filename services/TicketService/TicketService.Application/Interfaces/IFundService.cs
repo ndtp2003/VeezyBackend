@@ -1,6 +1,7 @@
 using Data.Mongo.Entities;
 using TicketService.Application.Common;
 using TicketService.Application.DTOs.Responses;
+using TicketService.Application.DTOs.Requests;
 
 namespace TicketService.Application.Interfaces
 {
@@ -24,10 +25,11 @@ namespace TicketService.Application.Interfaces
         Task<ApiResponse<decimal>> GetTotalRevenueAsync(Guid eventId);
         Task<ApiResponse<PaginatedResponseDto<FundTransaction>>> GetFundTransactionsAsync(Guid eventId, PaginationRequestDto pagination);
         Task<ApiResponse<PaginatedResponseDto<FundTransaction>>> GetPendingWithdrawalsAsync(PaginationRequestDto pagination);
-        Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetPendingWithdrawalsWithDetailsAsync(PaginationRequestDto pagination);
-        Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetProcessingWithdrawalsWithDetailsAsync(PaginationRequestDto pagination);
-        Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetAllWithdrawalRequestsWithDetailsAsync(PaginationRequestDto pagination);
-        Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetSuccessfulWithdrawalsWithDetailsAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetPendingWithdrawalsWithDetailsAsync(WithdrawalFilterDto filter);
+        Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetProcessingWithdrawalsWithDetailsAsync(WithdrawalFilterDto filter);
+        Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetAllWithdrawalRequestsWithDetailsAsync(WithdrawalFilterDto filter);
+        Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetSuccessfulWithdrawalsWithDetailsAsync(WithdrawalFilterDto filter);
+        Task<ApiResponse<PaginatedResponseDto<WithdrawalRequestDto>>> GetRejectWithdrawalsWithDetailsAsync(WithdrawalFilterDto filter);
         Task<ApiResponse<PlatformStatisticsDto>> GetPlatformStatisticsAsync();
 
         // Admin Operations

@@ -22,6 +22,7 @@ namespace TicketService.Infrastructure
             services.AddScoped<ITicketRepository, TicketRepository>();
             services.AddScoped<IOrderRepository, OrderRepository>();
             services.AddScoped<ITicketIssuedRepository, TicketIssuedRepository>();
+            services.AddScoped<IFundRepository, FundRepository>();
 
             // Register services
             services.AddScoped<ITicketService, Services.TicketService>();
@@ -69,6 +70,23 @@ namespace TicketService.Infrastructure
 
             // Register identity services required by notification service
             services.AddScoped<IFollowRepository, FollowRepository>();
+
+            // Đăng ký MongoDB
+            services.AddSingleton<IMongoClient>(sp =>
+            {
+                var configuration = sp.GetRequiredService<IConfiguration>();
+                var settings = configuration.GetSection("MongoDbSettings");
+                var connectionString = settings["ConnectionString"];
+                return new MongoClient(connectionString);
+            });
+            services.AddScoped<IMongoDatabase>(sp =>
+            {
+                var configuration = sp.GetRequiredService<IConfiguration>();
+                var settings = configuration.GetSection("MongoDbSettings");
+                var databaseName = settings["DatabaseName"];
+                var client = sp.GetRequiredService<IMongoClient>();
+                return client.GetDatabase(databaseName);
+            });
 
             return services;
         }
