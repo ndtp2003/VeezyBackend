@@ -7,6 +7,7 @@ using SharedPref.Enums;
 using System.Net.Http.Json;
 using System.Text.Json;
 using TicketService.Application.Common;
+using TicketService.Application.DTOs.Requests;
 using TicketService.Application.DTOs.Responses;
 using TicketService.Application.Interfaces;
 using TicketService.Domain.Interfaces;
@@ -240,6 +241,45 @@ public class PaymentService : IPaymentService
                 request.PageNumber,
                 request.PageSize,
                 int.Parse(totalItems.ToString())
+            );
+
+            return ApiResponse<PaginatedResponseDto<PaymentFinalResponse>>.Succeed(response);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<PaginatedResponseDto<PaymentFinalResponse>>.Fail(ex.Message);
+        }
+    }
+
+    public async Task<ApiResponse<PaginatedResponseDto<PaymentFinalResponse>>> GetPaymentsWithFilterAsync(PaymentFilterDto filter)
+    {
+        try
+        {
+            // Map DTO to Domain model
+            var filterModel = new PaymentFilterModel
+            {
+                SearchTerm = filter.SearchTerm,
+                OrderId = filter.OrderId,
+                PaymentMethod = filter.PaymentMethod,
+                PaymentStatus = filter.PaymentStatus,
+                MinAmount = filter.MinAmount,
+                MaxAmount = filter.MaxAmount,
+                TransactionCode = filter.TransactionCode,
+                Page = filter.Page,
+                PageSize = filter.PageSize,
+                SortBy = filter.SortBy,
+                SortDescending = filter.SortDescending
+            };
+
+            // Get filtered payments from repository
+            var result = await _orderRepository.GetPaymentsWithFilterAsync(filterModel);
+
+            // Map to response DTO
+            var response = new PaginatedResponseDto<PaymentFinalResponse>(
+                _mapper.Map<List<PaymentFinalResponse>>(result.Items),
+                result.CurrentPage,
+                filter.PageSize,
+                result.TotalItems
             );
 
             return ApiResponse<PaginatedResponseDto<PaymentFinalResponse>>.Succeed(response);

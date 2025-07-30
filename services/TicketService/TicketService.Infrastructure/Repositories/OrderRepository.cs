@@ -382,11 +382,6 @@ public class OrderRepository : IOrderRepository
             filterDefinition = builder.And(filterDefinition, builder.Eq(o => o.DiscountCode, filter.DiscountCode));
         }
         
-        // Count total documents for pagination
-        var totalItems = await _orders.CountDocumentsAsync(filterDefinition);
-        var totalPages = (int)Math.Ceiling(totalItems / (double)filter.PageSize);
-        var skip = (filter.Page - 1) * filter.PageSize;
-        
         // Build sort definition
         var sortDefinition = filter.SortBy?.ToLower() switch
         {
@@ -410,17 +405,106 @@ public class OrderRepository : IOrderRepository
             )
         };
         
-        // Execute query with pagination and sorting
-        var orders = await _orders
-            .Find(filterDefinition)
+        // Execute query with pagination
+        var totalItems = await _orders.CountDocumentsAsync(filterDefinition);
+        var totalPages = (int)Math.Ceiling((double)totalItems / filter.PageSize);
+        
+        var items = await _orders.Find(filterDefinition)
             .Sort(sortDefinition)
-            .Skip(skip)
+            .Skip((filter.Page - 1) * filter.PageSize)
             .Limit(filter.PageSize)
             .ToListAsync();
         
         return new PaginatedResponseModel<TicketOrder>
         {
-            Items = orders,
+            Items = items,
+            TotalItems = (int)totalItems,
+            TotalPages = totalPages,
+            CurrentPage = filter.Page,
+            HasNextPage = filter.Page < totalPages,
+            HasPreviousPage = filter.Page > 1
+        };
+    }
+
+    public async Task<PaginatedResponseModel<Payment>> GetPaymentsWithFilterAsync(PaymentFilterModel filter)
+    {
+        var builder = Builders<Payment>.Filter;
+        var filterDefinition = builder.Empty;
+        
+        // Search term filter - search by OrderId
+        if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
+        {
+            filterDefinition = builder.Regex(p => p.OrderId, new BsonRegularExpression(filter.SearchTerm, "i"));
+        }
+        
+        // Order ID filter
+        if (!string.IsNullOrWhiteSpace(filter.OrderId))
+        {
+            filterDefinition = builder.And(filterDefinition, builder.Eq(p => p.OrderId, filter.OrderId));
+        }
+        
+        // Payment method filter
+        if (filter.PaymentMethod.HasValue)
+        {
+            filterDefinition = builder.And(filterDefinition, builder.Eq(p => p.PaymentMethod, filter.PaymentMethod.Value));
+        }
+        
+        // Payment status filter
+        if (filter.PaymentStatus.HasValue)
+        {
+            filterDefinition = builder.And(filterDefinition, builder.Eq(p => p.PaymentStatus, filter.PaymentStatus.Value));
+        }
+        
+        // Amount range filter
+        if (filter.MinAmount.HasValue)
+        {
+            filterDefinition = builder.And(filterDefinition, builder.Gte(p => p.Amount, filter.MinAmount.Value));
+        }
+        
+        if (filter.MaxAmount.HasValue)
+        {
+            filterDefinition = builder.And(filterDefinition, builder.Lte(p => p.Amount, filter.MaxAmount.Value));
+        }
+        
+        // Transaction code filter
+        if (!string.IsNullOrWhiteSpace(filter.TransactionCode))
+        {
+            filterDefinition = builder.And(filterDefinition, builder.Eq(p => p.TransactionCode, filter.TransactionCode));
+        }
+        
+        // Build sort definition
+        var sortDefinition = filter.SortBy?.ToLower() switch
+        {
+            "paymentid" => filter.SortDescending ? Builders<Payment>.Sort.Descending(p => p.PaymentId) : Builders<Payment>.Sort.Ascending(p => p.PaymentId),
+            "orderid" => filter.SortDescending ? Builders<Payment>.Sort.Descending(p => p.OrderId) : Builders<Payment>.Sort.Ascending(p => p.OrderId),
+            "amount" => filter.SortDescending ? Builders<Payment>.Sort.Descending(p => p.Amount) : Builders<Payment>.Sort.Ascending(p => p.Amount),
+            "paymentmethod" => filter.SortDescending ? Builders<Payment>.Sort.Descending(p => p.PaymentMethod) : Builders<Payment>.Sort.Ascending(p => p.PaymentMethod),
+            "paymentstatus" => filter.SortDescending ? Builders<Payment>.Sort.Descending(p => p.PaymentStatus) : Builders<Payment>.Sort.Ascending(p => p.PaymentStatus),
+            "transactioncode" => filter.SortDescending ? Builders<Payment>.Sort.Descending(p => p.TransactionCode) : Builders<Payment>.Sort.Ascending(p => p.TransactionCode),
+            "paidat" => filter.SortDescending ? Builders<Payment>.Sort.Descending(p => p.PaidAt) : Builders<Payment>.Sort.Ascending(p => p.PaidAt),
+            _ => Builders<Payment>.Sort.Combine(
+                // Priority 1: Successful payments first (PaymentStatus.Success = enum lớn nhất)
+                Builders<Payment>.Sort.Descending(p => p.PaymentStatus),
+                // Priority 2: Then by PaidAt (newest first)
+                Builders<Payment>.Sort.Descending(p => p.PaidAt),
+                // Priority 3: Then by Amount (highest first)
+                Builders<Payment>.Sort.Descending(p => p.Amount)
+            )
+        };
+        
+        // Execute query with pagination
+        var totalItems = await _payments.CountDocumentsAsync(filterDefinition);
+        var totalPages = (int)Math.Ceiling((double)totalItems / filter.PageSize);
+        
+        var items = await _payments.Find(filterDefinition)
+            .Sort(sortDefinition)
+            .Skip((filter.Page - 1) * filter.PageSize)
+            .Limit(filter.PageSize)
+            .ToListAsync();
+        
+        return new PaginatedResponseModel<Payment>
+        {
+            Items = items,
             TotalItems = (int)totalItems,
             TotalPages = totalPages,
             CurrentPage = filter.Page,

@@ -8,6 +8,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using TicketService.Application.Common;
+using TicketService.Application.DTOs.Requests;
 using TicketService.Application.DTOs.Responses;
 using TicketService.Application.Interfaces;
 using TicketService.Domain.Models;
@@ -117,10 +118,52 @@ public class PaymentController : ControllerBase
     }*/
 
     [HttpGet]
-    [Authorize(Roles = "Admin")]
-    public async Task<ApiResponse<PaginatedResponseDto<PaymentFinalResponse>>> GetAll([FromQuery] PaginationRequestDto pagination)
+    //[Authorize(Roles = "Admin")]
+    public async Task<ApiResponse<PaginatedResponseDto<PaymentFinalResponse>>> GetAll(
+        [FromQuery] string? searchTerm,
+        [FromQuery] string? orderId,
+        [FromQuery] PaymentMethod? paymentMethod,
+        [FromQuery] PaymentStatus? paymentStatus,
+        [FromQuery] decimal? minAmount,
+        [FromQuery] decimal? maxAmount,
+        [FromQuery] string? transactionCode,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? sortBy = null,
+        [FromQuery] bool sortDescending = true)
     {
-        return await _paymentService.GetAllPaymentAsync(pagination);
+        try
+        {
+            // Create filter DTO
+            var filter = new PaymentFilterDto
+            {
+                SearchTerm = searchTerm,
+                OrderId = orderId,
+                PaymentMethod = paymentMethod,
+                PaymentStatus = paymentStatus,
+                MinAmount = minAmount,
+                MaxAmount = maxAmount,
+                TransactionCode = transactionCode,
+                Page = page,
+                PageSize = pageSize,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _paymentService.GetPaymentsWithFilterAsync(filter);
+            
+            // Send SignalR notification
+            await _hubContext.Clients.All.SendAsync("OnPaymentListFetched", new { 
+                totalItems = result.Data?.TotalItems ?? 0,
+                currentPage = result.Data?.PageNumber ?? 1
+            });
+            
+            return result;
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<PaginatedResponseDto<PaymentFinalResponse>>.Fail($"An error occurred while retrieving filtered payments: {ex.Message}");
+        }
     }
 
     [HttpPost("test-VnPay-Sanbox")]

@@ -10,6 +10,7 @@ public interface IOrderRepository
     Task<DiscountCode?> GetDiscountByCodeAsync(string code); // ✅ NEW: Overload for rollback service
     Task<List<TicketOrder>> GetAllAsync(int pageNumber, int pageSize);
     Task<List<Payment>> GetAllPaymentAsync(int pageNumber, int pageSize);
+    Task<PaginatedResponseModel<Payment>> GetPaymentsWithFilterAsync(PaymentFilterModel filter);
     Task<List<TicketOrder>> GetByCustomerIdAsync(string customerId, int pageNumber, int pageSize);
     Task<List<TicketOrder>> GetByEventIdAsync(string eventId, int pageNumber, int pageSize);
     Task<PaginatedResponseModel<TicketOrder>> GetOrdersWithFilterAsync(OrderFilterModel filter);
