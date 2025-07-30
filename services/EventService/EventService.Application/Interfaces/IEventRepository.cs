@@ -77,6 +77,7 @@ namespace EventService.Application.Interfaces
 
         Task<List<Comment>> GetCommentsByUserIdAsync(string userId);
         Task<List<Comment>> GetAllCommentsAsync();
+        Task<PaginatedResponseDto<Comment>> GetCommentsWithFilterAsync(CommentFilterModel filter);
 
         // Xóa report liên quan đến comment hoặc news
         Task DeleteReportsByTargetIdAndTypeAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType);

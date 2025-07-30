@@ -261,10 +261,43 @@ namespace EventService.API.Controllers
 
         [HttpGet("commentsByPaginate")]
         //[Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<CommentResponseDto>>>> GetCommentsByPaginate([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<CommentResponseDto>>>> GetCommentsByPaginate(
+            [FromQuery] string? searchTerm,
+            [FromQuery] string? eventId,
+            [FromQuery] string? userId,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDescending = true)
         {
-            var result = await _eventService.GetCommentsByPaginateAsync(pagination);
-            return Ok(result);
+            try
+            {
+                // Create filter DTO
+                var filter = new CommentFilterDto
+                {
+                    SearchTerm = searchTerm,
+                    EventId = eventId,
+                    UserId = userId,
+                    Page = page,
+                    PageSize = pageSize,
+                    SortBy = sortBy,
+                    SortDescending = sortDescending
+                };
+
+                var result = await _eventService.GetCommentsWithFilterAsync(filter);
+                
+                // Send SignalR notification
+                await _commentHubContext.Clients.All.SendAsync("OnCommentListFetched", new { 
+                    totalItems = result.Data?.TotalItems ?? 0,
+                    currentPage = result.Data?.CurrentPage ?? 1
+                });
+                
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, ApiResponse<PaginatedResponseDto<CommentResponseDto>>.Fail(500, $"An error occurred while retrieving filtered comments: {ex.Message}"));
+            }
         }
 
         [HttpGet("commentsByEventPaginate")]

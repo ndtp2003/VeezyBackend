@@ -618,7 +618,133 @@ namespace EventService.Infrastructure.Repositories
         }
         public async Task<List<Comment>> GetAllCommentsAsync()
         {
-            return await _comments.Find(c => true).ToListAsync();
+            return await _comments.Find(_ => true).ToListAsync();
+        }
+
+        public async Task<PaginatedResponseDto<Comment>> GetCommentsWithFilterAsync(CommentFilterModel filter)
+        {
+            var builder = Builders<Comment>.Filter;
+            var filterDefinition = builder.Empty;
+            
+            // Search term filter - search by fullName, eventName, content
+            if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
+            {
+                // Use aggregation pipeline for complex search
+                var pipeline = new BsonDocument[]
+                {
+                    new BsonDocument("$lookup", new BsonDocument
+                    {
+                        { "from", "Users" },
+                        { "localField", "userId" },
+                        { "foreignField", "_id" },
+                        { "as", "user" }
+                    }),
+                    new BsonDocument("$unwind", new BsonDocument
+                    {
+                        { "path", "$user" },
+                        { "preserveNullAndEmptyArrays", true }
+                    }),
+                    new BsonDocument("$lookup", new BsonDocument
+                    {
+                        { "from", "Events" },
+                        { "localField", "eventId" },
+                        { "foreignField", "_id" },
+                        { "as", "event" }
+                    }),
+                    new BsonDocument("$unwind", new BsonDocument
+                    {
+                        { "path", "$event" },
+                        { "preserveNullAndEmptyArrays", true }
+                    }),
+                    new BsonDocument("$addFields", new BsonDocument
+                    {
+                        { "fullName", new BsonDocument("$ifNull", new BsonArray { "$user.fullName", "" }) },
+                        { "eventName", new BsonDocument("$ifNull", new BsonArray { "$event.eventName", "" }) }
+                    }),
+                    new BsonDocument("$match", new BsonDocument
+                    {
+                        { "$or", new BsonArray
+                        {
+                            new BsonDocument("fullName", new BsonDocument("$regex", ".*" + filter.SearchTerm + ".*").Add("$options", "i")),
+                            new BsonDocument("eventName", new BsonDocument("$regex", ".*" + filter.SearchTerm + ".*").Add("$options", "i")),
+                            new BsonDocument("content", new BsonDocument("$regex", ".*" + filter.SearchTerm + ".*").Add("$options", "i"))
+                        }}
+                    })
+                };
+
+                // Use BsonDocument instead of Comment to avoid mapping conflicts
+                var searchResults = await _comments.Aggregate<BsonDocument>(pipeline).ToListAsync();
+                var commentIds = searchResults.Select(doc => Guid.Parse(doc["_id"].AsString)).ToList();
+                
+                if (commentIds.Any())
+                {
+                    filterDefinition = builder.In(c => c.CommentId, commentIds);
+                }
+                else
+                {
+                    // No search results found
+                    return new PaginatedResponseDto<Comment>
+                    {
+                        Items = new List<Comment>(),
+                        TotalItems = 0,
+                        TotalPages = 0,
+                        CurrentPage = filter.Page,
+                        HasNextPage = false,
+                        HasPreviousPage = false
+                    };
+                }
+            }
+            
+            // Event ID filter
+            if (!string.IsNullOrWhiteSpace(filter.EventId))
+            {
+                filterDefinition = builder.And(filterDefinition, builder.Eq(c => c.EventId, filter.EventId));
+            }
+            
+            // User ID filter
+            if (!string.IsNullOrWhiteSpace(filter.UserId))
+            {
+                filterDefinition = builder.And(filterDefinition, builder.Eq(c => c.UserId, filter.UserId));
+            }
+            
+            // Build sort definition
+            var sortDefinition = filter.SortBy?.ToLower() switch
+            {
+                "commentid" => filter.SortDescending ? Builders<Comment>.Sort.Descending(c => c.CommentId) : Builders<Comment>.Sort.Ascending(c => c.CommentId),
+                "eventid" => filter.SortDescending ? Builders<Comment>.Sort.Descending(c => c.EventId) : Builders<Comment>.Sort.Ascending(c => c.EventId),
+                "userid" => filter.SortDescending ? Builders<Comment>.Sort.Descending(c => c.UserId) : Builders<Comment>.Sort.Ascending(c => c.UserId),
+                "content" => filter.SortDescending ? Builders<Comment>.Sort.Descending(c => c.Content) : Builders<Comment>.Sort.Ascending(c => c.Content),
+                "createdat" => filter.SortDescending ? Builders<Comment>.Sort.Descending(c => c.CreatedAt) : Builders<Comment>.Sort.Ascending(c => c.CreatedAt),
+                "updatedat" => filter.SortDescending ? Builders<Comment>.Sort.Descending(c => c.UpdatedAt) : Builders<Comment>.Sort.Ascending(c => c.UpdatedAt),
+                _ => Builders<Comment>.Sort.Combine(
+                    // Priority 1: UpdatedAt (newest first, nulls last)
+                    Builders<Comment>.Sort.Descending(c => c.UpdatedAt),
+                    // Priority 2: CreatedAt (newest first)
+                    Builders<Comment>.Sort.Descending(c => c.CreatedAt),
+                    // Priority 3: Content (alphabetical)
+                    Builders<Comment>.Sort.Ascending(c => c.Content)
+                )
+            };
+            
+            // Execute query with pagination
+            var totalItems = await _comments.CountDocumentsAsync(filterDefinition);
+            var totalPages = (int)Math.Ceiling((double)totalItems / filter.PageSize);
+            
+            var items = await _comments.Find(filterDefinition)
+                .Sort(sortDefinition)
+                .Skip((filter.Page - 1) * filter.PageSize)
+                .Limit(filter.PageSize)
+                .ToListAsync();
+            
+            return new PaginatedResponseDto<Comment>
+            {
+                Items = items,
+                TotalItems = (int)totalItems,
+                TotalPages = totalPages,
+                CurrentPage = filter.Page,
+                HasNextPage = filter.Page < totalPages,
+                HasPreviousPage = filter.Page > 1
+            };
         }
 
         public Task DeleteReportsByTargetIdAndTypeAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType)

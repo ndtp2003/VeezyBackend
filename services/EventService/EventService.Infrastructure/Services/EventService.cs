@@ -2111,6 +2111,53 @@ namespace EventService.Infrastructure.Services
                 return ApiResponse<PaginatedResponseDto<CommentResponseDto>>.Fail(500, "An error occurred while retrieving comments.");
             }
         }
+
+        public async Task<ApiResponse<PaginatedResponseDto<CommentResponseDto>>> GetCommentsWithFilterAsync(CommentFilterDto filter)
+        {
+            try
+            {
+                // Map DTO to Domain model
+                var filterModel = new CommentFilterModel
+                {
+                    SearchTerm = filter.SearchTerm,
+                    EventId = filter.EventId,
+                    UserId = filter.UserId,
+                    Page = filter.Page,
+                    PageSize = filter.PageSize,
+                    SortBy = filter.SortBy,
+                    SortDescending = filter.SortDescending
+                };
+
+                // Get filtered comments from repository
+                var result = await _eventRepository.GetCommentsWithFilterAsync(filterModel);
+
+                // Map to response DTO
+                var paginatedItems = new List<CommentResponseDto>();
+                foreach (var comment in result.Items)
+                {
+                    var commentDto = await MapToCommentResponseDtoWithDetailsAsync(comment);
+                    paginatedItems.Add(commentDto);
+                }
+
+                var response = new PaginatedResponseDto<CommentResponseDto>(
+                    paginatedItems,
+                    result.CurrentPage,
+                    filter.PageSize,
+                    result.TotalItems
+                )
+                {
+                    HasNextPage = result.HasNextPage,
+                    HasPreviousPage = result.HasPreviousPage
+                };
+
+                return ApiResponse<PaginatedResponseDto<CommentResponseDto>>.Success(response);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<CommentResponseDto>>.Fail(500, "An error occurred while retrieving filtered comments.");
+            }
+        }
+
         public async Task<ApiResponse<PaginatedResponseDto<CommentResponseDto>>> GetCommentsByEventPaginateAsync(Guid eventId, PaginationRequestDto pagination)
         {
             try
