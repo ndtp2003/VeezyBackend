@@ -135,18 +135,25 @@ namespace IdentityService.API.Controllers
             }
 
             // Get current user ID from token
-            var currentUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (string.IsNullOrEmpty(currentUserId))
+
+            var accountIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(accountIdClaim))
             {
-                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
+                return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing account id"));
             }
-/*
+            // Map accountId to userId
+            var userResult = await _userService.GetUserByAccountIdAsync(accountIdClaim);
+            if (!userResult.Flag || userResult.Data == null)
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "User not found for account id"));
+            }
+            var currentUserId = userResult.Data.UserId.ToString();
             // Check if user is trying to update their own profile or is an admin
             var isAdmin = User.IsInRole("Admin");
             if (currentUserId != userId.ToString() && !isAdmin)
             {
                 return Forbid();
-            }*/
+            }
 
             var result = await _userService.UpdateUserAsync(userId, updateDto);
             if (result.Flag)

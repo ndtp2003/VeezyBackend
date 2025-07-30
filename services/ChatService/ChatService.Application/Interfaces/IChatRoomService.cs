@@ -4,6 +4,9 @@ namespace ChatService.Application.Interfaces
 {
     public interface IChatRoomService
     {
+        // For SignalR mode switching and direct room manipulation
+        Task<ChatRoomResponseDto> GetByIdAsync(string roomId);
+        Task<ChatRoomResponseDto> UpdateAsync(ChatRoomResponseDto roomDto);
         Task<ChatRoomResponseDto> CreateChatRoomAsync(CreateChatRoomDto createDto);
         Task<ChatRoomResponseDto> CreatePrivateRoomAsync(string userId1, string userId2);
         Task<ChatRoomResponseDto> CreateUserEventManagerRoomAsync(string eventId, string userId);
@@ -46,5 +49,8 @@ namespace ChatService.Application.Interfaces
         Task<List<ChatRoomResponseDto>> GetAllChatRoomsAsync(string? currentUserId = null);
         Task<int> GetTotalRoomsCountAsync();
         Task<int> GetActiveRoomsCountAsync();
+
+        // Update chat room mode (AI/Human)
+        Task<ChatRoomResponseDto> UpdateRoomModeAsync(string roomId, SharedPref.Enums.ChatRoomMode mode);
     }
 } 

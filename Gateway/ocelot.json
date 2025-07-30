@@ -1209,9 +1209,22 @@
             "UpstreamPathTemplate": "/hubs/mobile-notifications",
             "UpstreamHttpMethod": [ "GET", "POST" ],
             "UseWebSockets": true
+        },
+        {
+          "DownstreamPathTemplate": "/api/ChatRoom/{roomId}/mode",
+          "DownstreamScheme": "http",
+          "DownstreamHostAndPorts": [
+            { "Host": "localhost", "Port": 5007 }
+          ],
+          "UpstreamPathTemplate": "/api/ChatRoom/{roomId}/mode",
+          "UpstreamHttpMethod": [ "PUT" ],
+          "AuthenticationOptions": {
+            "AuthenticationProviderKey": "Bearer",
+            "AllowedScopes": []
+          }
         }
-      ],
+    ],
   "GlobalConfiguration": {
     "BaseUrl": "http://localhost:5000"
   }
-} 
+}

@@ -31,12 +31,14 @@ public class TicketIssuedController : ControllerBase
     private readonly ITicketIssuedService _ticketIssuedService;
     private readonly IHubContext<NotificationHub> _hubContext;
     private readonly MongoDbContext _mongoContext;
+    private readonly IOrderService _orderService;
 
-    public TicketIssuedController(ITicketIssuedService ticketIssuedService, IHubContext<NotificationHub> hubContext, MongoDbContext mongoContext)
+    public TicketIssuedController(ITicketIssuedService ticketIssuedService, IHubContext<NotificationHub> hubContext, MongoDbContext mongoContext, IOrderService orderService)
     {
         _ticketIssuedService = ticketIssuedService;
         _hubContext = hubContext;
         _mongoContext = mongoContext;
+        _orderService = orderService;
     }
 
     [HttpPost("generate/{orderId}")]
@@ -231,16 +233,20 @@ public class TicketIssuedController : ControllerBase
             if (string.IsNullOrWhiteSpace(request.QrContent))
                 return ApiResponse<bool>.Fail("QR content is required");
 
-            var checkinResult = await _ticketIssuedService.CheckinByQrCodeAsync(accountId, request.QrContent);
+            // Map accountId to userId
+            var userIdResult = await _orderService.GetUserIdByAccountIdAsync(accountId);
+            if (!userIdResult.Success || string.IsNullOrEmpty(userIdResult.Data))
+            {
+                return ApiResponse<bool>.Fail("User not found for account ID");
+            }
+            var userId = Guid.Parse(userIdResult.Data);
+
+            var checkinResult = await _ticketIssuedService.CheckinByQrCodeAsync(userId, request.QrContent);
 
             // Push realtime nếu check-in thành công
             if (checkinResult.Success is true)
             {
-                var user = await _mongoContext.Users.Find(u => u.AccountId == accountId.ToString()).FirstOrDefaultAsync();
-                if (user != null)
-                {
-                    await _hubContext.Clients.Group(user.UserId.ToString()).SendAsync("OnCollaboratorStaticChanged", null);
-                }
+                await _hubContext.Clients.Group(userId.ToString()).SendAsync("OnCollaboratorStaticChanged", null);
             }
             return checkinResult;
         }
@@ -317,6 +323,14 @@ public class TicketIssuedController : ControllerBase
                 return ApiResponse<CheckInByFaceResponse>.Fail("Invalid request");
             }
 
+            // Map accountId to userId
+            var userIdResult = await _orderService.GetUserIdByAccountIdAsync(accountId);
+            if (!userIdResult.Success || string.IsNullOrEmpty(userIdResult.Data))
+            {
+                return ApiResponse<CheckInByFaceResponse>.Fail("User not found for account ID");
+            }
+            var userId = Guid.Parse(userIdResult.Data);
+
             if (request.FaceImage != null && request.FaceImage.Length > 0)
             {
                 var allowedTypes = new[] { "image/jpeg", "image/jpg", "image/png" };
@@ -339,7 +353,7 @@ public class TicketIssuedController : ControllerBase
                         var orderId = faceCheckInResult.Data;
 
                         // Perform face check-in using the identified order ID
-                        var checkInResult = await _ticketIssuedService.CheckInByFaceAsync(accountId, request.EventId, orderId);
+                        var checkInResult = await _ticketIssuedService.CheckInByFaceAsync(userId, request.EventId, orderId);
 
                         if (!checkInResult.Success)
                         {
@@ -347,11 +361,7 @@ public class TicketIssuedController : ControllerBase
                         }
 
                         // Push realtime nếu check-in thành công
-                        var user = await _mongoContext.Users.Find(u => u.AccountId == accountId.ToString()).FirstOrDefaultAsync();
-                        if (user != null)
-                        {
-                            await _hubContext.Clients.Group(user.UserId.ToString()).SendAsync("OnCollaboratorStaticChanged", null);
-                        }
+                        await _hubContext.Clients.Group(userId.ToString()).SendAsync("OnCollaboratorStaticChanged", null);
 
                         return ApiResponse<CheckInByFaceResponse>.Succeed(checkInResult.Data, "Face check-in completed successfully");
                     }

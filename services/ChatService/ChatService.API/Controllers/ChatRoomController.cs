@@ -28,6 +28,21 @@ namespace ChatService.API.Controllers
             _chatNotificationService = chatNotificationService;
         }
 
+
+        // Update chat room mode (AI/Human)
+        [HttpPut("{roomId}/mode")]
+        public async Task<ActionResult<ChatRoomResponseDto>> UpdateRoomMode(string roomId, [FromBody] string mode)
+        {
+            if (!Enum.TryParse<SharedPref.Enums.ChatRoomMode>(mode, true, out var parsedMode))
+            {
+                return BadRequest("Invalid mode value. Use 'AI' or 'Human'.");
+            }
+            var updatedRoom = await _chatRoomService.UpdateRoomModeAsync(roomId, parsedMode);
+            // Notify all clients in the room via SignalR
+            await _hubContext.Clients.All.SendAsync("OnModeChanged", new { roomId = updatedRoom.Id, mode = updatedRoom.Mode.ToString() });
+            return Ok(updatedRoom);
+        }
+
         // Tạo phòng chat riêng giữa 2 user (customer ↔ admin, customer ↔ event manager)
         [HttpPost("private")]
         public async Task<ActionResult<ChatRoomResponseDto>> CreatePrivateRoom([FromBody] CreatePrivateRoomDto dto)

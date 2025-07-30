@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using ChatService.Domain.Entities;
+using SharedPref.Enums;
 
 namespace ChatService.Application.DTOs
 {
@@ -40,6 +41,7 @@ namespace ChatService.Application.DTOs
         public List<string> CoLeaderIds { get; set; } = new List<string>(); // Danh sách userId phó nhóm
         public string? LastMessageId { get; set; } // Thêm trường này nếu cần
         public string? EventId { get; set; } // Thêm EventId để sync event managers
+        public SharedPref.Enums.ChatRoomMode Mode { get; set; } = SharedPref.Enums.ChatRoomMode.AI;
     }
 
     public class ChatParticipantDto
@@ -87,6 +89,7 @@ namespace ChatService.Application.DTOs
         public string? Description { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
+        public SharedPref.Enums.ChatRoomMode Mode { get; set; } = SharedPref.Enums.ChatRoomMode.AI;
     }
 
     public class ChatParticipantWithRoleDto

@@ -49,7 +49,18 @@ namespace IdentityService.API.Controllers
             {
                 var accountId = result.Data?.Account.AccountId;
                 if (accountId != null)
-                    await _hubContext.Clients.All.SendAsync("UserRegistered", accountId);
+                {
+                    // Map accountId to userId for notification
+                    var userResult = await _userService.GetUserByAccountIdAsync(accountId.ToString());
+                    if (userResult.Flag && userResult.Data != null)
+                    {
+                        await _hubContext.Clients.All.SendAsync("UserRegistered", userResult.Data.UserId);
+                    }
+                    else
+                    {
+                        await _hubContext.Clients.All.SendAsync("UserRegistered", accountId);
+                    }
+                }
             }
             if (!result.Flag)
             {

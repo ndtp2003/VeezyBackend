@@ -1,14 +1,44 @@
+
 using ChatService.Application.DTOs;
 using ChatService.Application.Interfaces;
 using ChatService.Domain.Entities;
 using ChatService.Infrastructure.Repositories;
-using ChatService.Infrastructure.Services;
+using SharedPref.Enums;
 using System.Text.Json;
 
 namespace ChatService.Infrastructure.Services
 {
     public class ChatRoomService : IChatRoomService
     {
+        // UpdateRoomModeAsync: API for updating chat room mode (enum-based)
+        public async Task<ChatRoomResponseDto> UpdateRoomModeAsync(string roomId, ChatRoomMode mode)
+        {
+            var room = await _chatRoomRepository.GetByIdAsync(roomId);
+            if (room == null) throw new ArgumentException("Chat room not found");
+            room.Mode = mode;
+            room.UpdatedAt = DateTime.UtcNow;
+            var updated = await _chatRoomRepository.UpdateAsync(room);
+            return await MapToResponseDto(updated);
+        }
+
+        public async Task<ChatRoomResponseDto> GetByIdAsync(string roomId)
+        {
+            var room = await _chatRoomRepository.GetByIdAsync(roomId);
+            if (room == null) throw new ArgumentException("Chat room not found");
+            return await MapToResponseDto(room);
+        }
+
+        public async Task<ChatRoomResponseDto> UpdateAsync(ChatRoomResponseDto roomDto)
+        {
+            // Map DTO to entity (only updatable fields)
+            var room = await _chatRoomRepository.GetByIdAsync(roomDto.Id);
+            if (room == null) throw new ArgumentException("Chat room not found");
+            // Only allow updating Mode for now (extend as needed)
+            room.Mode = roomDto.Mode;
+            room.UpdatedAt = DateTime.UtcNow;
+            var updated = await _chatRoomRepository.UpdateAsync(room);
+            return await MapToResponseDto(updated);
+        }
         private readonly IChatRoomRepository _chatRoomRepository;
         private readonly IChatMessageRepository _messageRepository;
         private readonly IUserSyncService _userSyncService;
@@ -441,7 +471,8 @@ namespace ChatService.Infrastructure.Services
                         Description = room.Description,
                         CreatedAt = room.CreatedAt,
                         UpdatedAt = room.UpdatedAt,
-                        Participants = participants
+                        Participants = participants,
+                        Mode = room.Mode
                     });
                 }
             }
@@ -991,4 +1022,4 @@ namespace ChatService.Infrastructure.Services
         public string FullName { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
     }
-} 
+}
