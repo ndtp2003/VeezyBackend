@@ -303,23 +303,112 @@ namespace FeedbackService.Infrastructure.Services
             {
                 var reports = await _reportRepository.GetReportsByStatusAsync(Data.Mongo.Entities.ReportStatus.Rejected);
                 var reportDtos = new List<ReportResponseDto>();
-                
+
                 foreach (var report in reports)
                 {
-                    var dto = await MapToReportResponseDtoWithDetailsAsync(report);
-                    reportDtos.Add(dto);
+                    var reportDto = MapToReportResponseDto(report);
+                    reportDtos.Add(reportDto);
                 }
-                
-                var paginatedReports = reportDtos
-                    .Skip((pagination.Page - 1) * pagination.PageSize)
-                    .Take(pagination.PageSize)
-                    .ToList();
-                return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Success(
-                    new PaginatedResponseDto<ReportResponseDto>(paginatedReports, pagination.Page, pagination.PageSize, reports.Count));
+
+                var paginatedResponse = new PaginatedResponseDto<ReportResponseDto>(
+                    reportDtos,
+                    pagination.Page,
+                    pagination.PageSize,
+                    reportDtos.Count
+                );
+
+                return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Success(paginatedResponse);
             }
             catch (Exception ex)
             {
                 return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Fail(500, "An error occurred while retrieving rejected reports.");
+            }
+        }
+
+        public async Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetReportsWithFilterAsync(ReportFilterDto filter)
+        {
+            try
+            {
+                // Map DTO to Domain model
+                var filterModel = new FeedbackService.Domain.Models.ReportFilterModel
+                {
+                    SearchTerm = filter.SearchTerm,
+                    TargetId = filter.TargetId,
+                    TargetType = filter.TargetType.HasValue ? (int)filter.TargetType.Value : null,
+                    ReporterId = filter.ReporterId,
+                    Reason = filter.Reason,
+                    Status = filter.Status.HasValue ? (int)filter.Status.Value : null,
+                    Page = filter.Page,
+                    PageSize = filter.PageSize,
+                    SortBy = filter.SortBy,
+                    SortDescending = filter.SortDescending
+                };
+
+                // Get filtered reports from repository
+                var result = await _reportRepository.GetReportsWithFilterAsync(filterModel);
+
+                // Bulk load reporter names
+                var reporterIds = result.Items.Select(r => r.ReporterId).Distinct().ToList();
+                var reporterUsers = await _reportRepository.GetUsersByIdsAsync(reporterIds);
+                var reporterNameDict = reporterUsers.ToDictionary(u => u.UserId.ToString(), u => u.FullName ?? "unknown");
+
+                // Bulk load target names by type
+                var eventIds = result.Items.Where(r => r.TargetType == Data.Mongo.Entities.ReportTargetType.Event).Select(r => r.TargetId).Distinct().ToList();
+                var commentIds = result.Items.Where(r => r.TargetType == Data.Mongo.Entities.ReportTargetType.Comment).Select(r => r.TargetId).Distinct().ToList();
+                var newsIds = result.Items.Where(r => r.TargetType == Data.Mongo.Entities.ReportTargetType.News).Select(r => r.TargetId).Distinct().ToList();
+                var eventManagerIds = result.Items.Where(r => r.TargetType == Data.Mongo.Entities.ReportTargetType.EventManager).Select(r => r.TargetId).Distinct().ToList();
+
+                var events = await _reportRepository.GetEventsByIdsAsync(eventIds);
+                var comments = await _reportRepository.GetCommentsByIdsAsync(commentIds);
+                var news = await _reportRepository.GetNewsByIdsAsync(newsIds);
+                var eventManagers = await _reportRepository.GetUsersByIdsAsync(eventManagerIds);
+
+                var eventNameDict = events.ToDictionary(e => e.EventId.ToString(), e => e.EventName ?? "unknown");
+                var commentNameDict = comments.ToDictionary(c => c.CommentId.ToString(), c => c.Content != null && c.Content.Length > 50 ? c.Content.Substring(0, 50) + "..." : c.Content ?? "unknown");
+                var newsNameDict = news.ToDictionary(n => n.NewsId.ToString(), n => n.NewsTitle ?? "unknown");
+                var eventManagerNameDict = eventManagers.ToDictionary(u => u.AccountId, u => u.FullName ?? "unknown");
+
+                // Map to response DTO
+                var paginatedItems = new List<ReportResponseDto>();
+                foreach (var report in result.Items)
+                {
+                    var dto = MapToReportResponseDto(report);
+                    // ReporterName
+                    dto.ReporterName = reporterNameDict.TryGetValue(report.ReporterId, out var rName) ? rName : "unknown";
+                    // TargetName
+                    switch (report.TargetType)
+                    {
+                        case Data.Mongo.Entities.ReportTargetType.Event:
+                            dto.TargetName = eventNameDict.TryGetValue(report.TargetId, out var eName) ? eName : "unknown";
+                            break;
+                        case Data.Mongo.Entities.ReportTargetType.Comment:
+                            dto.TargetName = commentNameDict.TryGetValue(report.TargetId, out var cName) ? cName : "unknown";
+                            break;
+                        case Data.Mongo.Entities.ReportTargetType.News:
+                            dto.TargetName = newsNameDict.TryGetValue(report.TargetId, out var nName) ? nName : "unknown";
+                            break;
+                        case Data.Mongo.Entities.ReportTargetType.EventManager:
+                            dto.TargetName = eventManagerNameDict.TryGetValue(report.TargetId, out var emName) ? emName : "unknown";
+                            break;
+                        default:
+                            dto.TargetName = "unknown";
+                            break;
+                    }
+                    paginatedItems.Add(dto);
+                }
+
+                var response = new PaginatedResponseDto<ReportResponseDto>(
+                    paginatedItems,
+                    result.CurrentPage,
+                    filter.PageSize,
+                    result.TotalItems
+                );
+
+                return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Success(response);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<ReportResponseDto>>.Fail(500, "An error occurred while retrieving filtered reports.");
             }
         }
 

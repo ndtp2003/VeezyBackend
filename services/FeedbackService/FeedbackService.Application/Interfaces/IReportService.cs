@@ -20,6 +20,7 @@ namespace FeedbackService.Application.Interfaces
         Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetPendingReportsAsync(PaginationRequestDto pagination);
         Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetResolvedReportsAsync(PaginationRequestDto pagination);
         Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetRejectedReportsAsync(PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<ReportResponseDto>>> GetReportsWithFilterAsync(ReportFilterDto filter);
         Task<ApiResponse<ReportResponseDto>> ResolveReportAsync(Guid reportId, string note);
         Task<ApiResponse<ReportResponseDto>> RejectReportAsync(Guid reportId, string note);
         Task<ApiResponse<bool>> DeleteReportAsync(Guid reportId, string userId, bool isAdmin);

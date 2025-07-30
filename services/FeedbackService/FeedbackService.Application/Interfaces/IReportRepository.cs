@@ -1,4 +1,5 @@
 using Data.Mongo.Entities;
+using FeedbackService.Application.Common;
 
 namespace FeedbackService.Application.Interfaces
 {
@@ -13,10 +14,14 @@ namespace FeedbackService.Application.Interfaces
         Task<Report> UpdateReportStatusAsync(Guid reportId, Data.Mongo.Entities.ReportStatus status);
         Task<Report> UpdateReportStatusAndNoteAsync(Guid reportId, Data.Mongo.Entities.ReportStatus status, string note);
         Task<bool> DeleteReportAsync(Guid reportId);
+        Task<PaginatedResponseDto<Report>> GetReportsWithFilterAsync(FeedbackService.Domain.Models.ReportFilterModel filter);
         
         // Helper methods
         Task<User?> GetUserByAccountId(string accountId);
-        
+        Task<List<User>> GetUsersByIdsAsync(List<string> userIds);
+        Task<List<Event>> GetEventsByIdsAsync(List<string> eventIds);
+        Task<List<Comment>> GetCommentsByIdsAsync(List<string> commentIds);
+        Task<List<News>> GetNewsByIdsAsync(List<string> newsIds);
         // New methods for getting target and reporter names
         Task<string?> GetTargetNameAsync(string targetId, Data.Mongo.Entities.ReportTargetType targetType);
         Task<string?> GetReporterNameAsync(string reporterId);

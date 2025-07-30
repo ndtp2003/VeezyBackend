@@ -166,11 +166,43 @@ namespace FeedbackService.API.Controllers
 
         [HttpGet("allReports")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<ReportResponseDto>>>> GetAllReports([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<ReportResponseDto>>>> GetAllReports(
+            [FromQuery] string? searchTerm,
+            [FromQuery] string? targetId,
+            [FromQuery] SharedPref.Enums.ReportTargetType? targetType,
+            [FromQuery] string? reporterId,
+            [FromQuery] string? reason,
+            [FromQuery] SharedPref.Enums.ReportStatus? status,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDescending = true)
         {
             try
             {
-                var result = await _reportService.GetAllReportsAsync(pagination);
+                // Create filter DTO
+                var filter = new ReportFilterDto
+                {
+                    SearchTerm = searchTerm,
+                    TargetId = targetId,
+                    TargetType = targetType,
+                    ReporterId = reporterId,
+                    Reason = reason,
+                    Status = status,
+                    Page = page,
+                    PageSize = pageSize,
+                    SortBy = sortBy,
+                    SortDescending = sortDescending
+                };
+
+                var result = await _reportService.GetReportsWithFilterAsync(filter);
+                
+                // Send SignalR notification
+                await _hubContext.Clients.All.SendAsync("OnReportListFetched", new { 
+                    totalItems = result.Data?.TotalItems ?? 0,
+                    currentPage = result.Data?.CurrentPage ?? 1
+                });
+                
                 return Ok(result);
             }
             catch (Exception ex)
@@ -181,11 +213,42 @@ namespace FeedbackService.API.Controllers
 
         [HttpGet("pending")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<ReportResponseDto>>>> GetPendingReports([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<ReportResponseDto>>>> GetPendingReports(
+            [FromQuery] string? searchTerm,
+            [FromQuery] string? targetId,
+            [FromQuery] SharedPref.Enums.ReportTargetType? targetType,
+            [FromQuery] string? reporterId,
+            [FromQuery] string? reason,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDescending = true)
         {
             try
             {
-                var result = await _reportService.GetPendingReportsAsync(pagination);
+                // Create filter DTO with status = Pending
+                var filter = new ReportFilterDto
+                {
+                    SearchTerm = searchTerm,
+                    TargetId = targetId,
+                    TargetType = targetType,
+                    ReporterId = reporterId,
+                    Reason = reason,
+                    Status = SharedPref.Enums.ReportStatus.Pending,
+                    Page = page,
+                    PageSize = pageSize,
+                    SortBy = sortBy,
+                    SortDescending = sortDescending
+                };
+
+                var result = await _reportService.GetReportsWithFilterAsync(filter);
+                
+                // Send SignalR notification
+                await _hubContext.Clients.All.SendAsync("OnPendingReportListFetched", new { 
+                    totalItems = result.Data?.TotalItems ?? 0,
+                    currentPage = result.Data?.CurrentPage ?? 1
+                });
+                
                 return Ok(result);
             }
             catch (Exception ex)
@@ -196,11 +259,42 @@ namespace FeedbackService.API.Controllers
 
         [HttpGet("resolved")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<ReportResponseDto>>>> GetResolvedReports([FromQuery] PaginationRequestDto pagination)
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<ReportResponseDto>>>> GetResolvedReports(
+            [FromQuery] string? searchTerm,
+            [FromQuery] string? targetId,
+            [FromQuery] SharedPref.Enums.ReportTargetType? targetType,
+            [FromQuery] string? reporterId,
+            [FromQuery] string? reason,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDescending = true)
         {
             try
             {
-                var result = await _reportService.GetResolvedReportsAsync(pagination);
+                // Create filter DTO with status = Resolved
+                var filter = new ReportFilterDto
+                {
+                    SearchTerm = searchTerm,
+                    TargetId = targetId,
+                    TargetType = targetType,
+                    ReporterId = reporterId,
+                    Reason = reason,
+                    Status = SharedPref.Enums.ReportStatus.Resolved,
+                    Page = page,
+                    PageSize = pageSize,
+                    SortBy = sortBy,
+                    SortDescending = sortDescending
+                };
+
+                var result = await _reportService.GetReportsWithFilterAsync(filter);
+                
+                // Send SignalR notification
+                await _hubContext.Clients.All.SendAsync("OnResolvedReportListFetched", new { 
+                    totalItems = result.Data?.TotalItems ?? 0,
+                    currentPage = result.Data?.CurrentPage ?? 1
+                });
+                
                 return Ok(result);
             }
             catch (Exception ex)
