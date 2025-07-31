@@ -108,4 +108,70 @@ public class NotificationHub : Hub
     {
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, "Admins");
     }
+
+    public async Task JoinGroup(string groupName)
+    {
+        try
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, groupName);
+            Console.WriteLine($"[NotificationHub] ConnectionId {Context.ConnectionId} joined group {groupName}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[NotificationHub] Error joining group {groupName}: {ex.Message}");
+            throw;
+        }
+    }
+
+    public async Task LeaveGroup(string groupName)
+    {
+        try
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, groupName);
+            Console.WriteLine($"[NotificationHub] ConnectionId {Context.ConnectionId} left group {groupName}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[NotificationHub] Error leaving group {groupName}: {ex.Message}");
+            throw;
+        }
+    }
+
+    public async Task JoinUserGroup(string userId)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(userId) || !Guid.TryParse(userId, out _))
+            {
+                throw new ArgumentException("Invalid userId format");
+            }
+
+            await Groups.AddToGroupAsync(Context.ConnectionId, $"User_{userId}");
+            Console.WriteLine($"[NotificationHub] ConnectionId {Context.ConnectionId} joined User_{userId} group");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[NotificationHub] Error joining User_{userId} group: {ex.Message}");
+            throw;
+        }
+    }
+
+    public async Task LeaveUserGroup(string userId)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(userId) || !Guid.TryParse(userId, out _))
+            {
+                throw new ArgumentException("Invalid userId format");
+            }
+
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"User_{userId}");
+            Console.WriteLine($"[NotificationHub] ConnectionId {Context.ConnectionId} left User_{userId} group");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[NotificationHub] Error leaving User_{userId} group: {ex.Message}");
+            throw;
+        }
+    }
 }

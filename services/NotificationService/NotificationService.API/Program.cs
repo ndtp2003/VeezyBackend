@@ -14,6 +14,9 @@ using Microsoft.AspNetCore.SignalR;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Configure default URLs to accept connections from all interfaces
+builder.WebHost.UseUrls("http://0.0.0.0:5003");
+
 // Add services to the container.
 builder.Services.AddControllers();
 
@@ -125,7 +128,8 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", builder =>
     {
-        builder.WithOrigins("http://localhost:5173")
+        builder.WithOrigins("http://localhost:5173", "http://localhost:3000", "http://localhost:8081", "http://localhost:19006",
+        "http://192.168.38.168:8081","http://localhost:8081")
                .AllowAnyHeader()
                .AllowAnyMethod()
                .AllowCredentials();

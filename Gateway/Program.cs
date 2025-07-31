@@ -44,7 +44,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("Cors", builder =>
     {
-        builder.WithOrigins("http://localhost:5173", "http://localhost:3000", "http://localhost:8081", "http://localhost:19006")
+        builder.WithOrigins("http://localhost:5173", "http://localhost:3000", "http://localhost:8081", "http://localhost:19006", "http://192.168.38.168:8081")
                .AllowAnyHeader()
                .AllowAnyMethod()
                .AllowCredentials()

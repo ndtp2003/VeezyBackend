@@ -1200,28 +1200,38 @@
             "UpstreamPathTemplate": "/api/Follow/",
             "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ]
         },
+
         {
-            "DownstreamPathTemplate": "/hubs/mobile-notifications",
+            "DownstreamPathTemplate": "/api/ChatRoom/{roomId}/mode",
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
-                { "Host": "localhost", "Port": 5000 }
+                {
+                    "Host": "localhost",
+                    "Port": 5007
+                }
             ],
-            "UpstreamPathTemplate": "/hubs/mobile-notifications",
-            "UpstreamHttpMethod": [ "GET", "POST" ],
-            "UseWebSockets": true
+            "UpstreamPathTemplate": "/api/ChatRoom/{roomId}/mode",
+            "UpstreamHttpMethod": [ "PUT" ],
+            "AuthenticationOptions": {
+                "AuthenticationProviderKey": "Bearer",
+                "AllowedScopes": []
+            }
         },
         {
-          "DownstreamPathTemplate": "/api/ChatRoom/{roomId}/mode",
-          "DownstreamScheme": "http",
-          "DownstreamHostAndPorts": [
-            { "Host": "localhost", "Port": 5007 }
-          ],
-          "UpstreamPathTemplate": "/api/ChatRoom/{roomId}/mode",
-          "UpstreamHttpMethod": [ "PUT" ],
-          "AuthenticationOptions": {
-            "AuthenticationProviderKey": "Bearer",
-            "AllowedScopes": []
-          }
+            "DownstreamPathTemplate": "/api/DiscountCode/validate",
+            "DownstreamScheme": "http",
+            "DownstreamHostAndPorts": [
+                {
+                    "Host": "localhost",
+                    "Port": 5004
+                }
+            ],
+            "UpstreamPathTemplate": "/api/DiscountCode/validate",
+            "UpstreamHttpMethod": [ "GET", "POST" ],
+            "AuthenticationOptions": {
+                "AuthenticationProviderKey": "",
+                "AllowedScopes": []
+            }
         }
     ],
   "GlobalConfiguration": {
