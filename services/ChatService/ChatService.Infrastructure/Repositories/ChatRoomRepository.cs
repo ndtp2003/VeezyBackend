@@ -6,6 +6,10 @@ using Microsoft.Extensions.Logging;
 namespace ChatService.Infrastructure.Repositories
 {
     public class ChatRoomRepository : IChatRoomRepository
+        // These methods already exist in repository:
+        // Task<ChatRoom?> GetByIdAsync(string id)
+        // Task<ChatRoom> UpdateAsync(ChatRoom chatRoom)
+        // No changes needed here for basic get/update by id
     {
         private readonly IMongoCollection<ChatRoom> _chatRooms;
         private readonly IMongoCollection<ChatParticipant> _participants;

@@ -232,14 +232,17 @@ namespace NotificationService.API.Controllers
 
         private (string? senderId, string? senderName) GetSenderInfo()
         {
-            var account = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (string.IsNullOrEmpty(account))
+            var accountIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(accountIdClaim))
             {
                 return (null, null);
             }
-            var accountId = account.ToString();
-            var user = _notificationService.GetUserByAccountId(accountId).Result;
-            if (user == null) return (null, null);
+            // Map accountId to userId using notificationService
+            var userTask = _notificationService.GetUserByAccountId(accountIdClaim);
+            userTask.Wait();
+            var user = userTask.Result;
+            if (user == null)
+                return (null, null);
             return (user.Value.UserId, user.Value.FullName);
         }
     }

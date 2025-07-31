@@ -1,6 +1,7 @@
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 using System.ComponentModel.DataAnnotations;
+using SharedPref.Enums;
 
 namespace ChatService.Domain.Entities
 {
@@ -29,6 +30,9 @@ namespace ChatService.Domain.Entities
         public string? LinkedAdminRoomId { get; set; } // ID của admin room được tự động tạo song song
         public DateTime? TransferredToAdminAt { get; set; } // Thời điểm user chuyển sang chat với admin
         public bool IsTransferredToAdmin { get; set; } = false; // Đánh dấu đã chuyển sang admin
+
+        // Chat room mode: AI or Human
+        public SharedPref.Enums.ChatRoomMode Mode { get; set; } = SharedPref.Enums.ChatRoomMode.AI;
     }
 
     public enum ChatRoomType

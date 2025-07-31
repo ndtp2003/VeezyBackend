@@ -154,10 +154,11 @@ namespace AnalyticsService.API.Controllers
         public async Task<IActionResult> GetNewsAnalytics([FromQuery] AnalyticsFilterDto filter)
         {
             var result = await _analyticsService.GetNewsAnalyticsAsync(filter);
-            
             if (result.IsSuccess)
+            {
+                await _analyticsHubContext.Clients.All.SendAsync("OnNewsAnalytics", result.Data);
                 return Ok(result);
-            
+            }
             return StatusCode(result.StatusCode, result);
         }
 

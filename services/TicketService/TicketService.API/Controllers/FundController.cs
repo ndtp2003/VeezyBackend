@@ -15,14 +15,16 @@ namespace TicketService.API.Controllers;
 //[Authorize]
 public class FundController : ControllerBase
 {
-    private readonly IFundService _fundService;
-    private readonly IFundNotificationService _fundNotificationService;
+private readonly IFundService _fundService;
+private readonly IFundNotificationService _fundNotificationService;
+private readonly IOrderService _orderService;
 
-    public FundController(IFundService fundService, IFundNotificationService fundNotificationService)
-    {
-        _fundService = fundService;
-        _fundNotificationService = fundNotificationService;
-    }
+public FundController(IFundService fundService, IFundNotificationService fundNotificationService, IOrderService orderService)
+{
+    _fundService = fundService;
+    _fundNotificationService = fundNotificationService;
+    _orderService = orderService;
+}
 
     // Event Fund Operations
 
@@ -98,18 +100,26 @@ public class FundController : ControllerBase
             return ApiResponse<bool>.Fail("Invalid account ID");
         }
 
-        var result = await _fundService.ProcessWithdrawalRequestAsync(eventId, request.Amount, accountId, request.Notes);
-        
+        // Map accountId to userId
+        var userIdResult = await _orderService.GetUserIdByAccountIdAsync(accountId);
+        if (!userIdResult.Success || string.IsNullOrEmpty(userIdResult.Data))
+        {
+            return ApiResponse<bool>.Fail("User not found for account ID");
+        }
+        var userId = Guid.Parse(userIdResult.Data);
+
+        var result = await _fundService.ProcessWithdrawalRequestAsync(eventId, request.Amount, userId, request.Notes);
+
         if (result.Success)
         {
-            var withdrawalDto = new WithdrawalRequestDto 
-            { 
-                Amount = request.Amount, 
-                Notes = request.Notes 
+            var withdrawalDto = new WithdrawalRequestDto
+            {
+                Amount = request.Amount,
+                Notes = request.Notes
             };
-            await _fundNotificationService.NotifyWithdrawalRequested(eventId, accountId, withdrawalDto);
+            await _fundNotificationService.NotifyWithdrawalRequested(eventId, userId, withdrawalDto);
         }
-        
+
         return result;
     }
 
@@ -123,15 +133,20 @@ public class FundController : ControllerBase
             return ApiResponse<bool>.Fail("Invalid account ID");
         }
 
-        var result = await _fundService.ApproveWithdrawalAsync(transactionId, accountId, request.Notes);
-        
+        var userIdResult = await _orderService.GetUserIdByAccountIdAsync(accountId);
+        if (!userIdResult.Success || string.IsNullOrEmpty(userIdResult.Data))
+        {
+            return ApiResponse<bool>.Fail("User not found for account ID");
+        }
+        var userId = Guid.Parse(userIdResult.Data);
+
+        var result = await _fundService.ApproveWithdrawalAsync(transactionId, userId, request.Notes);
+
         if (result.Success)
         {
-            // Note: We would need the eventId and userId from the transaction to send proper notifications
-            // For now, using Guid.Empty - in a real implementation, we'd fetch the transaction details first
-            await _fundNotificationService.NotifyWithdrawalApproved(Guid.Empty, accountId, transactionId);
+            await _fundNotificationService.NotifyWithdrawalApproved(Guid.Empty, userId, transactionId);
         }
-        
+
         return result;
     }
 
@@ -145,15 +160,20 @@ public class FundController : ControllerBase
             return ApiResponse<bool>.Fail("Invalid account ID");
         }
 
-        var result = await _fundService.ConfirmPaymentAsync(transactionId, accountId, request.Notes);
-        
+        var userIdResult = await _orderService.GetUserIdByAccountIdAsync(accountId);
+        if (!userIdResult.Success || string.IsNullOrEmpty(userIdResult.Data))
+        {
+            return ApiResponse<bool>.Fail("User not found for account ID");
+        }
+        var userId = Guid.Parse(userIdResult.Data);
+
+        var result = await _fundService.ConfirmPaymentAsync(transactionId, userId, request.Notes);
+
         if (result.Success)
         {
-            // Note: We would need the eventId and userId from the transaction to send proper notifications
-            // For now, using Guid.Empty - in a real implementation, we'd fetch the transaction details first
-            await _fundNotificationService.NotifyPaymentConfirmed(Guid.Empty, accountId, transactionId);
+            await _fundNotificationService.NotifyPaymentConfirmed(Guid.Empty, userId, transactionId);
         }
-        
+
         return result;
     }
 
@@ -167,15 +187,20 @@ public class FundController : ControllerBase
             return ApiResponse<bool>.Fail("Invalid account ID");
         }
 
-        var result = await _fundService.RejectWithdrawalAsync(transactionId, accountId, request.Reason);
-        
+        var userIdResult = await _orderService.GetUserIdByAccountIdAsync(accountId);
+        if (!userIdResult.Success || string.IsNullOrEmpty(userIdResult.Data))
+        {
+            return ApiResponse<bool>.Fail("User not found for account ID");
+        }
+        var userId = Guid.Parse(userIdResult.Data);
+
+        var result = await _fundService.RejectWithdrawalAsync(transactionId, userId, request.Reason);
+
         if (result.Success)
         {
-            // Note: We would need the eventId and userId from the transaction to send proper notifications
-            // For now, using Guid.Empty - in a real implementation, we'd fetch the transaction details first
-            await _fundNotificationService.NotifyWithdrawalRejected(Guid.Empty, accountId, transactionId, request.Reason);
+            await _fundNotificationService.NotifyWithdrawalRejected(Guid.Empty, userId, transactionId, request.Reason);
         }
-        
+
         return result;
     }
 

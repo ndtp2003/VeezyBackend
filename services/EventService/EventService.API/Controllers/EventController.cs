@@ -197,13 +197,13 @@ namespace EventService.API.Controllers
             {
                 return BadRequest(ApiResponse<bool>.Fail(400, "Invalid token: missing user id"));
             }
-            //var user = await _eventService.GetUserByAccountId(accountId);
-            //if (user == null)
-            //{
-            //    return BadRequest(ApiResponse<bool>.Fail(400, "User not found"));
-            //}
-            //var userId = user.UserId.ToString();
-            var result = await _eventService.CancelEventAsync(eventId, accountId);
+            var user = await _eventService.GetUserByAccountId(accountId);
+            if (user == null)
+            {
+                return BadRequest(ApiResponse<bool>.Fail(400, "User not found"));
+            }
+            var userId = user.UserId.ToString();
+            var result = await _eventService.CancelEventAsync(eventId, userId);
             if (result.Flag)
             {
                 await hubContext.Clients.All.SendAsync("OnEventCancelled", new { EventId = eventId });

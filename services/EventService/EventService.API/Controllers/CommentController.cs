@@ -44,18 +44,24 @@ namespace EventService.API.Controllers
                     _logger.LogInformation("[CreateComment] Claim Type: {ClaimType}, Value: {ClaimValue}", claim.Type, claim.Value);
                 }
 
-                var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-                _logger.LogInformation("[CreateComment] AccountId from token: {AccountId}", accountId);
 
-                if (string.IsNullOrEmpty(accountId))
-                {
-                    _logger.LogWarning("[CreateComment] Unauthorized: Missing accountId in token");
-                    return Unauthorized();
-                }
-
-                _logger.LogInformation("[CreateComment] Calling EventService.CreateCommentAsync");
-                var result = await _eventService.CreateCommentAsync(createCommentDto, accountId);
-                _logger.LogInformation("[CreateComment] Service result: {Result}", JsonSerializer.Serialize(result));
+            var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            _logger.LogInformation("[CreateComment] AccountId from token: {AccountId}", accountId);
+            if (string.IsNullOrEmpty(accountId))
+            {
+                _logger.LogWarning("[CreateComment] Unauthorized: Missing accountId in token");
+                return Unauthorized();
+            }
+            var user = await _eventService.GetUserByAccountId(accountId);
+            if (user == null)
+            {
+                _logger.LogWarning("[CreateComment] User not found for accountId {AccountId}", accountId);
+                return Unauthorized();
+            }
+            var userId = user.UserId.ToString();
+            _logger.LogInformation("[CreateComment] Calling EventService.CreateCommentAsync with userId: {UserId}", userId);
+            var result = await _eventService.CreateCommentAsync(createCommentDto, userId);
+            _logger.LogInformation("[CreateComment] Service result: {Result}", JsonSerializer.Serialize(result));
 
                 if (result.Flag)
                 {
@@ -79,17 +85,23 @@ namespace EventService.API.Controllers
                 _logger.LogInformation("[UpdateComment] Start. CommentId: {CommentId}, Request body: {RequestBody}", 
                     commentId, JsonSerializer.Serialize(updateCommentDto));
 
-                var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-                _logger.LogInformation("[UpdateComment] AccountId from token: {AccountId}", accountId);
 
-                if (string.IsNullOrEmpty(accountId))
-                {
-                    _logger.LogWarning("[UpdateComment] Unauthorized: Missing accountId in token");
-                    return Unauthorized();
-                }
-
-                var result = await _eventService.UpdateCommentAsync(commentId, updateCommentDto, accountId, User.IsInRole("Admin"));
-                _logger.LogInformation("[UpdateComment] Service result: {Result}", JsonSerializer.Serialize(result));
+            var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            _logger.LogInformation("[UpdateComment] AccountId from token: {AccountId}", accountId);
+            if (string.IsNullOrEmpty(accountId))
+            {
+                _logger.LogWarning("[UpdateComment] Unauthorized: Missing accountId in token");
+                return Unauthorized();
+            }
+            var user = await _eventService.GetUserByAccountId(accountId);
+            if (user == null)
+            {
+                _logger.LogWarning("[UpdateComment] User not found for accountId {AccountId}", accountId);
+                return Unauthorized();
+            }
+            var userId = user.UserId.ToString();
+            var result = await _eventService.UpdateCommentAsync(commentId, updateCommentDto, userId, User.IsInRole("Admin"));
+            _logger.LogInformation("[UpdateComment] Service result: {Result}", JsonSerializer.Serialize(result));
 
                 if (result.Flag)
                 {
@@ -112,21 +124,26 @@ namespace EventService.API.Controllers
             {
                 _logger.LogInformation("[DeleteComment] Start. CommentId: {CommentId}", commentId);
 
-                var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-                _logger.LogInformation("[DeleteComment] AccountId from token: {AccountId}", accountId);
 
-                if (string.IsNullOrEmpty(accountId))
-                {
-                    _logger.LogWarning("[DeleteComment] Unauthorized: Missing accountId in token");
-                    return Unauthorized();
-                }
-
-                var isAdmin = User.IsInRole("Admin");
-                _logger.LogInformation("[DeleteComment] IsAdmin: {IsAdmin}", isAdmin);
-
-                _logger.LogInformation("[DeleteComment] Calling EventService.DeleteCommentAsync");
-                var result = await _eventService.DeleteCommentAsync(commentId, accountId, isAdmin);
-                _logger.LogInformation("[DeleteComment] Service result: {Result}", JsonSerializer.Serialize(result));
+            var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            _logger.LogInformation("[DeleteComment] AccountId from token: {AccountId}", accountId);
+            if (string.IsNullOrEmpty(accountId))
+            {
+                _logger.LogWarning("[DeleteComment] Unauthorized: Missing accountId in token");
+                return Unauthorized();
+            }
+            var user = await _eventService.GetUserByAccountId(accountId);
+            if (user == null)
+            {
+                _logger.LogWarning("[DeleteComment] User not found for accountId {AccountId}", accountId);
+                return Unauthorized();
+            }
+            var userId = user.UserId.ToString();
+            var isAdmin = User.IsInRole("Admin");
+            _logger.LogInformation("[DeleteComment] IsAdmin: {IsAdmin}", isAdmin);
+            _logger.LogInformation("[DeleteComment] Calling EventService.DeleteCommentAsync");
+            var result = await _eventService.DeleteCommentAsync(commentId, userId, isAdmin);
+            _logger.LogInformation("[DeleteComment] Service result: {Result}", JsonSerializer.Serialize(result));
 
                 // Xóa report liên quan đến comment này
                 if (result.Flag)
