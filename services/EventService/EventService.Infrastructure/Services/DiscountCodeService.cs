@@ -373,9 +373,13 @@ namespace EventService.Infrastructure.Services
             try
             {
                 var paginatedDiscountCodes = await _discountCodeRepository.GetDiscountCodesWithFilterAsync(filter);
-                
-                // Map DiscountCode entities to DiscountCodeResponseDto
-                var discountCodeDtos = paginatedDiscountCodes.Items.Select(DiscountCodeMappingProfile.MapToResponseDto).ToList();
+                var discountCodeDtos = new List<DiscountCodeResponseDto>();
+                foreach (var discountCode in paginatedDiscountCodes.Items)
+                {
+                    var eventName = await _eventRepository.GetEventNameByIdAsync(discountCode.EventId);
+                    var discountCodeDto = DiscountCodeMappingProfile.MapToResponseWithEventNameDto(discountCode, eventName);
+                    discountCodeDtos.Add(discountCodeDto);
+                }
                 
                 var result = new PaginatedResponseDto<DiscountCodeResponseDto>
                 {

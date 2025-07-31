@@ -266,8 +266,10 @@ namespace EventService.Infrastructure.Services
             var paginatedItems = new List<NewsResponseDto>();
             foreach (var newsItem in paginatedNews)
             {
+                string eventName = await _eventRepository.GetEventNameByIdAsync(newsItem.EventId);
                 string authorName = await _eventRepository.GetUserNameByIdAsync(newsItem.AuthorId);
-                paginatedItems.Add(NewsMappingProfile.MapToResponseMobileDto(newsItem, authorName));
+                //paginatedItems.Add(NewsMappingProfile.MapToResponseMobileDto(newsItem, authorName));
+                paginatedItems.Add(NewsMappingProfile.MapToResponseWithEventNameDto(newsItem, authorName, eventName));
             }
 
             return new PaginatedResponseDto<NewsResponseDto>

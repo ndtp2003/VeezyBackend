@@ -1414,5 +1414,10 @@ namespace EventService.Infrastructure.Repositories
             var result = await _events.Aggregate<Event>(pipeline).ToListAsync();
             return result;
         }
+        public async Task<string?>GetEventNameByIdAsync(string eventId)
+        {
+            var eventDoc = await _events.Find(e => e.EventId.ToString() == eventId).FirstOrDefaultAsync();
+            return eventDoc?.EventName;
+        }
     }
 } 

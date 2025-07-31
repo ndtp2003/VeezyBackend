@@ -25,5 +25,24 @@ namespace EventService.Application.Mappings
                 CreatedAt = discountCode.GetCreatedAtInVietnamTime()
             };
         }
+
+        public static DiscountCodeResponseDto MapToResponseWithEventNameDto(DiscountCode discountCode, string? eventName)
+        {
+            return new DiscountCodeResponseDto
+            {
+                DiscountId = discountCode.DiscountId,
+                EventId = discountCode.EventId,
+                EventName = eventName ?? string.Empty,
+                Code = discountCode.Code,
+                DiscountType = discountCode.DiscountType,
+                Value = discountCode.Value,
+                Minimum = discountCode.Minimum,
+                Maximum = discountCode.Maximum,
+                MaxUsage = discountCode.MaxUsage,
+                UsedCount = discountCode.UsedCount,
+                ExpiredAt = discountCode.GetExpiredAtInVietnamTime(),
+                CreatedAt = discountCode.GetCreatedAtInVietnamTime()
+            };
+        }
     }
 } 

@@ -6,6 +6,7 @@ namespace EventService.Application.DTOs.Responses
     {
         public Guid DiscountId { get; set; }
         public string EventId { get; set; } = null!;
+        public string EventName { get; set; } = null!;
         public string Code { get; set; } = null!;
         public DiscountType DiscountType { get; set; }
         public decimal Value { get; set; }

@@ -101,5 +101,6 @@ namespace EventService.Application.Interfaces
         // NEW: Global search methods
         Task<List<Event>> SearchEventsByKeywordAsync(string searchTerm);
         Task<List<News>> SearchNewsByKeywordAsync(string searchTerm);
+        Task<string?>GetEventNameByIdAsync(string eventId);
     }
 } 

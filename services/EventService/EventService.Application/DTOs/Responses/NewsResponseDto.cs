@@ -10,6 +10,7 @@ namespace EventService.Application.DTOs.Responses
     {
         public Guid NewsId { get; set; }
         public string? EventId { get; set; }
+        public string? EventName { get; set; }
         public string NewsDescription { get; set; } = null!;
         public string NewsTitle { get; set; } = null!;
         public string NewsContent { get; set; } = null!;
