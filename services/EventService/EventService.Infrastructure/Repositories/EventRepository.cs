@@ -1181,7 +1181,8 @@ namespace EventService.Infrastructure.Repositories
                 var searchFilter = builder.Or(
                     builder.Regex(e => e.EventName, searchRegex),
                     builder.Regex(e => e.EventDescription, searchRegex),
-                    builder.Regex(e => e.EventLocation, searchRegex)
+                    builder.Regex(e => e.EventLocation, searchRegex),
+                    builder.AnyEq(e => e.Tags, filter.SearchTerm.ToLower())
                 );
                 filters.Add(searchFilter);
             }
@@ -1279,7 +1280,8 @@ namespace EventService.Infrastructure.Repositories
                 var searchFilter = builder.Or(
                     builder.Regex(e => e.EventName, searchRegex),
                     builder.Regex(e => e.EventDescription, searchRegex),
-                    builder.Regex(e => e.EventLocation, searchRegex)
+                    builder.Regex(e => e.EventLocation, searchRegex),
+                    builder.AnyEq(e => e.Tags, filter.SearchTerm.ToLower())
                 );
                 filters.Add(searchFilter);
             }
