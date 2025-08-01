@@ -171,7 +171,7 @@ public class TicketIssuedService : ITicketIssuedService
         }
     }
 
-    public async Task<ApiResponse<bool>> CheckinByQrCodeAsync(Guid accountId, string qrCode)
+    public async Task<ApiResponse<bool>> CheckinByQrCodeAsync(Guid userId, string qrCode)
     {
         try
         {
@@ -184,10 +184,10 @@ public class TicketIssuedService : ITicketIssuedService
             {
                 return ApiResponse<bool>.Fail("TICKET_ALREADY_USED");
             }
-            var user = await _ticketIssuedRepository.GetUserByAccountIdAsync(accountId.ToString());
+            var accountChecker = await _ticketIssuedRepository.GetUserByIdAsync(userId.ToString());
             ticket.Used = true;
             ticket.CheckedInAt = DateTime.UtcNow;
-            ticket.CheckedInBy = user?.UserId.ToString();
+            ticket.CheckedInBy = userId.ToString();
             var updateTicket = await _ticketIssuedRepository.UpdateAsync(ticket);
             if (updateTicket == null)
             {
@@ -198,7 +198,7 @@ public class TicketIssuedService : ITicketIssuedService
                 CheckInLogId = Guid.NewGuid(),
                 TicketIssuedId = ticket.IssuedId.ToString(),
                 CheckInAt = DateTime.UtcNow,
-                CheckInBy = user.UserId.ToString(),
+                CheckInBy = userId.ToString(),
                 CheckInMethod = CheckInMethod.QrCode,
             };
             var checkInLog = await _ticketIssuedRepository.CreateCheckInLogAsync(checkIn);
@@ -206,6 +206,9 @@ public class TicketIssuedService : ITicketIssuedService
             {
                 return ApiResponse<bool>.Fail("LOG_CREATION_FAILED");
             }
+            var customerAccountId = await _ticketIssuedRepository.GetCustomerAccountIdFromOrderId(ticket.TicketOrderId);
+            var updateAttendanceCustomer = await _ticketIssuedRepository.UpdateAttendanceAsync(ticket.EventId, customerAccountId);
+            var updateAttendanceChecker = await _ticketIssuedRepository.UpdateAttendanceAsync(ticket.EventId, accountChecker.AccountId.ToString());
 
             return ApiResponse<bool>.Succeed(true);
         }
@@ -428,7 +431,7 @@ public class TicketIssuedService : ITicketIssuedService
     }
 
     // NEW: Check-in by face recognition
-    public async Task<ApiResponse<CheckInByFaceResponse>> CheckInByFaceAsync(Guid accountId, string eventId, string orderId)
+    public async Task<ApiResponse<CheckInByFaceResponse>> CheckInByFaceAsync(Guid userId, string eventId, string orderId)
     {
         try
         {
@@ -447,7 +450,7 @@ public class TicketIssuedService : ITicketIssuedService
             }
 
             // Get checker info
-            var checker = await _ticketIssuedRepository.GetUserByAccountIdAsync(accountId.ToString());
+            var checker = await _ticketIssuedRepository.GetUserByIdAsync(userId.ToString());
             
             // Get customer info from order
             var order = await _orderRepository.GetByIdAsync(orderId);
@@ -532,12 +535,16 @@ public class TicketIssuedService : ITicketIssuedService
                                 CheckInLogId = Guid.NewGuid(),
                                 TicketIssuedId = ticket.IssuedId.ToString(),
                                 CheckInAt = DateTime.UtcNow,
-                                CheckInBy = checker?.UserId.ToString() ?? accountId.ToString(),
+                                CheckInBy = checker?.UserId.ToString() ?? userId.ToString(),
                                 CheckInMethod = CheckInMethod.FaceRecognition,
                             };
                             
                             await _ticketIssuedRepository.CreateCheckInLogAsync(checkInLog);
-                            
+
+                            var customerAccountId = await _ticketIssuedRepository.GetCustomerAccountIdFromOrderId(ticket.TicketOrderId);
+                            var updateAttendanceCustomer = await _ticketIssuedRepository.UpdateAttendanceAsync(ticket.EventId, customerAccountId);
+                            var updateAttendanceChecker = await _ticketIssuedRepository.UpdateAttendanceAsync(ticket.EventId, checker.AccountId.ToString());
+
                             ticketDetail.Status = "success";
                             ticketDetail.Message = $"ticket {ticket.QrCode} checkin success";
                             successfulCheckins++;

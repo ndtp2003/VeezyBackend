@@ -28,4 +28,6 @@ public interface ITicketIssuedRepository
     Task<List<AttendanceExportDto>> ExportAttendancesByEventIdAsync(string eventId);
     Task<List<CheckInLogExportDto>> ExportCheckInLogsByEventIdAsync(string eventId);
     Task<List<AttendanceExportDto>> GetAttendancesByEventIdAsync(string eventId);
+    Task<string?>GetCustomerAccountIdFromOrderId(string orderId);
+    Task<bool> UpdateAttendanceAsync(string eventId, string accountId);
 } 

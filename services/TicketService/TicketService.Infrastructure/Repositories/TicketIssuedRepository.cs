@@ -17,6 +17,7 @@ public class TicketIssuedRepository : ITicketIssuedRepository
     private readonly IMongoCollection<Event> _events;
     private readonly IMongoCollection<Attendance> _attendances;
     private readonly IMongoCollection<Account> _accounts;
+    private readonly IMongoCollection<TicketOrder> _ticketOrders;
 
     public TicketIssuedRepository(IOptions<MongoDbSettings> settings)
     {
@@ -29,6 +30,7 @@ public class TicketIssuedRepository : ITicketIssuedRepository
         _events = database.GetCollection<Event>("Events");
         _attendances = database.GetCollection<Attendance>("Attendances");
         _accounts = database.GetCollection<Account>("Accounts");
+        _ticketOrders = database.GetCollection<TicketOrder>("TicketOrders");
     }
 
     public async Task<TicketIssued> CreateAsync(TicketIssued ticketIssued)
@@ -292,5 +294,46 @@ public class TicketIssuedRepository : ITicketIssuedRepository
         var result = await _checkInLog.Aggregate<CheckInLogExportDto>(pipeline).ToListAsync();
         for (int i = 0; i < result.Count; i++) result[i].Index = i + 1;
         return result;
+    }
+    public async Task<string?> GetCustomerAccountIdFromOrderId(string orderId)
+    {
+        var ticketOrder = await _ticketOrders
+            .Find(Builders<TicketOrder>.Filter.Eq(t => t.OrderId, orderId))
+            .FirstOrDefaultAsync();
+
+        if (ticketOrder == null)
+            return null;
+
+        var accountId = await _users
+            .Find(a => a.UserId.ToString() == ticketOrder.CustomerId)
+            .FirstOrDefaultAsync();
+
+        return accountId?.AccountId.ToString() ?? null;
+    }
+    public async Task<bool> UpdateAttendanceAsync(string eventId, string accountId)
+    {
+        var attendance = await _attendances
+            .Find(x => x.EventId == eventId && x.AccountId == accountId)
+            .FirstOrDefaultAsync();
+
+        if (attendance == null)
+        {
+            return false;
+        }
+
+        if (!attendance.CheckedInAt.HasValue)
+        {
+            var filter = Builders<Attendance>.Filter.Eq(x => x.AttendanceId, attendance.AttendanceId);
+            var update = Builders<Attendance>.Update.Set(x => x.CheckedInAt, DateTime.UtcNow);
+            var result = await _attendances.UpdateOneAsync(filter, update);
+            return result.ModifiedCount > 0;
+        }
+        else
+        {
+            var filter = Builders<Attendance>.Filter.Eq(x => x.AttendanceId, attendance.AttendanceId);
+            var update = Builders<Attendance>.Update.Set(x => x.CheckedInAt, DateTime.UtcNow);
+            var result = await _attendances.UpdateOneAsync(filter, update);
+            return result.ModifiedCount > 0;
+        }
     }
 } 
