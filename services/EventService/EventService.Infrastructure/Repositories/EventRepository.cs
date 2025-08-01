@@ -168,7 +168,7 @@ namespace EventService.Infrastructure.Repositories
 
         public async Task<List<Event>> GetPendingEventsAsync(EventStatusFilterDto? filter = null)
         {
-            if (filter != null && !string.IsNullOrWhiteSpace(filter.SearchTerm))
+            if (filter != null && (!string.IsNullOrWhiteSpace(filter.SearchTerm) || !string.IsNullOrWhiteSpace(filter.CreatedByFullName)))
             {
                 // Use aggregation pipeline for search with user join
                 return await GetEventsWithUserSearchAsync(EventTime.Pending, false, true, filter);
@@ -207,7 +207,7 @@ namespace EventService.Infrastructure.Repositories
 
         public async Task<List<Event>> GetApprovedEventsAsync(EventStatusFilterDto? filter = null)
         {
-            if (filter != null && !string.IsNullOrWhiteSpace(filter.SearchTerm))
+            if (filter != null && (!string.IsNullOrWhiteSpace(filter.SearchTerm) || !string.IsNullOrWhiteSpace(filter.CreatedByFullName)))
             {
                 // Use aggregation pipeline for search with user join
                 return await GetEventsWithUserSearchAsync(EventTime.Approved, false, null, filter);
@@ -239,7 +239,7 @@ namespace EventService.Infrastructure.Repositories
 
         public async Task<List<Event>> GetRejectedEventsAsync(EventStatusFilterDto? filter = null)
         {
-            if (filter != null && !string.IsNullOrWhiteSpace(filter.SearchTerm))
+            if (filter != null && (!string.IsNullOrWhiteSpace(filter.SearchTerm) || !string.IsNullOrWhiteSpace(filter.CreatedByFullName)))
             {
                 // Use aggregation pipeline for search with user join
                 return await GetEventsWithUserSearchAsync(EventTime.Rejected, false, null, filter);
@@ -356,7 +356,7 @@ namespace EventService.Infrastructure.Repositories
 
         public async Task<List<Event>> GetCanceledEventsAsync(EventStatusFilterDto? filter = null)
         {
-            if (filter != null && !string.IsNullOrWhiteSpace(filter.SearchTerm))
+            if (filter != null && (!string.IsNullOrWhiteSpace(filter.SearchTerm) || !string.IsNullOrWhiteSpace(filter.CreatedByFullName)))
             {
                 // Use aggregation pipeline for search with user join
                 return await GetEventsWithUserSearchAsync(null, true, null, filter);
@@ -802,7 +802,7 @@ namespace EventService.Infrastructure.Repositories
 
         public async Task<List<Event>> GetHomeEventsAsync(HomeEventsFilterDto? filter = null)
         {
-            if (filter != null && !string.IsNullOrWhiteSpace(filter.SearchTerm))
+            if (filter != null && (!string.IsNullOrWhiteSpace(filter.SearchTerm) || !string.IsNullOrWhiteSpace(filter.CreatedByFullName)))
             {
                 // Use aggregation pipeline for search with user join
                 return await GetHomeEventsWithUserSearchAsync(filter);
@@ -911,7 +911,7 @@ namespace EventService.Infrastructure.Repositories
         }
         public async Task<List<Event>> GetCompletedEventsAsync(EventStatusFilterDto? filter = null)
         {
-            if (filter != null && !string.IsNullOrWhiteSpace(filter.SearchTerm))
+            if (filter != null && (!string.IsNullOrWhiteSpace(filter.SearchTerm) || !string.IsNullOrWhiteSpace(filter.CreatedByFullName)))
             {
                 // Use aggregation pipeline for search with user join
                 return await GetEventsWithUserSearchAsync(EventTime.Approved, false, null, filter, true);
@@ -1156,264 +1156,197 @@ namespace EventService.Infrastructure.Repositories
             EventStatusFilterDto? filter = null,
             bool isCompleted = false)
         {
-            var pipeline = new List<BsonDocument>();
+            var builder = Builders<Event>.Filter;
+            var filters = new List<FilterDefinition<Event>>();
 
-            // Match stage for base filters
-            var matchStage = new BsonDocument("$match", new BsonDocument());
-
+            // Base filters
             if (isApproved.HasValue)
-                matchStage["$match"]["isApproved"] = isApproved.Value.ToString();
+                filters.Add(builder.Eq(e => e.IsApproved, isApproved.Value));
 
             if (isCancelled.HasValue)
-                matchStage["$match"]["isCancelled"] = isCancelled.Value;
+                filters.Add(builder.Eq(e => e.IsCancelled, isCancelled.Value));
 
             if (isActive.HasValue)
-                matchStage["$match"]["isActive"] = isActive.Value;
+                filters.Add(builder.Eq(e => e.IsActive, isActive.Value));
 
             if (isCompleted)
             {
-                matchStage["$match"]["endAt"] = new BsonDocument("$lt", DateTime.UtcNow);
+                filters.Add(builder.Lt(e => e.EndAt, DateTime.UtcNow));
             }
 
-            pipeline.Add(matchStage);
-
-            // Lookup stage to join with users collection
-            var lookupStage = new BsonDocument("$lookup", new BsonDocument
-            {
-                { "from", "users" },
-                { "localField", "createdBy" },
-                { "foreignField", "_id" },
-                { "as", "creator" }
-            });
-            pipeline.Add(lookupStage);
-
-            // Unwind stage to flatten the creator array
-            pipeline.Add(new BsonDocument("$unwind", new BsonDocument("path", "$creator")));
-
-            // Match stage for search term (event name, description, location)
+            // SearchTerm filter (tìm trong event fields)
             if (filter != null && !string.IsNullOrWhiteSpace(filter.SearchTerm))
             {
                 var searchRegex = new BsonRegularExpression(filter.SearchTerm, "i");
-                var searchMatch = new BsonDocument("$match", new BsonDocument("$or", new BsonArray
-                {
-                    new BsonDocument("eventName", searchRegex),
-                    new BsonDocument("eventDescription", searchRegex),
-                    new BsonDocument("eventLocation", searchRegex)
-                }));
-                pipeline.Add(searchMatch);
+                var searchFilter = builder.Or(
+                    builder.Regex(e => e.EventName, searchRegex),
+                    builder.Regex(e => e.EventDescription, searchRegex),
+                    builder.Regex(e => e.EventLocation, searchRegex)
+                );
+                filters.Add(searchFilter);
             }
 
-            // Match stage for creator fullName (separate from searchTerm)
-            if (filter != null && !string.IsNullOrWhiteSpace(filter.CreatedByFullName))
-            {
-                var fullNameRegex = new BsonRegularExpression(filter.CreatedByFullName, "i");
-                var fullNameMatch = new BsonDocument("$match", new BsonDocument("creator.fullName", fullNameRegex));
-                pipeline.Add(fullNameMatch);
-            }
-
-            // Additional filters
+            // Additional filters (category, location, date, etc.)
             if (filter != null)
             {
-                var additionalMatch = new BsonDocument("$match", new BsonDocument());
-
                 if (filter.CategoryIds != null && filter.CategoryIds.Any())
                 {
-                    additionalMatch["$match"]["categoryIds"] = new BsonDocument("$in", new BsonArray(filter.CategoryIds));
+                    filters.Add(builder.AnyIn(e => e.CategoryIds, filter.CategoryIds));
                 }
 
                 if (!string.IsNullOrWhiteSpace(filter.Location))
                 {
                     var locationRegex = new BsonRegularExpression(filter.Location, "i");
-                    additionalMatch["$match"]["eventLocation"] = locationRegex;
+                    filters.Add(builder.Regex(e => e.EventLocation, locationRegex));
                 }
 
                 if (filter.StartFrom.HasValue)
                 {
-                    additionalMatch["$match"]["startAt"] = new BsonDocument("$gte", filter.StartFrom.Value);
+                    filters.Add(builder.Gte(e => e.StartAt, filter.StartFrom.Value));
                 }
-
                 if (filter.StartTo.HasValue)
                 {
-                    if (additionalMatch["$match"]["startAt"] == null)
-                        additionalMatch["$match"]["startAt"] = new BsonDocument();
-                    additionalMatch["$match"]["startAt"]["$lte"] = filter.StartTo.Value;
+                    filters.Add(builder.Lte(e => e.StartAt, filter.StartTo.Value));
                 }
-
                 if (filter.EndFrom.HasValue)
                 {
-                    additionalMatch["$match"]["endAt"] = new BsonDocument("$gte", filter.EndFrom.Value);
+                    filters.Add(builder.Gte(e => e.EndAt, filter.EndFrom.Value));
                 }
-
                 if (filter.EndTo.HasValue)
                 {
-                    if (additionalMatch["$match"]["endAt"] == null)
-                        additionalMatch["$match"]["endAt"] = new BsonDocument();
-                    additionalMatch["$match"]["endAt"]["$lte"] = filter.EndTo.Value;
+                    filters.Add(builder.Lte(e => e.EndAt, filter.EndTo.Value));
                 }
 
                 if (!string.IsNullOrWhiteSpace(filter.CreatedBy))
                 {
-                    additionalMatch["$match"]["createdBy"] = filter.CreatedBy;
+                    filters.Add(builder.Eq(e => e.CreatedBy, filter.CreatedBy));
                 }
+            }
 
-                // Only add if there are additional filters
-                if (additionalMatch["$match"].AsBsonDocument.Count() > 0)
+            var combinedFilter = builder.And(filters);
+            var query = _events.Find(combinedFilter);
+
+            // Apply sorting
+            ApplySorting(query, filter);
+
+            var events = await query.ToListAsync();
+
+            // CreatedByFullName filter (tìm trong user fields) - cần join với User collection
+            if (filter != null && !string.IsNullOrWhiteSpace(filter.CreatedByFullName))
+            {
+                var fullNameRegex = new BsonRegularExpression(filter.CreatedByFullName, "i");
+                
+                // Get users matching the fullName using MongoDB filter
+                var userBuilder = Builders<User>.Filter;
+                var matchingUsers = await _user.Find(userBuilder.Regex(u => u.FullName, fullNameRegex)).ToListAsync();
+                var matchingUserIds = matchingUsers.Select(u => u.UserId.ToString()).ToList();
+
+                if (matchingUserIds.Any())
                 {
-                    pipeline.Add(additionalMatch);
+                    // Filter events by matching user IDs
+                    events = events.Where(e => matchingUserIds.Contains(e.CreatedBy)).ToList();
                 }
-            }
-
-            // Sort stage
-            var sortStage = new BsonDocument("$sort", new BsonDocument());
-            if (filter?.SortBy != null)
-            {
-                var sortDirection = filter.SortDescending ? -1 : 1;
-                switch (filter.SortBy.ToLower())
+                else
                 {
-                    case "createdat":
-                        sortStage["$sort"]["createdAt"] = sortDirection;
-                        break;
-                    case "startat":
-                        sortStage["$sort"]["startAt"] = sortDirection;
-                        break;
-                    case "eventname":
-                        sortStage["$sort"]["eventName"] = sortDirection;
-                        break;
-                    case "soldticketscount":
-                        sortStage["$sort"]["soldTicketsCount"] = sortDirection;
-                        break;
-                    default:
-                        sortStage["$sort"]["createdAt"] = sortDirection;
-                        break;
+                    // No matching users found
+                    events = new List<Event>();
                 }
             }
-            else
-            {
-                sortStage["$sort"]["createdAt"] = -1; // Default: newest first
-            }
-            pipeline.Add(sortStage);
 
-            // Project stage to remove the joined user data and return only event fields
-            pipeline.Add(new BsonDocument("$project", new BsonDocument
-            {
-                { "creator", 0 } // Remove the joined user data
-            }));
-
-            var result = await _events.Aggregate<Event>(pipeline).ToListAsync();
-            return result;
+            return events;
         }
 
         private async Task<List<Event>> GetHomeEventsWithUserSearchAsync(HomeEventsFilterDto filter)
         {
-            var pipeline = new List<BsonDocument>();
+            var builder = Builders<Event>.Filter;
+            var filters = new List<FilterDefinition<Event>>();
 
-            // Match stage for base filters
-            var matchStage = new BsonDocument("$match", new BsonDocument
-            {
-                { "isApproved", EventTime.Approved.ToString() },
-                { "isActive", true },
-                { "isCancelled", false }
-            });
+            // Base filters
+            filters.Add(builder.Eq(e => e.IsApproved, EventTime.Approved));
+            filters.Add(builder.Eq(e => e.IsActive, true));
+            filters.Add(builder.Eq(e => e.IsCancelled, false));
 
             // Time filter - chỉ lấy sự kiện sắp diễn ra
             if (filter.OnlyUpcoming)
             {
-                matchStage["$match"]["endAt"] = new BsonDocument("$gt", DateTime.UtcNow);
+                filters.Add(builder.Gt(e => e.EndAt, DateTime.UtcNow));
             }
 
-            pipeline.Add(matchStage);
-
-            // Lookup stage to join with users collection
-            var lookupStage = new BsonDocument("$lookup", new BsonDocument
-            {
-                { "from", "users" },
-                { "localField", "createdBy" },
-                { "foreignField", "_id" },
-                { "as", "creator" }
-            });
-            pipeline.Add(lookupStage);
-
-            // Unwind stage to flatten the creator array
-            pipeline.Add(new BsonDocument("$unwind", new BsonDocument("path", "$creator")));
-
-            // Match stage for search term (event name, description, location)
+            // SearchTerm filter (tìm trong event fields)
             if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
             {
-                Console.WriteLine($"GetHomeEventsWithUserSearchAsync - searchTerm: '{filter.SearchTerm}'");
                 var searchRegex = new BsonRegularExpression(filter.SearchTerm, "i");
-                var searchMatch = new BsonDocument("$match", new BsonDocument("$or", new BsonArray
-                {
-                    new BsonDocument("eventName", searchRegex),
-                    new BsonDocument("eventDescription", searchRegex),
-                    new BsonDocument("eventLocation", searchRegex)
-                }));
-                pipeline.Add(searchMatch);
-                Console.WriteLine($"GetHomeEventsWithUserSearchAsync - Added search match for: {filter.SearchTerm}");
-            }
-
-            // Match stage for creator fullName (separate from searchTerm)
-            if (!string.IsNullOrWhiteSpace(filter.CreatedByFullName))
-            {
-                Console.WriteLine($"GetHomeEventsWithUserSearchAsync - createdByFullName: '{filter.CreatedByFullName}'");
-                var fullNameRegex = new BsonRegularExpression(filter.CreatedByFullName, "i");
-                var fullNameMatch = new BsonDocument("$match", new BsonDocument("creator.fullName", fullNameRegex));
-                pipeline.Add(fullNameMatch);
-                Console.WriteLine($"GetHomeEventsWithUserSearchAsync - Added fullName match for: {filter.CreatedByFullName}");
+                var searchFilter = builder.Or(
+                    builder.Regex(e => e.EventName, searchRegex),
+                    builder.Regex(e => e.EventDescription, searchRegex),
+                    builder.Regex(e => e.EventLocation, searchRegex)
+                );
+                filters.Add(searchFilter);
             }
 
             // Additional filters
-            var additionalMatch = new BsonDocument("$match", new BsonDocument());
-
             if (filter.CategoryIds != null && filter.CategoryIds.Any())
             {
-                additionalMatch["$match"]["categoryIds"] = new BsonDocument("$in", new BsonArray(filter.CategoryIds));
+                filters.Add(builder.AnyIn(e => e.CategoryIds, filter.CategoryIds));
             }
 
             if (!string.IsNullOrWhiteSpace(filter.Location))
             {
                 var locationRegex = new BsonRegularExpression(filter.Location, "i");
-                additionalMatch["$match"]["eventLocation"] = locationRegex;
+                filters.Add(builder.Regex(e => e.EventLocation, locationRegex));
             }
 
-            // Only add if there are additional filters
-            if (additionalMatch["$match"].AsBsonDocument.Count() > 0)
-            {
-                pipeline.Add(additionalMatch);
-            }
+            var combinedFilter = builder.And(filters);
+            var query = _events.Find(combinedFilter);
 
-            // Sort stage
-            var sortStage = new BsonDocument("$sort", new BsonDocument());
+            // Apply sorting
             if (filter.SortBy != null)
             {
-                var sortDirection = filter.SortDescending ? -1 : 1;
                 switch (filter.SortBy.ToLower())
                 {
                     case "startat":
-                        sortStage["$sort"]["startAt"] = sortDirection;
+                        query = filter.SortDescending ? query.SortByDescending(e => e.StartAt) : query.SortBy(e => e.StartAt);
                         break;
                     case "eventname":
-                        sortStage["$sort"]["eventName"] = sortDirection;
+                        query = filter.SortDescending ? query.SortByDescending(e => e.EventName) : query.SortBy(e => e.EventName);
                         break;
                     default:
-                        sortStage["$sort"]["startAt"] = 1; // Default: earliest first
+                        query = query.SortBy(e => e.StartAt);
                         break;
                 }
             }
             else
             {
-                sortStage["$sort"]["startAt"] = 1; // Default: earliest first
+                query = query.SortBy(e => e.StartAt);
             }
-            pipeline.Add(sortStage);
 
-            // Project stage to remove the joined user data and return only event fields
-            pipeline.Add(new BsonDocument("$project", new BsonDocument
+            var events = await query.ToListAsync();
+
+            // CreatedByFullName filter (tìm trong user fields) - cần join với User collection
+            if (!string.IsNullOrWhiteSpace(filter.CreatedByFullName))
             {
-                { "creator", 0 } // Remove the joined user data
-            }));
+                var fullNameRegex = new BsonRegularExpression(filter.CreatedByFullName, "i");
+                
+                // Get users matching the fullName using MongoDB filter
+                var userBuilder = Builders<User>.Filter;
+                var matchingUsers = await _user.Find(userBuilder.Regex(u => u.FullName, fullNameRegex)).ToListAsync();
+                var matchingUserIds = matchingUsers.Select(u => u.UserId.ToString()).ToList();
 
-            var result = await _events.Aggregate<Event>(pipeline).ToListAsync();
-            return result;
+                if (matchingUserIds.Any())
+                {
+                    // Filter events by matching user IDs
+                    events = events.Where(e => matchingUserIds.Contains(e.CreatedBy)).ToList();
+                }
+                else
+                {
+                    // No matching users found
+                    events = new List<Event>();
+                }
+            }
+
+            return events;
         }
+        
         public async Task<string?>GetEventNameByIdAsync(string eventId)
         {
             var eventDoc = await _events.Find(e => e.EventId.ToString() == eventId).FirstOrDefaultAsync();
