@@ -250,6 +250,97 @@ namespace EventService.Infrastructure.Repositories
 
             return await _news.Find(simpleFilterDefinition).Sort(simpleSortDefinition).ToListAsync();
         }
+        
+        public async Task<List<News>> GetAllApprovedNewsAsync(NewsFilterDto? filter = null)
+        {
+            if (filter == null)
+            {
+                return await _news.Find(n => n.IsApprove == NewsStatus.Approved).ToListAsync();
+            }
+
+            // If searching by author name, find users first then filter news
+            if (!string.IsNullOrWhiteSpace(filter.AuthorFullName))
+            {
+                var authorNameRegex = new Regex(filter.AuthorFullName, RegexOptions.IgnoreCase);
+                
+                // Step 1: Find users by fullName
+                var matchingUsers = await _users.Find(u => authorNameRegex.IsMatch(u.FullName ?? "")).ToListAsync();
+                var matchingUserIds = matchingUsers.Select(u => u.UserId.ToString()).ToList();
+                
+                if (!matchingUserIds.Any())
+                {
+                    return new List<News>(); // No users found with that name
+                }
+                
+                // Step 2: Build filter for news with matching userIds
+                var builder = Builders<News>.Filter;
+                var filterDefinition = builder.And(
+                    builder.Eq(n => n.IsApprove, NewsStatus.Approved),
+                    builder.In(n => n.AuthorId, matchingUserIds)
+                );
+
+                // Add other filters
+                if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
+                {
+                    var searchRegex = new BsonRegularExpression(filter.SearchTerm, "i");
+                    var searchFilter = builder.Or(
+                        builder.Regex(n => n.NewsTitle, searchRegex),
+                        builder.Regex(n => n.NewsDescription, searchRegex),
+                        builder.Regex(n => n.NewsContent, searchRegex)
+                    );
+                    filterDefinition = builder.And(filterDefinition, searchFilter);
+                }
+
+                if (!string.IsNullOrWhiteSpace(filter.EventId))
+                    filterDefinition = builder.And(filterDefinition, builder.Eq(n => n.EventId, filter.EventId));
+
+                if (!string.IsNullOrWhiteSpace(filter.AuthorId))
+                    filterDefinition = builder.And(filterDefinition, builder.Eq(n => n.AuthorId, filter.AuthorId));
+
+                var sortDefinition = filter.SortBy?.ToLower() switch
+                {
+                    "createdat" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.CreatedAt) : Builders<News>.Sort.Ascending(n => n.CreatedAt),
+                    "updatedat" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.UpdatedAt) : Builders<News>.Sort.Ascending(n => n.UpdatedAt),
+                    "newstitle" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.NewsTitle) : Builders<News>.Sort.Ascending(n => n.NewsTitle),
+                    _ => Builders<News>.Sort.Descending(n => n.CreatedAt)
+                };
+
+                return await _news.Find(filterDefinition).Sort(sortDefinition).ToListAsync();
+            }
+
+            // Use simple find for other filters (no author name search)
+            var simpleBuilder = Builders<News>.Filter;
+            var simpleFilterDefinition = simpleBuilder.Eq(n => n.IsApprove, NewsStatus.Approved);
+
+            // Simple text search in news content
+            if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
+            {
+                var searchRegex = new BsonRegularExpression(filter.SearchTerm, "i");
+                var searchFilter = simpleBuilder.Or(
+                    simpleBuilder.Regex(n => n.NewsTitle, searchRegex),
+                    simpleBuilder.Regex(n => n.NewsDescription, searchRegex),
+                    simpleBuilder.Regex(n => n.NewsContent, searchRegex)
+                );
+                simpleFilterDefinition = simpleBuilder.And(simpleFilterDefinition, searchFilter);
+            }
+
+            if (!string.IsNullOrWhiteSpace(filter.EventId))
+                simpleFilterDefinition = simpleBuilder.And(simpleFilterDefinition, simpleBuilder.Eq(n => n.EventId, filter.EventId));
+
+            if (!string.IsNullOrWhiteSpace(filter.AuthorId))
+                simpleFilterDefinition = simpleBuilder.And(simpleFilterDefinition, simpleBuilder.Eq(n => n.AuthorId, filter.AuthorId));
+
+            var simpleSortDefinition = filter.SortBy?.ToLower() switch
+            {
+                "createdat" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.CreatedAt) : Builders<News>.Sort.Ascending(n => n.CreatedAt),
+                "updatedat" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.UpdatedAt) : Builders<News>.Sort.Ascending(n => n.UpdatedAt),
+                "newstitle" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.NewsTitle) : Builders<News>.Sort.Ascending(n => n.NewsTitle),
+                _ => Builders<News>.Sort.Descending(n => n.CreatedAt)
+            };
+
+            return await _news.Find(simpleFilterDefinition).Sort(simpleSortDefinition).ToListAsync();
+        }
+        
         public async Task<News> UpdateNewsAsync(News news)
         {
             await _news.ReplaceOneAsync(n => n.NewsId == news.NewsId, news);
