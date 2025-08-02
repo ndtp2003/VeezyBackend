@@ -212,9 +212,50 @@ namespace AnalyticsService.API.Controllers
         [HttpGet("analytics/export/excel")]
         public async Task<IActionResult> QuickExportAnalyticsToExcel([FromQuery] string analyticsType, [FromQuery] AnalyticsFilterDto filter, [FromQuery] Language language = Language.Default)
         {
+            if (string.IsNullOrEmpty(analyticsType) || analyticsType.ToLower() == "all")
+            {
+                var allAnalyticsData = new Dictionary<string, object>();
+
+                var userResult = await _analyticsService.GetUserAnalyticsAsync(filter);
+                if (userResult.IsSuccess)
+                    allAnalyticsData.Add("users", userResult.Data!);
+
+                var eventsFilter = new EventAnalyticsFilterDto
+                {
+                    Period = filter.Period,
+                    CustomStartDate = filter.CustomStartDate,
+                    CustomEndDate = filter.CustomEndDate,
+                    GroupBy = filter.GroupBy
+                };
+                var eventResult = await _analyticsService.GetEventAnalyticsAsync(eventsFilter);
+                if (eventResult.IsSuccess)
+                    allAnalyticsData.Add("events", eventResult.Data!);
+
+                var financialFilter = new RevenueFilterDto
+                {
+                    Period = filter.Period,
+                    CustomStartDate = filter.CustomStartDate,
+                    CustomEndDate = filter.CustomEndDate,
+                    GroupBy = filter.GroupBy
+                };
+                var financialResult = await _analyticsService.GetFinancialAnalyticsAsync(financialFilter);
+                if (financialResult.IsSuccess)
+                    allAnalyticsData.Add("financial", financialResult.Data!);
+
+                if (allAnalyticsData.Count == 0)
+                    return BadRequest(new { Error = "No data" });
+
+                var result = await _analyticsService.ExportAnalyticsToExcelAsync("all", allAnalyticsData, language);
+
+                if (result.IsSuccess)
+                    return File(result.Data!, "text/csv",
+                        $"admin-analytics-all-{DateTime.Now:yyyyMMdd}.csv");
+
+                return StatusCode(result.StatusCode, result);
+            }
 
             object analyticsData;
-            
+
             switch (analyticsType.ToLower())
             {
                 case "users":
@@ -223,7 +264,7 @@ namespace AnalyticsService.API.Controllers
                         return StatusCode(userResult.StatusCode, userResult);
                     analyticsData = userResult.Data!;
                     break;
-                    
+
                 case "events":
                     var eventsFilter = new EventAnalyticsFilterDto
                     {
@@ -237,7 +278,7 @@ namespace AnalyticsService.API.Controllers
                         return StatusCode(eventResult.StatusCode, eventResult);
                     analyticsData = eventResult.Data!;
                     break;
-                    
+
                 case "financial":
                     var financialFilter = new RevenueFilterDto
                     {
@@ -251,19 +292,18 @@ namespace AnalyticsService.API.Controllers
                         return StatusCode(financialResult.StatusCode, financialResult);
                     analyticsData = financialResult.Data!;
                     break;
-                    
-                default:
-                    return BadRequest(new { Error = $"Unsupported analytics type: {analyticsType}" });
-            }
-            
-            var result = await _analyticsService.ExportAnalyticsToExcelAsync(analyticsType, analyticsData, language);
-            
-            if (result.IsSuccess)
-                return File(result.Data!, "text/csv", 
-                    $"admin-analytics-{analyticsType}-{DateTime.Now:yyyyMMdd}.csv");
-            
 
-            return StatusCode(result.StatusCode, result);
+                default:
+                    return BadRequest(new { Error = $"Unsupported analytics type: {analyticsType}. Supported types: users, events, financial, all" });
+            }
+
+            var singleResult = await _analyticsService.ExportAnalyticsToExcelAsync(analyticsType, analyticsData, language);
+
+            if (singleResult.IsSuccess)
+                return File(singleResult.Data!, "text/csv",
+                    $"admin-analytics-{analyticsType}-{DateTime.Now:yyyyMMdd}.csv");
+
+            return StatusCode(singleResult.StatusCode, singleResult);
         }
 
         /// <summary>
