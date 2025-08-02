@@ -1027,19 +1027,34 @@ namespace IdentityService.Infrastructure.Services
                 if (account == null)
                     return ApiResponse<bool>.Fail(404, "Account not found");
 
-                if (!account.IsActive)
-                    return ApiResponse<bool>.Fail(400, "Account is already deactivated");
+                //if (!account.IsActive)
+                //    return ApiResponse<bool>.Fail(400, "Account is already deactivated");
 
-                // Deactivate account
-                await _accountRepository.UpdateAsync(accountId, acc =>
+                if (account.IsActive == true)
                 {
-                    acc.IsActive = false;
-                    acc.IsOnline = false;
-                });
-
-                // Invalidate all sessions
-                await _mongoDbContext.AuthSessions.DeleteManyAsync(s => s.AccountId == accountId);
-
+                    var update = await _accountRepository.UpdateAsync(accountId, acc =>
+                    {
+                        acc.IsActive = false;
+                        acc.IsOnline = false;
+                    });
+                    await _mongoDbContext.AuthSessions.DeleteManyAsync(s => s.AccountId == accountId);
+                    if (update == false)
+                    {
+                        return ApiResponse<bool>.Fail(500, "Failed to deactivate account");
+                    }
+                }
+                else if (account.IsActive == false)
+                {
+                    var update = await _accountRepository.UpdateAsync(accountId, acc =>
+                    {
+                        acc.IsActive = true;
+                        acc.IsOnline = false;
+                    });
+                    if (update == false)
+                    {
+                        return ApiResponse<bool>.Fail(500, "Failed to activate account");
+                    }
+                }
                 return ApiResponse<bool>.Success(true);
             }
             catch (Exception ex)
