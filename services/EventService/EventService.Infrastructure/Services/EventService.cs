@@ -58,12 +58,7 @@ namespace EventService.Infrastructure.Services
         {
             try
             {
-                var creatorExists = await _eventRepository.CheckUserExist(createdBy);
-
-                if (!creatorExists)
-                {
-                    return ApiResponse<EventResponseDto>.Fail(404, $"Creator with ID {createdBy} not found.");
-                }
+                var creater = await _eventRepository.GetUserNameByIdAsync(createdBy);
 
                 if (createEventDto.EndAt <= createEventDto.StartAt)
                 {
@@ -134,7 +129,7 @@ namespace EventService.Infrastructure.Services
                     var notificationResult = await _notificationService.SendAdminNewEventNotificationAsync(
                         result.EventName,
                         result.EventId,
-                        result.CreatedBy
+                        creater ?? "Unknown Creator"
                     );
 
                     if (!notificationResult.Flag)
