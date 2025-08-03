@@ -1354,5 +1354,18 @@ namespace EventService.Infrastructure.Repositories
             var eventDoc = await _events.Find(e => e.EventId.ToString() == eventId).FirstOrDefaultAsync();
             return eventDoc?.EventName;
         }
+
+        public async Task<Account?> GetAccountByUserId(string userId)
+        {
+            var user = await _user.Find(u => u.UserId.ToString() == userId).FirstOrDefaultAsync();
+            if (user != null)
+            {
+                return await _accounts.Find(a => a.AccountId.ToString() == user.AccountId).FirstOrDefaultAsync();
+            }
+            else
+            {
+                return null;
+            }
+        }
     }
 } 

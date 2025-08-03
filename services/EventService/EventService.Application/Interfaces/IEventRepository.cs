@@ -102,5 +102,6 @@ namespace EventService.Application.Interfaces
         Task<List<Event>> SearchEventsByKeywordAsync(string searchTerm);
         Task<List<News>> SearchNewsByKeywordAsync(string searchTerm);
         Task<string?>GetEventNameByIdAsync(string eventId);
+        Task<Account?>GetAccountByUserId(string userId);
     }
 } 

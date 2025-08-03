@@ -190,7 +190,7 @@ namespace EventService.API.Controllers
         [Authorize(Roles = "Admin,EventManager")]
         public async Task<ActionResult<ApiResponse<bool>>> CancelEvent(
             Guid eventId,
-            [FromServices] IHubContext<SharedPref.Hubs.NotificationHub> hubContext)
+            [FromServices] IHubContext<NotificationHub> hubContext)
         {
             var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrEmpty(accountId))

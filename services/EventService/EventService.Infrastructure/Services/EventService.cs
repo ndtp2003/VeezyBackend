@@ -693,23 +693,23 @@ namespace EventService.Infrastructure.Services
                 if (@event == null)
                     return ApiResponse<bool>.Fail(404, $"Event with ID {eventId} not found.");
 
-                if (!@event.IsActive || @event.IsCancelled)
-                    return ApiResponse<bool>.Fail(400, "Event is either inactive or already cancelled.");
+                if (@event.IsCancelled)
+                    return ApiResponse<bool>.Fail(400, "Event is already cancelled.");
 
-                var user = await _eventRepository.GetUserByAccountIdAsync(userId);
-                if (user == null)
+                if (@event.CreatedBy != userId)
                 {
-                    return ApiResponse<bool>.Fail(404, $"User with ID {userId} not found.");
-                }
-
-                if (@event.CreatedBy != user.UserId.ToString())
-                {
-                    var account = await _eventRepository.GetAccountByAccountId(userId);
-                    if (account == null || account.Role != Role.Admin)
+                    var account = await _eventRepository.GetAccountByUserId(userId);
+                    if (account == null)
+                    {
+                        return ApiResponse<bool>.Fail(404, "Account not found for the provided user ID.");
+                    }
+                    if (account.Role != Role.Admin)
+                    {
                         return ApiResponse<bool>.Fail(403, "Only the event creator or Admin can cancel the event.");
+                    }
                 }
                 @event.IsApproved = EventTime.Rejected;
-                @event.ApprovedBy = user.UserId.ToString();
+                @event.ApprovedBy = userId;
                 @event.RejectionReason = "Cancel Event";
                 @event.IsActive = false;
                 @event.IsCancelled = true;
