@@ -352,7 +352,7 @@ namespace ChatService.API.Controllers
                     {
                         RoomId = request.RoomId,
                         SenderUserId = "system-ai-bot", // Special system user ID for AI bot
-                        Content = $"🤖 **AI Assistant**: {aiResponse.Answer}",
+                        Content = aiResponse.Answer ?? "Xin lỗi, tôi không thể trả lời câu hỏi này.", // Lưu trực tiếp câu trả lời AI không có format đặc biệt
                         Type = 0 // Text message type
                     };
 
@@ -428,10 +428,10 @@ namespace ChatService.API.Controllers
                 Console.WriteLine($"[AI Chat Stream] User {chatUser.UserId} asking: {request.Question}");
 
                 // Set response headers cho Server-Sent Events
-                Response.Headers.Add("Content-Type", "text/event-stream");
-                Response.Headers.Add("Cache-Control", "no-cache");
-                Response.Headers.Add("Connection", "keep-alive");
-                Response.Headers.Add("Access-Control-Allow-Origin", "*");
+                Response.Headers["Content-Type"] = "text/event-stream";
+                Response.Headers["Cache-Control"] = "no-cache";
+                Response.Headers["Connection"] = "keep-alive";
+                Response.Headers["Access-Control-Allow-Origin"] = "*";
 
                 // Gọi AI service và stream response
                 await StreamAIResponseAsync(request, chatUser.UserId);
@@ -499,7 +499,7 @@ namespace ChatService.API.Controllers
                     {
                         RoomId = request.RoomId,
                         SenderUserId = "system-ai-bot",
-                        Content = $"🤖 **AI Assistant**: {aiResponse.Answer}",
+                        Content = aiResponse.Answer ?? "Xin lỗi, tôi không thể trả lời câu hỏi này.", // Lưu trực tiếp câu trả lời AI
                         Type = 0
                     };
 

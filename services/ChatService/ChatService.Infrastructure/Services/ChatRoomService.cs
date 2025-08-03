@@ -13,11 +13,26 @@ namespace ChatService.Infrastructure.Services
         // UpdateRoomModeAsync: API for updating chat room mode (enum-based)
         public async Task<ChatRoomResponseDto> UpdateRoomModeAsync(string roomId, ChatRoomMode mode)
         {
+            Console.WriteLine($"[ChatRoomService] UpdateRoomModeAsync called: roomId={roomId}, mode={mode}");
             var room = await _chatRoomRepository.GetByIdAsync(roomId);
-            if (room == null) throw new ArgumentException("Chat room not found");
+            if (room == null) 
+            {
+                Console.WriteLine($"[ChatRoomService] Chat room not found: {roomId}");
+                throw new ArgumentException("Chat room not found");
+            }
+            Console.WriteLine($"[ChatRoomService] Found room: {room.Id}, current mode: {room.Mode}");
+            
+            // Check if mode is actually changing to avoid unnecessary updates
+            if (room.Mode == mode)
+            {
+                Console.WriteLine($"[ChatRoomService] Room mode is already {mode}, skipping update");
+                return await MapToResponseDto(room);
+            }
+            
             room.Mode = mode;
             room.UpdatedAt = DateTime.UtcNow;
             var updated = await _chatRoomRepository.UpdateAsync(room);
+            Console.WriteLine($"[ChatRoomService] Room updated successfully: {updated.Id}, new mode: {updated.Mode}");
             return await MapToResponseDto(updated);
         }
 
@@ -42,6 +57,7 @@ namespace ChatService.Infrastructure.Services
         private readonly IChatRoomRepository _chatRoomRepository;
         private readonly IChatMessageRepository _messageRepository;
         private readonly IUserSyncService _userSyncService;
+        private static readonly SemaphoreSlim _createAdminRoomSemaphore = new SemaphoreSlim(1, 1); // Mutex for admin room creation
 
         public ChatRoomService(
             IChatRoomRepository chatRoomRepository,
@@ -361,6 +377,11 @@ namespace ChatService.Infrastructure.Services
             return participantDtos;
         }
 
+        public async Task<bool> IsUserInRoomAsync(string roomId, string userId)
+        {
+            return await _chatRoomRepository.IsUserInRoomAsync(roomId, userId);
+        }
+
         public async Task<ChatRoomResponseDto?> GetPrivateChatRoomAsync(string userId1, string userId2)
         {
             await _userSyncService.SyncUserAsync(userId1);
@@ -396,42 +417,74 @@ namespace ChatService.Infrastructure.Services
 
         public async Task<ChatRoomResponseDto> CreatePrivateRoomWithAllAdminsAsync(string userId)
         {
-            // Lấy tất cả admin hiện tại
-            var admins = await _userSyncService.GetAllAdminsAsync();
-            var adminIds = admins.Select(a => a.UserId).Distinct().ToList();
-            var participantIds = new List<string> { userId };
-            participantIds.AddRange(adminIds);
-            participantIds = participantIds.Distinct().ToList();
-
-            // Kiểm tra đã có phòng chưa (phòng private với đúng các participant này)
-            var allRooms = await _chatRoomRepository.GetByUserIdAsync(userId);
-            foreach (var room in allRooms)
+            Console.WriteLine($"[CreatePrivateRoomWithAllAdminsAsync] Starting for userId: {userId}");
+            
+            // Use semaphore to prevent race condition when multiple requests create admin room simultaneously
+            await _createAdminRoomSemaphore.WaitAsync();
+            try
             {
-                if (room.Type == ChatRoomType.Private &&
-                    room.ParticipantIds.Count == participantIds.Count &&
-                    !participantIds.Except(room.ParticipantIds).Any())
+                Console.WriteLine($"[CreatePrivateRoomWithAllAdminsAsync] Acquired mutex lock for userId: {userId}");
+                
+                // Lấy tất cả admin hiện tại
+                var admins = await _userSyncService.GetAllAdminsAsync();
+                var adminIds = admins.Select(a => a.UserId).Distinct().ToList();
+                var participantIds = new List<string> { userId };
+                participantIds.AddRange(adminIds);
+                participantIds = participantIds.Distinct().ToList();
+                
+                Console.WriteLine($"[CreatePrivateRoomWithAllAdminsAsync] Participants: [{string.Join(", ", participantIds)}]");
+
+                // Kiểm tra đã có phòng chưa (phòng private với đúng các participant này)
+                var allRooms = await _chatRoomRepository.GetByUserIdAsync(userId);
+                Console.WriteLine($"[CreatePrivateRoomWithAllAdminsAsync] Found {allRooms.Count} existing rooms for user");
+                
+                foreach (var room in allRooms)
                 {
-                    return await MapToResponseDto(room);
+                    Console.WriteLine($"[CreatePrivateRoomWithAllAdminsAsync] Checking room {room.Id}: Type={room.Type}, ParticipantCount={room.ParticipantIds.Count}, Participants=[{string.Join(", ", room.ParticipantIds)}]");
+                    
+                    if (room.Type == ChatRoomType.Private &&
+                        room.ParticipantIds.Count == participantIds.Count &&
+                        !participantIds.Except(room.ParticipantIds).Any())
+                    {
+                        Console.WriteLine($"[CreatePrivateRoomWithAllAdminsAsync] Found existing room {room.Id}, returning it");
+                        return await MapToResponseDto(room);
+                    }
                 }
-            }
 
-            // Tạo mới
-            var chatRoom = new ChatRoom
-            {
-                Id = Guid.NewGuid(),
-                Name = "Chat with admin",
-                CreatedByUserId = userId,
-                Type = ChatRoomType.Private,
-                ParticipantIds = participantIds,
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow
-            };
-            var createdRoom = await _chatRoomRepository.CreateAsync(chatRoom);
-            foreach (var pid in participantIds)
-            {
-                await _chatRoomRepository.AddParticipantAsync(createdRoom.Id.ToString(), pid);
+                Console.WriteLine($"[CreatePrivateRoomWithAllAdminsAsync] No existing room found, creating new one");
+                
+                // Tạo mới
+                var chatRoom = new ChatRoom
+                {
+                    Id = Guid.NewGuid(),
+                    Name = "Chat with admin",
+                    CreatedByUserId = userId,
+                    Type = ChatRoomType.Private,
+                    ParticipantIds = participantIds,
+                    Mode = SharedPref.Enums.ChatRoomMode.AI, // Explicitly set default mode to AI
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                
+                Console.WriteLine($"[CreatePrivateRoomWithAllAdminsAsync] Creating new room with ID: {chatRoom.Id}");
+                var createdRoom = await _chatRoomRepository.CreateAsync(chatRoom);
+                Console.WriteLine($"[CreatePrivateRoomWithAllAdminsAsync] Room created successfully: {createdRoom.Id}");
+                
+                foreach (var pid in participantIds)
+                {
+                    await _chatRoomRepository.AddParticipantAsync(createdRoom.Id.ToString(), pid);
+                    Console.WriteLine($"[CreatePrivateRoomWithAllAdminsAsync] Added participant {pid} to room {createdRoom.Id}");
+                }
+                
+                var result = await MapToResponseDto(createdRoom);
+                Console.WriteLine($"[CreatePrivateRoomWithAllAdminsAsync] Returning room DTO: {result.Id}");
+                return result;
             }
-            return await MapToResponseDto(createdRoom);
+            finally
+            {
+                Console.WriteLine($"[CreatePrivateRoomWithAllAdminsAsync] Releasing mutex lock for userId: {userId}");
+                _createAdminRoomSemaphore.Release();
+            }
         }
 
         public async Task<List<ChatRoomWithUserRoleDto>> GetAllUserAdminChatRoomsAsync()
@@ -464,7 +517,7 @@ namespace ChatService.Infrastructure.Services
                             Role = role
                         });
                     }
-                    result.Add(new ChatRoomWithUserRoleDto
+                    var roomDto = new ChatRoomWithUserRoleDto
                     {
                         RoomId = room.Id.ToString(),
                         RoomName = room.Name,
@@ -473,7 +526,13 @@ namespace ChatService.Infrastructure.Services
                         UpdatedAt = room.UpdatedAt,
                         Participants = participants,
                         Mode = room.Mode
-                    });
+                    };
+                    
+                    // Debug logging
+                    Console.WriteLine($"[DEBUG] Room ID: {room.Id}, RoomId String: {room.Id.ToString()}, Name: {room.Name}");
+                    Console.WriteLine($"[DEBUG] DTO RoomId: {roomDto.RoomId}, RoomName: {roomDto.RoomName}");
+                    
+                    result.Add(roomDto);
                 }
             }
             return result;
@@ -795,10 +854,12 @@ namespace ChatService.Infrastructure.Services
                 UpdatedAt = room.UpdatedAt,
                 Participants = participants,
                 LastMessage = lastMessage != null ? MapToMessageDto(lastMessage) : null,
+                LastMessageAt = room.LastMessageAt, // Thêm LastMessageAt để sắp xếp
                 UnreadCount = unreadCount,
                 CoLeaderIds = room.CoLeaderIds,
                 LastMessageId = room.LastMessageId?.ToString(),
-                EventId = room.EventId // Thêm EventId
+                EventId = room.EventId, // Thêm EventId
+                Mode = room.Mode // Thêm Mode
             };
         }
 
@@ -838,6 +899,9 @@ namespace ChatService.Infrastructure.Services
                 result.Add(await MapToResponseDto(room, currentUserId));
             }
 
+            // Sắp xếp theo thứ tự hoạt động gần nhất: LastMessageAt giảm dần, nếu null thì CreatedAt giảm dần
+            result = result.OrderByDescending(r => r.LastMessageAt ?? r.CreatedAt).ToList();
+
             return result;
         }
 
@@ -851,166 +915,37 @@ namespace ChatService.Infrastructure.Services
             return await _chatRoomRepository.GetActiveCountAsync();
         }
 
-        // AI Chat Integration Methods
-        public async Task<ChatRoomResponseDto> CreateOrGetAIChatRoomAsync(string userId)
+        public async Task<int> MigrateExistingRoomsToAIModeAsync()
         {
-            // Kiểm tra đã có AI room cho user này chưa
-            var userRooms = await _chatRoomRepository.GetByUserIdAsync(userId);
-            var existingAIRoom = userRooms.FirstOrDefault(r => r.Type == ChatRoomType.AISupport && r.IsAIRoom);
+            Console.WriteLine("[MigrateExistingRoomsToAIModeAsync] Starting migration to AI mode...");
             
-            if (existingAIRoom != null)
-            {
-                return await MapToResponseDto(existingAIRoom);
-            }
-
-            // Đảm bảo user được sync
-            await _userSyncService.SyncUserAsync(userId);
-
-            // Tạo AI chatroom mới
-            var aiRoom = new ChatRoom
-            {
-                Id = Guid.NewGuid(),
-                Name = "AI Assistant Chat",
-                Description = "Chat with AI Assistant for event support and information",
-                CreatedByUserId = userId,
-                Type = ChatRoomType.AISupport,
-                IsAIRoom = true,
-                ParticipantIds = new List<string> { userId },
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow
-            };
-
-            var createdAIRoom = await _chatRoomRepository.CreateAsync(aiRoom);
-            await _chatRoomRepository.AddParticipantAsync(createdAIRoom.Id.ToString(), userId);
-
-            // Tự động tạo admin room song song
-            var adminRoom = await CreateLinkedAdminRoomAsync(createdAIRoom.Id.ToString(), userId);
+            // Get all chat rooms with Human mode
+            var allRooms = await _chatRoomRepository.GetAllAsync();
+            var humanModeRooms = allRooms.Where(r => r.Mode == SharedPref.Enums.ChatRoomMode.Human).ToList();
             
-            // Link AI room với admin room
-            createdAIRoom.LinkedAdminRoomId = adminRoom.Id;
-            await _chatRoomRepository.UpdateAsync(createdAIRoom);
-
-            return await MapToResponseDto(createdAIRoom);
-        }
-
-        public async Task<ChatRoomResponseDto> TransferAIToAdminAsync(string aiRoomId, string userId)
-        {
-            var aiRoom = await _chatRoomRepository.GetByIdAsync(aiRoomId);
-            if (aiRoom == null || !aiRoom.IsAIRoom)
-                throw new ArgumentException("AI room not found");
-
-            if (aiRoom.CreatedByUserId != userId)
-                throw new UnauthorizedAccessException("Only room creator can transfer to admin");
-
-            // Đánh dấu đã transfer
-            aiRoom.IsTransferredToAdmin = true;
-            aiRoom.TransferredToAdminAt = DateTime.UtcNow;
-            await _chatRoomRepository.UpdateAsync(aiRoom);
-
-            // Lấy hoặc tạo admin room
-            var adminRoom = await GetOrCreateLinkedAdminRoomAsync(aiRoomId, userId);
+            Console.WriteLine($"[MigrateExistingRoomsToAIModeAsync] Found {humanModeRooms.Count} rooms with Human mode");
             
-            return adminRoom;
-        }
-
-        public async Task<ChatRoomResponseDto?> GetLinkedAdminRoomAsync(string aiRoomId)
-        {
-            var aiRoom = await _chatRoomRepository.GetByIdAsync(aiRoomId);
-            if (aiRoom?.LinkedAdminRoomId == null)
-                return null;
-
-            var adminRoom = await _chatRoomRepository.GetByIdAsync(aiRoom.LinkedAdminRoomId);
-            return adminRoom != null ? await MapToResponseDto(adminRoom) : null;
-        }
-
-        public async Task<bool> SyncMessageToAdminRoomAsync(string aiRoomId, string messageContent, string senderUserId, bool isAIResponse = false)
-        {
-            try
+            int updatedCount = 0;
+            foreach (var room in humanModeRooms)
             {
-                var aiRoom = await _chatRoomRepository.GetByIdAsync(aiRoomId);
-                if (aiRoom?.LinkedAdminRoomId == null)
-                    return false;
-
-                // Tạo message trong admin room
-                var adminMessage = new ChatMessage
+                try
                 {
-                    Id = Guid.NewGuid().ToString(),
-                    RoomId = aiRoom.LinkedAdminRoomId,
-                    SenderUserId = senderUserId,
-                    Content = isAIResponse ? $"[AI]: {messageContent}" : messageContent,
-                    Type = MessageType.Text,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                };
-
-                await _messageRepository.CreateAsync(adminMessage);
-                
-                // Update admin room's last message
-                var adminRoom = await _chatRoomRepository.GetByIdAsync(aiRoom.LinkedAdminRoomId);
-                if (adminRoom != null)
-                {
-                    adminRoom.LastMessageId = Guid.Parse(adminMessage.Id);
-                    adminRoom.LastMessageAt = DateTime.UtcNow;
-                    adminRoom.UpdatedAt = DateTime.UtcNow;
-                    await _chatRoomRepository.UpdateAsync(adminRoom);
+                    room.Mode = SharedPref.Enums.ChatRoomMode.AI;
+                    room.UpdatedAt = DateTime.UtcNow;
+                    
+                    await _chatRoomRepository.UpdateAsync(room);
+                    updatedCount++;
+                    
+                    Console.WriteLine($"[MigrateExistingRoomsToAIModeAsync] Updated room {room.Id} to AI mode");
                 }
-
-                return true;
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[MigrateExistingRoomsToAIModeAsync] Failed to update room {room.Id}: {ex.Message}");
+                }
             }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Error syncing message to admin room: {ex.Message}");
-                return false;
-            }
-        }
-
-        // Helper methods for AI integration
-        private async Task<ChatRoomResponseDto> CreateLinkedAdminRoomAsync(string aiRoomId, string userId)
-        {
-            // Lấy tất cả admin
-            var admins = await _userSyncService.GetAllAdminsAsync();
-            var adminIds = admins.Select(a => a.UserId).Distinct().ToList();
-            var participantIds = new List<string> { userId };
-            participantIds.AddRange(adminIds);
-            participantIds = participantIds.Distinct().ToList();
-
-            // Đảm bảo tất cả participants được sync
-            foreach (var participantId in participantIds)
-            {
-                await _userSyncService.SyncUserAsync(participantId);
-            }
-
-            // Tạo admin room
-            var adminRoom = new ChatRoom
-            {
-                Id = Guid.NewGuid(),
-                Name = "Admin Support Chat",
-                Description = $"Admin support room linked to AI chat {aiRoomId}",
-                CreatedByUserId = userId,
-                Type = ChatRoomType.Private,
-                ParticipantIds = participantIds,
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow
-            };
-
-            var createdAdminRoom = await _chatRoomRepository.CreateAsync(adminRoom);
             
-            // Thêm tất cả participants vào room
-            foreach (var participantId in participantIds)
-            {
-                await _chatRoomRepository.AddParticipantAsync(createdAdminRoom.Id.ToString(), participantId);
-            }
-
-            return await MapToResponseDto(createdAdminRoom);
-        }
-
-        private async Task<ChatRoomResponseDto> GetOrCreateLinkedAdminRoomAsync(string aiRoomId, string userId)
-        {
-            var existingAdminRoom = await GetLinkedAdminRoomAsync(aiRoomId);
-            if (existingAdminRoom != null)
-                return existingAdminRoom;
-
-            return await CreateLinkedAdminRoomAsync(aiRoomId, userId);
+            Console.WriteLine($"[MigrateExistingRoomsToAIModeAsync] Migration completed. Updated {updatedCount} rooms");
+            return updatedCount;
         }
     }
 
