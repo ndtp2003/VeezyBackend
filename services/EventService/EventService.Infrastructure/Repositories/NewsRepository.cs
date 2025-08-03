@@ -82,6 +82,16 @@ namespace EventService.Infrastructure.Repositories
             return await GetNewsWithUserSearchAsync(NewsStatus.Approved, filter, true);
         }
         
+        public async Task<List<News>> GetAllApprovedNewsAsync(NewsFilterDto? filter = null)
+        {
+            if (filter == null)
+            {
+                return await _news.Find(n => n.IsApprove == NewsStatus.Approved).ToListAsync();
+            }
+
+            return await GetNewsWithUserSearchAsync(NewsStatus.Approved, filter);
+        }
+        
         public async Task<News> UpdateNewsAsync(News news)
         {
             await _news.ReplaceOneAsync(n => n.NewsId == news.NewsId, news);
