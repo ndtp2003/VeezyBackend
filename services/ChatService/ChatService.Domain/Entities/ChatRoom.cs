@@ -25,13 +25,7 @@ namespace ChatService.Domain.Entities
         public bool IsActive { get; set; } = true;
         public string? EventId { get; set; } // Room group cho event sẽ có EventId, room private thì null
         
-        // AI Chat Integration properties
-        public bool IsAIRoom { get; set; } = false; // Đánh dấu đây là AI chatroom
-        public string? LinkedAdminRoomId { get; set; } // ID của admin room được tự động tạo song song
-        public DateTime? TransferredToAdminAt { get; set; } // Thời điểm user chuyển sang chat với admin
-        public bool IsTransferredToAdmin { get; set; } = false; // Đánh dấu đã chuyển sang admin
-
-        // Chat room mode: AI or Human
+        // Chat room mode: AI or Human - Default to AI for new chat rooms
         public SharedPref.Enums.ChatRoomMode Mode { get; set; } = SharedPref.Enums.ChatRoomMode.AI;
     }
 
@@ -39,7 +33,6 @@ namespace ChatService.Domain.Entities
     {
         Private,
         Group,
-        Event,
-        AISupport // Loại room mới cho AI chatbot
+        Event
     }
 } 

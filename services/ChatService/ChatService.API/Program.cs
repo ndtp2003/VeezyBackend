@@ -117,6 +117,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 context.Response.Headers.Append("X-Auth-Challenge-Error", context.Error ?? "");
                 context.Response.Headers.Append("X-Auth-Challenge-Desc", context.ErrorDescription ?? "");
                 return Task.CompletedTask;
+            },
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/chatHub"))
+                {
+                    context.Token = accessToken;
+                }
+                
+                return Task.CompletedTask;
             }
         };
     });
@@ -154,7 +166,7 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-// Map SignalR hub
-app.MapHub<ChatService.API.Hubs.ChatHub>("/chatHub");
+// Map SignalR hub with authentication requirement
+app.MapHub<ChatService.API.Hubs.ChatHub>("/chatHub").RequireAuthorization();
 
 app.Run();

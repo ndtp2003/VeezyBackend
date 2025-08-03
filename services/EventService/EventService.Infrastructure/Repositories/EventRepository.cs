@@ -890,6 +890,12 @@ namespace EventService.Infrastructure.Repositories
                 return (false, "Event không tồn tại");
             }
 
+            // ✅ Cho phép xóa event nếu đã bị hủy (cancelled) hoặc bị từ chối (rejected)
+            if (@event.IsCancelled || @event.IsApproved == EventTime.Rejected)
+            {
+                return (true, null);
+            }
+
             // Kiểm tra xem event đã bán được vé nào chưa
             if (@event.SoldTicketsCount > 0)
             {

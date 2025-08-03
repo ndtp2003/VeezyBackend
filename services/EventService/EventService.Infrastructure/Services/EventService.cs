@@ -693,6 +693,7 @@ namespace EventService.Infrastructure.Services
                 if (@event == null)
                     return ApiResponse<bool>.Fail(404, $"Event with ID {eventId} not found.");
 
+                // ✅ Cho phép hủy event bất kể đang ẩn hay không, chỉ kiểm tra xem đã bị hủy chưa
                 if (@event.IsCancelled)
                     return ApiResponse<bool>.Fail(400, "Event is already cancelled.");
 

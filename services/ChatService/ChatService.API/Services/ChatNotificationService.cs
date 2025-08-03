@@ -15,7 +15,9 @@ namespace ChatService.API.Services
 
         public async Task NotifyRoomCreated(string roomId, object roomData)
         {
+            Console.WriteLine($"[ChatNotificationService] Broadcasting OnChatRoomCreated for room {roomId}");
             await _hubContext.Clients.All.SendAsync("OnChatRoomCreated", roomData);
+            Console.WriteLine($"[ChatNotificationService] OnChatRoomCreated broadcast completed for room {roomId}");
         }
 
         public async Task NotifyUserJoinedRoom(string userId, object joinData)

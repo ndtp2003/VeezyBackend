@@ -18,6 +18,7 @@ namespace ChatService.Application.Interfaces
         Task<bool> RemoveParticipantAsync(string roomId, string userId, string removedByUserId);
         Task<bool> LeaveChatRoomAsync(string roomId, string userId);
         Task<List<ChatParticipantDto>> GetRoomParticipantsAsync(string roomId);
+        Task<bool> IsUserInRoomAsync(string roomId, string userId);
         Task<ChatRoomResponseDto?> GetPrivateChatRoomAsync(string userId1, string userId2);
         Task<bool> MarkRoomAsReadAsync(string roomId, string userId);
         Task<int> GetUnreadCountAsync(string roomId, string userId);
@@ -39,12 +40,6 @@ namespace ChatService.Application.Interfaces
         // NEW: Check if user has access to event chat room (for validation)
         Task<bool> CanAccessEventChatRoomAsync(string eventId, string accountId);
         
-        // AI Chat Integration methods
-        Task<ChatRoomResponseDto> CreateOrGetAIChatRoomAsync(string userId);
-        Task<ChatRoomResponseDto> TransferAIToAdminAsync(string aiRoomId, string userId);
-        Task<ChatRoomResponseDto?> GetLinkedAdminRoomAsync(string aiRoomId);
-        Task<bool> SyncMessageToAdminRoomAsync(string aiRoomId, string messageContent, string senderUserId, bool isAIResponse = false);
-        
         // Admin methods
         Task<List<ChatRoomResponseDto>> GetAllChatRoomsAsync(string? currentUserId = null);
         Task<int> GetTotalRoomsCountAsync();
@@ -52,5 +47,8 @@ namespace ChatService.Application.Interfaces
 
         // Update chat room mode (AI/Human)
         Task<ChatRoomResponseDto> UpdateRoomModeAsync(string roomId, SharedPref.Enums.ChatRoomMode mode);
+        
+        // Migration method to update existing rooms to AI mode
+        Task<int> MigrateExistingRoomsToAIModeAsync();
     }
 } 

@@ -37,6 +37,7 @@ namespace ChatService.Application.DTOs
         public DateTime UpdatedAt { get; set; }
         public List<ChatParticipantDto> Participants { get; set; } = new List<ChatParticipantDto>();
         public ChatMessageDto? LastMessage { get; set; }
+        public DateTime? LastMessageAt { get; set; } // Thêm field để sắp xếp theo hoạt động gần nhất
         public int UnreadCount { get; set; }
         public List<string> CoLeaderIds { get; set; } = new List<string>(); // Danh sách userId phó nhóm
         public string? LastMessageId { get; set; } // Thêm trường này nếu cần
