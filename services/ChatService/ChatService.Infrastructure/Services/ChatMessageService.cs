@@ -178,13 +178,30 @@ namespace ChatService.Infrastructure.Services
                     replyToMessage = await MapToResponseDto(replyMessage);
                 }
             }
+
+            // Handle special system users like AI bot
+            string senderUserName;
+            string? senderAvatarUrl = null;
+            
+            if (message.SenderUserId == "system-ai-bot")
+            {
+                senderUserName = "AI Assistant";
+                // You can add a specific avatar URL for AI bot if needed
+                // senderAvatarUrl = "/assets/ai-assistant-avatar.png";
+            }
+            else
+            {
+                senderUserName = senderUser?.UserName ?? "Unknown User";
+                senderAvatarUrl = senderUser?.AvatarUrl;
+            }
+
             return new ChatMessageDto
             {
                 Id = message.Id,
                 RoomId = message.RoomId,
                 SenderUserId = message.SenderUserId,
-                SenderUserName = senderUser?.UserName ?? "Unknown User",
-                SenderAvatarUrl = senderUser?.AvatarUrl,
+                SenderUserName = senderUserName,
+                SenderAvatarUrl = senderAvatarUrl,
                 Content = message.Content,
                 Type = message.Type,
                 Attachments = message.Attachments.Select(a => new MessageAttachmentDto

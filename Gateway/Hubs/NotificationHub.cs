@@ -8,18 +8,24 @@ namespace Gateway.Hubs
         {
             // Lấy userId từ token
             var userId = Context.User?.FindFirst("sub")?.Value;
+            Console.WriteLine($"[NotificationHub] User connecting: userId={userId}");
+            
             if (!string.IsNullOrEmpty(userId))
             {
                 // Thêm user vào group của riêng họ
                 await Groups.AddToGroupAsync(Context.ConnectionId, $"User_{userId}");
+                Console.WriteLine($"[NotificationHub] Added user {userId} to group User_{userId}");
                 
                 // Kiểm tra role để thêm vào admin group nếu cần
                 var role = Context.User?.FindFirst("role")?.Value ?? 
                           Context.User?.FindFirst("http://schemas.microsoft.com/ws/2008/06/identity/claims/role")?.Value;
                 
+                Console.WriteLine($"[NotificationHub] User {userId} has role: {role}");
+                
                 if (role == "0" || role == "Admin") // Admin role
                 {
                     await Groups.AddToGroupAsync(Context.ConnectionId, "Admins");
+                    Console.WriteLine($"[NotificationHub] Added user {userId} to Admins group");
                 }
             }
             await base.OnConnectedAsync();

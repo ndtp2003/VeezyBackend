@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using System.Security.Claims;
 using Microsoft.AspNetCore.SignalR;
 using SharedPref.Hubs;
+using ChatService.API.Hubs;
 
 namespace ChatService.API.Controllers
 {
@@ -15,16 +16,16 @@ namespace ChatService.API.Controllers
     public class ChatRoomController : ControllerBase
     {
         private readonly IChatRoomService _chatRoomService;
-        private readonly IHubContext<NotificationHub> _hubContext;
+        private readonly IHubContext<ChatHub> _chatHubContext;
         private readonly IChatNotificationService _chatNotificationService;
 
         public ChatRoomController(
             IChatRoomService chatRoomService, 
-            IHubContext<NotificationHub> hubContext,
+            IHubContext<ChatHub> chatHubContext,
             IChatNotificationService chatNotificationService)
         {
             _chatRoomService = chatRoomService;
-            _hubContext = hubContext;
+            _chatHubContext = chatHubContext;
             _chatNotificationService = chatNotificationService;
         }
 
@@ -33,14 +34,103 @@ namespace ChatService.API.Controllers
         [HttpPut("{roomId}/mode")]
         public async Task<ActionResult<ChatRoomResponseDto>> UpdateRoomMode(string roomId, [FromBody] string mode)
         {
-            if (!Enum.TryParse<SharedPref.Enums.ChatRoomMode>(mode, true, out var parsedMode))
+            try
             {
-                return BadRequest("Invalid mode value. Use 'AI' or 'Human'.");
+                Console.WriteLine($"[UpdateRoomMode] Received request: roomId={roomId}, mode={mode}");
+                
+                if (!Enum.TryParse<SharedPref.Enums.ChatRoomMode>(mode, true, out var parsedMode))
+                {
+                    Console.WriteLine($"[UpdateRoomMode] Invalid mode value: {mode}");
+                    return BadRequest("Invalid mode value. Use 'AI' or 'Human'.");
+                }
+                
+                // Get current user info for changedBy field and detailed logging
+                var accountId = HttpContext.User?.FindFirst("accountId")?.Value ?? 
+                               HttpContext.User?.FindFirst("sub")?.Value ?? 
+                               HttpContext.User?.FindFirst("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier")?.Value;
+                
+                var userRole = HttpContext.User?.FindFirst("http://schemas.microsoft.com/ws/2008/06/identity/claims/role")?.Value;
+                var userName = HttpContext.User?.FindFirst("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name")?.Value;
+                               
+                Console.WriteLine($"[UpdateRoomMode] AccountId from JWT: {accountId}");
+                Console.WriteLine($"[UpdateRoomMode] UserRole: {userRole}, UserName: {userName}");
+                
+                // Check if user has permission to update room mode (admin or room participant)
+                bool isAdmin = userRole == "Admin";
+                
+                if (!isAdmin)
+                {
+                    // Check accountId is not null
+                    if (string.IsNullOrEmpty(accountId))
+                    {
+                        Console.WriteLine($"[UpdateRoomMode] AccountId is null or empty");
+                        return Unauthorized("Account ID not found in token");
+                    }
+                    
+                    // Get userId from accountId
+                    var userId = await _chatRoomService.GetUserIdByAccountIdAsync(accountId);
+                    if (string.IsNullOrEmpty(userId))
+                    {
+                        Console.WriteLine($"[UpdateRoomMode] User not found for accountId: {accountId}");
+                        return Unauthorized("User not found");
+                    }
+                    
+                    // If not admin, check if user is a participant in the room
+                    bool isParticipant = await _chatRoomService.IsUserInRoomAsync(roomId, userId);
+                    if (!isParticipant)
+                    {
+                        Console.WriteLine($"[UpdateRoomMode] Access denied. User {userId} is not a participant of room {roomId}");
+                        return Forbid("Only room participants can update chat room mode");
+                    }
+                    
+                    Console.WriteLine($"[UpdateRoomMode] User {userId} is a participant of room {roomId} - access granted");
+                }
+                
+                var updatedRoom = await _chatRoomService.UpdateRoomModeAsync(roomId, parsedMode);
+                Console.WriteLine($"[UpdateRoomMode] Room updated successfully: {updatedRoom.Id}, new mode: {updatedRoom.Mode}");
+                
+                // Broadcast with same format as ChatHub for consistency
+                var broadcastPayload = new { 
+                    roomId = updatedRoom.Id, 
+                    mode = updatedRoom.Mode.ToString(),
+                    changedBy = accountId ?? "Admin",
+                    changedByName = userName ?? "Administrator",
+                    timestamp = DateTime.UtcNow
+                };
+                
+                Console.WriteLine($"[UpdateRoomMode] Broadcasting OnModeChanged to all clients with payload: {System.Text.Json.JsonSerializer.Serialize(broadcastPayload)}");
+                
+                // Broadcast to both room group and all clients via ChatHub
+                // Use proper case method name for SignalR compatibility
+                await _chatHubContext.Clients.Group(roomId).SendAsync("OnModeChanged", broadcastPayload);
+                await _chatHubContext.Clients.All.SendAsync("OnModeChanged", broadcastPayload);
+                
+                Console.WriteLine("[UpdateRoomMode] SignalR broadcast completed");
+                
+                return Ok(updatedRoom);
             }
-            var updatedRoom = await _chatRoomService.UpdateRoomModeAsync(roomId, parsedMode);
-            // Notify all clients in the room via SignalR
-            await _hubContext.Clients.All.SendAsync("OnModeChanged", new { roomId = updatedRoom.Id, mode = updatedRoom.Mode.ToString() });
-            return Ok(updatedRoom);
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[UpdateRoomMode] Exception: {ex.Message}");
+                Console.WriteLine($"[UpdateRoomMode] StackTrace: {ex.StackTrace}");
+                return BadRequest($"Error updating room mode: {ex.Message}");
+            }
+        }
+
+        // Migration endpoint to update all existing rooms to AI mode
+        [HttpPost("migrate-to-ai")]
+        [Authorize(Roles = "Admin")] // Only admins can run migrations
+        public async Task<ActionResult> MigrateExistingRoomsToAI()
+        {
+            try
+            {
+                var updatedCount = await _chatRoomService.MigrateExistingRoomsToAIModeAsync();
+                return Ok(new { message = $"Successfully updated {updatedCount} chat rooms to AI mode" });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest($"Migration failed: {ex.Message}");
+            }
         }
 
         // Tạo phòng chat riêng giữa 2 user (customer ↔ admin, customer ↔ event manager)
@@ -50,7 +140,7 @@ namespace ChatService.API.Controllers
             var result = await _chatRoomService.CreatePrivateRoomAsync(dto.UserId1, dto.UserId2);
             if (result != null)
             {
-                await _hubContext.Clients.All.SendAsync("OnChatRoomCreated", result);
+                await _chatHubContext.Clients.All.SendAsync("OnChatRoomCreated", result);
             }
             return Ok(result);
         }
@@ -169,6 +259,18 @@ namespace ChatService.API.Controllers
             {
                 logger.LogInformation("[admin-chat] Room created: Id={Id}, Name={Name}, Type={Type}, CreatedByUserId={CreatedByUserId}, Participants={ParticipantCount}, UnreadCount={UnreadCount}, LastMessageId={LastMessageId}, CoLeaderIds=[{CoLeaderIds}]", 
                     result.Id, result.Name, result.Type, result.CreatedByUserId, result.Participants?.Count ?? 0, result.UnreadCount, result.LastMessageId, string.Join(",", result.CoLeaderIds ?? new List<string>()));
+                
+                // Only broadcast notification if this is a new chat (no messages yet)
+                // This ensures admin gets notified only for genuinely new support requests
+                if (string.IsNullOrEmpty(result.LastMessageId))
+                {
+                    logger.LogInformation("[admin-chat] New chat room detected (no messages), broadcasting OnChatRoomCreated notification for room {RoomId}", result.Id);
+                    await _chatNotificationService.NotifyRoomCreated(result.Id, result);
+                }
+                else
+                {
+                    logger.LogInformation("[admin-chat] Existing chat room returned (has messages), skipping notification for room {RoomId}", result.Id);
+                }
             }
             return Ok(result);
         }
@@ -277,68 +379,6 @@ namespace ChatService.API.Controllers
             {
                 logger.LogError(ex, "[CheckEventChatRoomAccess] Error checking access for event {EventId}: {Message}", eventId, ex.Message);
                 return StatusCode(500, $"Error checking access: {ex.Message}");
-            }
-        }
-
-        // AI Integration Endpoints
-        [HttpPost("ai/create-or-get")]
-        public async Task<ActionResult<ChatRoomResponseDto>> CreateOrGetAIChatRoom()
-        {
-            try
-            {
-                var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-                if (string.IsNullOrEmpty(userId))
-                    return Unauthorized("User ID not found in token");
-
-                var result = await _chatRoomService.CreateOrGetAIChatRoomAsync(userId);
-                return Ok(result);
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, $"Error creating AI chat room: {ex.Message}");
-            }
-        }
-
-        [HttpPost("ai/transfer-to-admin/{aiRoomId}")]
-        public async Task<ActionResult<ChatRoomResponseDto>> TransferAIToAdmin(string aiRoomId)
-        {
-            try
-            {
-                var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-                if (string.IsNullOrEmpty(userId))
-                    return Unauthorized("User ID not found in token");
-
-                var result = await _chatRoomService.TransferAIToAdminAsync(aiRoomId, userId);
-                
-                // Notify admins about transfer
-                await _hubContext.Clients.All.SendAsync("NewAITransfer", new {
-                    roomId = result.Id,
-                    userId = userId,
-                    transferredAt = DateTime.UtcNow
-                });
-
-                return Ok(result);
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, $"Error transferring AI to admin: {ex.Message}");
-            }
-        }
-
-        [HttpGet("ai/linked-admin-room/{aiRoomId}")]
-        public async Task<ActionResult<ChatRoomResponseDto>> GetLinkedAdminRoom(string aiRoomId)
-        {
-            try
-            {
-                var result = await _chatRoomService.GetLinkedAdminRoomAsync(aiRoomId);
-                if (result == null)
-                    return NotFound("No linked admin room found");
-
-                return Ok(result);
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, $"Error getting linked admin room: {ex.Message}");
             }
         }
     }

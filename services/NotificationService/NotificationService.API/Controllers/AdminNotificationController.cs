@@ -32,6 +32,20 @@ namespace NotificationService.API.Controllers
             return Ok(result);
         }
 
+        [HttpPost("test")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<bool>>> CreateTestAdminNotification()
+        {
+            var result = await _adminNotificationService.CreateAdminNotificationAsync(
+                "Test Admin Notification",
+                "This is a test notification to verify realtime functionality",
+                AdminNotificationType.SystemAlert,
+                null,
+                null,
+                "system");
+            return Ok(result);
+        }
+
         [HttpGet]
         [Authorize(Roles = "Admin")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<AdminNotificationResponseDto>>>> GetAdminNotifications(
