@@ -184,6 +184,45 @@ namespace EventService.API.Controllers
             return Ok(result);
         }
 
+        [HttpGet("approved")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetAllApprovedNews(
+            [FromQuery] PaginationRequestDto pagination,
+            [FromQuery] string? searchTerm = null,
+            [FromQuery] string? authorFullName = null,
+            [FromQuery] string? eventId = null,
+            [FromQuery] string? authorId = null,
+            [FromQuery] string? sortBy = "CreatedAt",
+            [FromQuery] bool sortDescending = true)
+        {
+            // URL decode parameters
+            if (!string.IsNullOrEmpty(searchTerm))
+            {
+                searchTerm = HttpUtility.UrlDecode(searchTerm);
+            }
+            
+            if (!string.IsNullOrEmpty(authorFullName))
+            {
+                authorFullName = HttpUtility.UrlDecode(authorFullName);
+            }
+
+            var filter = new NewsFilterDto
+            {
+                SearchTerm = searchTerm,
+                AuthorFullName = authorFullName,
+                EventId = eventId,
+                AuthorId = authorId,
+                SortBy = sortBy,
+                SortDescending = sortDescending
+            };
+
+            var result = await _newsService.GetAllApprovedNewsAsync(pagination, filter);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
         [HttpGet("pending")]
         [Authorize(Roles = "Admin")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetPendingNews(

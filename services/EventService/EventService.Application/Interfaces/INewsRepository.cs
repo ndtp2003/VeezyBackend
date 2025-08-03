@@ -14,6 +14,7 @@ namespace EventService.Application.Interfaces
         Task<List<News>> GetNewsByIsApproveAsync(NewsStatus isApprove, NewsFilterDto? filter = null);
         Task<List<News>> GetAllNewsHomeAsync(NewsFilterDto? filter = null);
         Task<List<News>> GetAllNewsActiveAsync(NewsFilterDto? filter = null);
+        Task<List<News>> GetAllApprovedNewsAsync(NewsFilterDto? filter = null);
         Task<News> UpdateNewsAsync(News news);
         Task<bool> DeleteNewsAsync(Guid newsId);
         Task<long> DeleteNewsByEventIdAsync(string eventId);
