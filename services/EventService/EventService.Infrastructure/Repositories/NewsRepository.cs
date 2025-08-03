@@ -69,92 +69,7 @@ namespace EventService.Infrastructure.Repositories
                 return await _news.Find(n => n.IsApprove == NewsStatus.Approved && n.Status == true).ToListAsync();
             }
 
-            // If searching by author name, find users first then filter news
-            if (!string.IsNullOrWhiteSpace(filter.AuthorFullName))
-            {
-                var authorNameRegex = new Regex(filter.AuthorFullName, RegexOptions.IgnoreCase);
-                
-                // Step 1: Find users by fullName
-                var matchingUsers = await _users.Find(u => authorNameRegex.IsMatch(u.FullName ?? "")).ToListAsync();
-                var matchingUserIds = matchingUsers.Select(u => u.UserId.ToString()).ToList();
-                
-                
-                if (!matchingUserIds.Any())
-                {
-                    return new List<News>(); // No users found with that name
-                }
-                
-                // Step 2: Build filter for news with matching userIds
-                var builder = Builders<News>.Filter;
-                var filterDefinition = builder.And(
-                    builder.Eq(n => n.IsApprove, NewsStatus.Approved),
-                    builder.Eq(n => n.Status, true),
-                    builder.In(n => n.AuthorId, matchingUserIds)
-                );
-
-                // Add other filters
-                if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
-                {
-                    var searchRegex = new BsonRegularExpression(filter.SearchTerm, "i");
-                    var searchFilter = builder.Or(
-                        builder.Regex(n => n.NewsTitle, searchRegex),
-                        builder.Regex(n => n.NewsDescription, searchRegex),
-                        builder.Regex(n => n.NewsContent, searchRegex)
-                    );
-                    filterDefinition = builder.And(filterDefinition, searchFilter);
-                }
-
-                if (!string.IsNullOrWhiteSpace(filter.EventId))
-                    filterDefinition = builder.And(filterDefinition, builder.Eq(n => n.EventId, filter.EventId));
-
-                if (!string.IsNullOrWhiteSpace(filter.AuthorId))
-                    filterDefinition = builder.And(filterDefinition, builder.Eq(n => n.AuthorId, filter.AuthorId));
-
-                var sortDefinition = filter.SortBy?.ToLower() switch
-                {
-                    "createdat" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.CreatedAt) : Builders<News>.Sort.Ascending(n => n.CreatedAt),
-                    "updatedat" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.UpdatedAt) : Builders<News>.Sort.Ascending(n => n.UpdatedAt),
-                    "newstitle" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.NewsTitle) : Builders<News>.Sort.Ascending(n => n.NewsTitle),
-                    _ => Builders<News>.Sort.Descending(n => n.CreatedAt)
-                };
-
-                return await _news.Find(filterDefinition).Sort(sortDefinition).ToListAsync();
-            }
-
-            // Use simple find for other filters (no author name search)
-            var simpleBuilder = Builders<News>.Filter;
-            var simpleFilterDefinition = simpleBuilder.And(
-                simpleBuilder.Eq(n => n.IsApprove, NewsStatus.Approved),
-                simpleBuilder.Eq(n => n.Status, true)
-            );
-
-            // Simple text search in news content
-            if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
-            {
-                var searchRegex = new BsonRegularExpression(filter.SearchTerm, "i");
-                var searchFilter = simpleBuilder.Or(
-                    simpleBuilder.Regex(n => n.NewsTitle, searchRegex),
-                    simpleBuilder.Regex(n => n.NewsDescription, searchRegex),
-                    simpleBuilder.Regex(n => n.NewsContent, searchRegex)
-                );
-                simpleFilterDefinition = simpleBuilder.And(simpleFilterDefinition, searchFilter);
-            }
-
-            if (!string.IsNullOrWhiteSpace(filter.EventId))
-                simpleFilterDefinition = simpleBuilder.And(simpleFilterDefinition, simpleBuilder.Eq(n => n.EventId, filter.EventId));
-
-            if (!string.IsNullOrWhiteSpace(filter.AuthorId))
-                simpleFilterDefinition = simpleBuilder.And(simpleFilterDefinition, simpleBuilder.Eq(n => n.AuthorId, filter.AuthorId));
-
-            var simpleSortDefinition = filter.SortBy?.ToLower() switch
-            {
-                "createdat" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.CreatedAt) : Builders<News>.Sort.Ascending(n => n.CreatedAt),
-                "updatedat" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.UpdatedAt) : Builders<News>.Sort.Ascending(n => n.UpdatedAt),
-                "newstitle" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.NewsTitle) : Builders<News>.Sort.Ascending(n => n.NewsTitle),
-                _ => Builders<News>.Sort.Descending(n => n.CreatedAt)
-            };
-
-            return await _news.Find(simpleFilterDefinition).Sort(simpleSortDefinition).ToListAsync();
+            return await GetNewsWithUserSearchAsync(NewsStatus.Approved, filter, true);
         }
         
         public async Task<List<News>> GetAllNewsActiveAsync(NewsFilterDto? filter = null)
@@ -164,92 +79,9 @@ namespace EventService.Infrastructure.Repositories
                 return await _news.Find(n => n.IsApprove == NewsStatus.Approved && n.Status == true).ToListAsync();
             }
 
-            // If searching by author name, find users first then filter news
-            if (!string.IsNullOrWhiteSpace(filter.AuthorFullName))
-            {
-                var authorNameRegex = new Regex(filter.AuthorFullName, RegexOptions.IgnoreCase);
-                
-                // Step 1: Find users by fullName
-                var matchingUsers = await _users.Find(u => authorNameRegex.IsMatch(u.FullName ?? "")).ToListAsync();
-                var matchingUserIds = matchingUsers.Select(u => u.UserId.ToString()).ToList();
-                
-                if (!matchingUserIds.Any())
-                {
-                    return new List<News>(); // No users found with that name
-                }
-                
-                // Step 2: Build filter for news with matching userIds
-                var builder = Builders<News>.Filter;
-                var filterDefinition = builder.And(
-                    builder.Eq(n => n.IsApprove, NewsStatus.Approved),
-                    builder.Eq(n => n.Status, true),
-                    builder.In(n => n.AuthorId, matchingUserIds)
-                );
-
-                // Add other filters
-                if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
-                {
-                    var searchRegex = new BsonRegularExpression(filter.SearchTerm, "i");
-                    var searchFilter = builder.Or(
-                        builder.Regex(n => n.NewsTitle, searchRegex),
-                        builder.Regex(n => n.NewsDescription, searchRegex),
-                        builder.Regex(n => n.NewsContent, searchRegex)
-                    );
-                    filterDefinition = builder.And(filterDefinition, searchFilter);
-                }
-
-                if (!string.IsNullOrWhiteSpace(filter.EventId))
-                    filterDefinition = builder.And(filterDefinition, builder.Eq(n => n.EventId, filter.EventId));
-
-                if (!string.IsNullOrWhiteSpace(filter.AuthorId))
-                    filterDefinition = builder.And(filterDefinition, builder.Eq(n => n.AuthorId, filter.AuthorId));
-
-                var sortDefinition = filter.SortBy?.ToLower() switch
-                {
-                    "createdat" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.CreatedAt) : Builders<News>.Sort.Ascending(n => n.CreatedAt),
-                    "updatedat" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.UpdatedAt) : Builders<News>.Sort.Ascending(n => n.UpdatedAt),
-                    "newstitle" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.NewsTitle) : Builders<News>.Sort.Ascending(n => n.NewsTitle),
-                    _ => Builders<News>.Sort.Descending(n => n.CreatedAt)
-                };
-
-                return await _news.Find(filterDefinition).Sort(sortDefinition).ToListAsync();
-            }
-
-            // Use simple find for other filters (no author name search)
-            var simpleBuilder = Builders<News>.Filter;
-            var simpleFilterDefinition = simpleBuilder.And(
-                simpleBuilder.Eq(n => n.IsApprove, NewsStatus.Approved),
-                simpleBuilder.Eq(n => n.Status, true)
-            );
-
-            // Simple text search in news content
-            if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
-            {
-                var searchRegex = new BsonRegularExpression(filter.SearchTerm, "i");
-                var searchFilter = simpleBuilder.Or(
-                    simpleBuilder.Regex(n => n.NewsTitle, searchRegex),
-                    simpleBuilder.Regex(n => n.NewsDescription, searchRegex),
-                    simpleBuilder.Regex(n => n.NewsContent, searchRegex)
-                );
-                simpleFilterDefinition = simpleBuilder.And(simpleFilterDefinition, searchFilter);
-            }
-
-            if (!string.IsNullOrWhiteSpace(filter.EventId))
-                simpleFilterDefinition = simpleBuilder.And(simpleFilterDefinition, simpleBuilder.Eq(n => n.EventId, filter.EventId));
-
-            if (!string.IsNullOrWhiteSpace(filter.AuthorId))
-                simpleFilterDefinition = simpleBuilder.And(simpleFilterDefinition, simpleBuilder.Eq(n => n.AuthorId, filter.AuthorId));
-
-            var simpleSortDefinition = filter.SortBy?.ToLower() switch
-            {
-                "createdat" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.CreatedAt) : Builders<News>.Sort.Ascending(n => n.CreatedAt),
-                "updatedat" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.UpdatedAt) : Builders<News>.Sort.Ascending(n => n.UpdatedAt),
-                "newstitle" => filter.SortDescending ? Builders<News>.Sort.Descending(n => n.NewsTitle) : Builders<News>.Sort.Ascending(n => n.NewsTitle),
-                _ => Builders<News>.Sort.Descending(n => n.CreatedAt)
-            };
-
-            return await _news.Find(simpleFilterDefinition).Sort(simpleSortDefinition).ToListAsync();
+            return await GetNewsWithUserSearchAsync(NewsStatus.Approved, filter, true);
         }
+        
         public async Task<News> UpdateNewsAsync(News news)
         {
             await _news.ReplaceOneAsync(n => n.NewsId == news.NewsId, news);
@@ -347,117 +179,92 @@ namespace EventService.Infrastructure.Repositories
 
         private async Task<List<News>> GetNewsWithUserSearchAsync(NewsStatus? isApprove = null, NewsFilterDto? filter = null, bool requireActiveStatus = false)
         {
-            var pipeline = new List<BsonDocument>();
+            var builder = Builders<News>.Filter;
+            var filters = new List<FilterDefinition<News>>();
 
-            // Match stage for base filters
-            var matchStage = new BsonDocument("$match", new BsonDocument());
-
+            // Base filters
             if (isApprove.HasValue)
-                matchStage["$match"]["isApprove"] = isApprove.Value.ToString();
+                filters.Add(builder.Eq(n => n.IsApprove, isApprove.Value));
 
             if (requireActiveStatus)
-                matchStage["$match"]["status"] = true;
+                filters.Add(builder.Eq(n => n.Status, true));
 
-            pipeline.Add(matchStage);
-
-            // Lookup stage to join with users collection
-            var lookupStage = new BsonDocument("$lookup", new BsonDocument
-            {
-                { "from", "users" },
-                { "localField", "authorId" },
-                { "foreignField", "_id" },
-                { "as", "author" }
-            });
-            pipeline.Add(lookupStage);
-
-            // Unwind stage to flatten the author array (preserve documents even if no author found)
-            pipeline.Add(new BsonDocument("$unwind", new BsonDocument
-            {
-                { "path", "$author" },
-                { "preserveNullAndEmptyArrays", true }
-            }));
-
-            // Match stage for search term (news title, description, content)
+            // SearchTerm filter (tìm trong news fields)
             if (filter != null && !string.IsNullOrWhiteSpace(filter.SearchTerm))
             {
                 var searchRegex = new BsonRegularExpression(filter.SearchTerm, "i");
-                var searchMatch = new BsonDocument("$match", new BsonDocument("$or", new BsonArray
-                {
-                    new BsonDocument("newsTitle", searchRegex),
-                    new BsonDocument("newsDescription", searchRegex),
-                    new BsonDocument("newscontent", searchRegex)
-                }));
-                pipeline.Add(searchMatch);
-            }
-
-            // Match stage for author fullName (separate from searchTerm)
-            if (filter != null && !string.IsNullOrWhiteSpace(filter.AuthorFullName))
-            {
-                var fullNameRegex = new BsonRegularExpression(filter.AuthorFullName, "i");
-                var fullNameMatch = new BsonDocument("$match", new BsonDocument("$and", new BsonArray
-                {
-                    new BsonDocument("author", new BsonDocument("$ne", null)),
-                    new BsonDocument("author.fullName", fullNameRegex)
-                }));
-                pipeline.Add(fullNameMatch);
+                var searchFilter = builder.Or(
+                    builder.Regex(n => n.NewsTitle, searchRegex),
+                    builder.Regex(n => n.NewsDescription, searchRegex),
+                    builder.Regex(n => n.NewsContent, searchRegex)
+                );
+                filters.Add(searchFilter);
             }
 
             // Additional filters
             if (filter != null)
             {
-                var additionalMatch = new BsonDocument("$match", new BsonDocument());
-
                 if (!string.IsNullOrWhiteSpace(filter.EventId))
                 {
-                    additionalMatch["$match"]["eventId"] = filter.EventId;
+                    filters.Add(builder.Eq(n => n.EventId, filter.EventId));
                 }
 
                 if (!string.IsNullOrWhiteSpace(filter.AuthorId))
                 {
-                    additionalMatch["$match"]["authorId"] = filter.AuthorId;
-                }
-
-                // Only add the match stage if there are filters
-                if (additionalMatch["$match"].AsBsonDocument.Count() > 0)
-                {
-                    pipeline.Add(additionalMatch);
+                    filters.Add(builder.Eq(n => n.AuthorId, filter.AuthorId));
                 }
             }
 
-            // Sort stage
-            var sortStage = new BsonDocument("$sort", new BsonDocument());
+            var combinedFilter = builder.And(filters);
+            var query = _news.Find(combinedFilter);
+
+            // Apply sorting
             if (filter?.SortBy != null)
             {
-                sortStage["$sort"][filter.SortBy] = filter.SortDescending ? -1 : 1;
+                var sortDirection = filter.SortDescending ? -1 : 1;
+                switch (filter.SortBy.ToLower())
+                {
+                    case "createdat":
+                        query = filter.SortDescending ? query.SortByDescending(n => n.CreatedAt) : query.SortBy(n => n.CreatedAt);
+                        break;
+                    case "newstitle":
+                        query = filter.SortDescending ? query.SortByDescending(n => n.NewsTitle) : query.SortBy(n => n.NewsTitle);
+                        break;
+                    default:
+                        query = query.SortByDescending(n => n.CreatedAt);
+                        break;
+                }
             }
             else
             {
-                sortStage["$sort"]["createdAt"] = -1; // Default sort by createdAt descending
+                query = query.SortByDescending(n => n.CreatedAt);
             }
-            pipeline.Add(sortStage);
 
-            // Project stage to include author name (handle null author)
-            var projectStage = new BsonDocument("$project", new BsonDocument
+            var news = await query.ToListAsync();
+
+            // AuthorFullName filter (tìm trong user fields) - cần join với User collection
+            if (filter != null && !string.IsNullOrWhiteSpace(filter.AuthorFullName))
             {
-                { "_id", 1 },
-                { "newsId", 1 },
-                { "eventId", 1 },
-                { "newsDescription", 1 },
-                { "newsTitle", 1 },
-                { "newscontent", 1 },
-                { "authorId", 1 },
-                { "imageUrl", 1 },
-                { "isApprove", 1 },
-                { "status", 1 },
-                { "createdAt", 1 },
-                { "updatedAt", 1 },
-                { "rejectionReason", 1 },
-                { "authorName", new BsonDocument("$ifNull", new BsonArray { "$author.fullName", "" }) }
-            });
-            pipeline.Add(projectStage);
+                var fullNameRegex = new BsonRegularExpression(filter.AuthorFullName, "i");
 
-            var result = await _news.Aggregate<News>(pipeline).ToListAsync();
-            return result;
+                // Get users matching the fullName using MongoDB filter
+                var userBuilder = Builders<User>.Filter;
+                var matchingUsers = await _users.Find(userBuilder.Regex(u => u.FullName, fullNameRegex)).ToListAsync();
+                var matchingUserIds = matchingUsers.Select(u => u.UserId.ToString()).ToList();
+
+                if (matchingUserIds.Any())
+                {
+                    // Filter news by matching user IDs
+                    news = news.Where(n => matchingUserIds.Contains(n.AuthorId)).ToList();
+                }
+                else
+                {
+                    // No matching users found
+                    news = new List<News>();
+                }
+            }
+
+            return news;
         }
 
         private async Task<List<User>> GetUsersByIds(List<string> userIds)
