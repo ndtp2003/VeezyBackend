@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using SharedPref.Enums;
+using SharedPref.Hubs;
 using TicketService.Application.Common;
 using TicketService.Application.DTOs.Responses;
 using TicketService.Application.Interfaces;
@@ -13,10 +15,12 @@ namespace TicketService.API.Controllers;
 public class BackgroundJobController : ControllerBase
 {
     private readonly IBackgroundJobService _backgroundJobService;
+    private readonly IHubContext<NotificationHub> _hubContext;
 
-    public BackgroundJobController(IBackgroundJobService backgroundJobService)
+    public BackgroundJobController(IBackgroundJobService backgroundJobService, IHubContext<NotificationHub> hubContext)
     {
         _backgroundJobService = backgroundJobService;
+        _hubContext = hubContext;
     }
 
     /// <summary>
@@ -31,7 +35,15 @@ public class BackgroundJobController : ControllerBase
         [FromQuery] DateTime? fromDate = null,
         [FromQuery] DateTime? toDate = null)
     {
-        return await _backgroundJobService.GetJobsAsync(pageNumber, pageSize, jobName, status, fromDate, toDate);
+        var result = await _backgroundJobService.GetJobsAsync(pageNumber, pageSize, jobName, status, fromDate, toDate);
+        
+        if (result.Success)
+        {
+            // Send realtime update to admin group
+            await _hubContext.Clients.Group("AdminGroup").SendAsync("BackgroundJobsFetched", result.Data);
+        }
+        
+        return result;
     }
 
     /// <summary>
@@ -40,7 +52,15 @@ public class BackgroundJobController : ControllerBase
     [HttpGet("{jobId}")]
     public async Task<ApiResponse<BackgroundJobResponse>> GetJobById(Guid jobId)
     {
-        return await _backgroundJobService.GetJobByIdAsync(jobId);
+        var result = await _backgroundJobService.GetJobByIdAsync(jobId);
+        
+        if (result.Success)
+        {
+            // Send realtime update to admin group
+            await _hubContext.Clients.Group("AdminGroup").SendAsync("BackgroundJobDetailsFetched", result.Data);
+        }
+        
+        return result;
     }
 
     /// <summary>

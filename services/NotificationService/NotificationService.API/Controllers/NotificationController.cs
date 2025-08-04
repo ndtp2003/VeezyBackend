@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using NotificationService.Application.Common;
 using NotificationService.Application.DTOs.Responses;
 using NotificationService.Application.Interfaces;
+using SharedPref.Hubs;
 using System.Security.Claims;
 
 namespace NotificationService.API.Controllers
@@ -13,10 +15,12 @@ namespace NotificationService.API.Controllers
     public class NotificationController : ControllerBase
     {
         private readonly INotificationService _notificationService;
+        private readonly IHubContext<NotificationHub> _hubContext;
 
-        public NotificationController(INotificationService notificationService)
+        public NotificationController(INotificationService notificationService, IHubContext<NotificationHub> hubContext)
         {
             _notificationService = notificationService;
+            _hubContext = hubContext;
         }
 
         [HttpGet("user/{userId}")]
@@ -31,6 +35,10 @@ namespace NotificationService.API.Controllers
             {
                 return StatusCode(result.Code, result);
             }
+            
+            // Send realtime update to user
+            await _hubContext.Clients.User(userId).SendAsync("UserNotificationsFetched", result.Data);
+            
             return Ok(result);
         }
 
@@ -45,6 +53,10 @@ namespace NotificationService.API.Controllers
             {
                 return StatusCode(result.Code, result);
             }
+            
+            // Send realtime update to admin group
+            await _hubContext.Clients.Group("AdminGroup").SendAsync("AllNotificationsFetched", result.Data);
+            
             return Ok(result);
         }
 
@@ -58,6 +70,10 @@ namespace NotificationService.API.Controllers
             {
                 return StatusCode(result.Code, result);
             }
+            
+            // Send realtime update to user
+            await _hubContext.Clients.User(userId).SendAsync("NotificationRead", new { notificationId, userId });
+            
             return Ok(result);
         }
 
@@ -71,6 +87,10 @@ namespace NotificationService.API.Controllers
             {
                 return StatusCode(result.Code, result);
             }
+            
+            // Send realtime update to user
+            await _hubContext.Clients.User(userId).SendAsync("AllNotificationsRead", userId);
+            
             return Ok(result);
         }
 

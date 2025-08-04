@@ -781,6 +781,8 @@ namespace NotificationService.Infrastructure.Services
                                 if (!string.IsNullOrEmpty(email))
                                 {
                                     var language = userIdToLanguage.TryGetValue(user.UserId.ToString(), out var lang) ? lang : "Default";
+                                    // Nếu language là Default thì dùng English
+                                    if (language == "Default") language = "Eng";
                                     var (subject, body) = _notificationEmailService is EmailService es
                                         ? es.RenderNotificationEmailContent(user.FullName, batch.Title, batch.Message, batch.RedirectUrl, language)
                                         : (batch.Title, batch.Message); // fallback nếu không cast được
