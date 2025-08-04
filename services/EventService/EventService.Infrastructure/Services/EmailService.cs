@@ -5,6 +5,7 @@ using MongoDB.Driver;
 using Data.Mongo;
 using Data.Mongo.Entities;
 using EventService.Application.Interfaces;
+using SharedPref.Enums;
 
 namespace EventService.Infrastructure.Services;
 
@@ -48,6 +49,36 @@ public class EmailService : IEmailService
         {
             throw new Exception($"Failed to send email: {ex.Message}");
         }
+    }
+
+    private async Task<Language> GetUserLanguageAsync(string email)
+    {
+        try
+        {
+            // First find the user by email
+            var user = await _mongoContext.Users
+                .Find(u => u.Email == email)
+                .FirstOrDefaultAsync();
+            
+            if (user == null)
+                return Language.Default;
+
+            // Then find the user config by userId
+            var userConfig = await _mongoContext.UserConfigs
+                .Find(uc => uc.UserId == user.UserId.ToString())
+                .FirstOrDefaultAsync();
+            
+            return userConfig?.Language ?? Language.Default;
+        }
+        catch
+        {
+            return Language.Default;
+        }
+    }
+
+    private bool IsVietnamese(Language language)
+    {
+        return language == Language.Vie;
     }
 
     private string GetEmailTemplate(string content, string headerText = "")
@@ -152,8 +183,40 @@ public class EmailService : IEmailService
             {
                 try
                 {
-                    // Create email content with template
-                    var emailContent = $@"<div style=""text-align: center;"">
+                    // Get user's language preference
+                    var language = await GetUserLanguageAsync(email);
+                    var isVietnamese = IsVietnamese(language);
+
+                    string emailContent, headerText;
+
+                    if (isVietnamese)
+                    {
+                        // Vietnamese
+                        headerText = "Thông báo sự kiện";
+                        emailContent = $@"<div style=""text-align: center;"">
+    <h1 style=""margin-bottom: 16px; font-size: 24px; font-weight: 600; color: #000000;"">
+        Thông báo sự kiện 📢
+    </h1>
+</div>
+
+<div style=""margin: 32px 0; padding: 24px; background-color: #f3f4f6; border-radius: 4px;"">
+    {content}
+</div>
+
+<div style=""margin-top: 32px; padding-top: 32px; border-top: 1px solid #e5e7eb;"">
+    <p style=""margin: 0; font-size: 14px; color: #6b7280;"">
+        Thông báo này được gửi bởi ban tổ chức sự kiện.
+    </p>
+    <p style=""margin: 0; margin-top: 16px; font-size: 14px; color: #6b7280;"">
+        Trân trọng,<br>Đội ngũ Veezy
+    </p>
+</div>";
+                    }
+                    else
+                    {
+                        // English (Default and Eng)
+                        headerText = "Event Notification";
+                        emailContent = $@"<div style=""text-align: center;"">
     <h1 style=""margin-bottom: 16px; font-size: 24px; font-weight: 600; color: #000000;"">
         Event Notification 📢
     </h1>
@@ -171,9 +234,10 @@ public class EmailService : IEmailService
         Best regards,<br>The Veezy Team
     </p>
 </div>";
+                    }
 
                     // Send email
-                    await SendEmailAsync(email, subject, GetEmailTemplate(emailContent, "Event Notification"));
+                    await SendEmailAsync(email, subject, GetEmailTemplate(emailContent, headerText));
 
                     // Log successful email
                     var emailLog = new EmailLog

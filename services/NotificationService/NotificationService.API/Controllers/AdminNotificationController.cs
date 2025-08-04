@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using NotificationService.Application.Common;
 using NotificationService.Application.DTOs.Responses;
 using NotificationService.Application.Interfaces;
 using Data.Mongo.Entities;
 using SharedPref.Enums;
+using SharedPref.Hubs;
 
 namespace NotificationService.API.Controllers
 {
@@ -13,10 +15,12 @@ namespace NotificationService.API.Controllers
     public class AdminNotificationController : ControllerBase
     {
         private readonly IAdminNotificationService _adminNotificationService;
+        private readonly IHubContext<NotificationHub> _hubContext;
 
-        public AdminNotificationController(IAdminNotificationService adminNotificationService)
+        public AdminNotificationController(IAdminNotificationService adminNotificationService, IHubContext<NotificationHub> hubContext)
         {
             _adminNotificationService = adminNotificationService;
+            _hubContext = hubContext;
         }
 
         [HttpPost]
@@ -29,6 +33,20 @@ namespace NotificationService.API.Controllers
                 request.TargetId,
                 request.TargetType,
                 request.SenderId);
+            
+            if (result.Flag)
+            {
+                // Send realtime notification to all admins
+                await _hubContext.Clients.Group("AdminGroup").SendAsync("OnAdminNotificationCreated", new
+                {
+                    Title = request.Title,
+                    Message = request.Message,
+                    Type = request.Type,
+                    TargetId = request.TargetId,
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+            
             return Ok(result);
         }
 
