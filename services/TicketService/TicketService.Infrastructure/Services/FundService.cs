@@ -16,11 +16,11 @@ public class FundService : IFundService
 {
     private readonly MongoDbContext _mongoDbContext;
     private readonly ILogger<FundService> _logger;
-    private readonly NotificationService.Application.Interfaces.INotificationService _notificationService;
+    private readonly INotificationService _notificationService;
     private readonly IEmailService _emailService;
     private readonly IFundRepository _fundRepository;
 
-    public FundService(MongoDbContext mongoDbContext, ILogger<FundService> logger, NotificationService.Application.Interfaces.INotificationService notificationService, IEmailService emailService, IFundRepository fundRepository)
+    public FundService(MongoDbContext mongoDbContext, ILogger<FundService> logger, INotificationService notificationService, IEmailService emailService, IFundRepository fundRepository)
     {
         _mongoDbContext = mongoDbContext;
         _logger = logger;
@@ -95,7 +95,7 @@ public class FundService : IFundService
         {
             var update = Builders<EventFund>.Update
                 .Set(f => f.IsWithdrawalEnabled, true)
-                .Set(f => f.FundStatus, FundStatus.Completed)
+                .Set(f => f.FundStatus, FundStatus.Active)
                 .Set(f => f.UpdatedAt, DateTime.UtcNow);
 
             var result = await _mongoDbContext.EventFunds
@@ -120,6 +120,7 @@ public class FundService : IFundService
         {
             var update = Builders<EventFund>.Update
                 .Set(f => f.IsWithdrawalEnabled, false)
+                .Set(f => f.FundStatus, FundStatus.Frozen)
                 .Set(f => f.UpdatedAt, DateTime.UtcNow);
 
             var result = await _mongoDbContext.EventFunds
@@ -1037,7 +1038,7 @@ public class FundService : IFundService
                 {
                     // Check if fund exists and withdrawal is not enabled
                     var fund = await _mongoDbContext.EventFunds
-                        .Find(f => f.EventId == eventItem.EventId && !f.IsWithdrawalEnabled)
+                        .Find(f => f.EventId == eventItem.EventId && !f.IsWithdrawalEnabled && f.FundStatus != FundStatus.Frozen)
                         .FirstOrDefaultAsync();
 
                     if (fund != null)
