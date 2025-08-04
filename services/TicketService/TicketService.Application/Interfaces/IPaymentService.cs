@@ -17,4 +17,5 @@ public interface IPaymentService
     Task<bool> CreateCustomerAttendanceAsync(string eventId, string customerId);
     Task<bool> UpdateEventSoldTicketsCountAsync(string eventId, int incrementAmount);
     Task<bool> UpdateSoldTicketsCountAfterPaymentAsync(string orderId);
+    Task<bool> CreateNotificationAsync(string customerId, int status, string orderId);
 } 

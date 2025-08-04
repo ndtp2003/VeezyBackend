@@ -18,6 +18,8 @@ public class OrderRepository : IOrderRepository
     private readonly IMongoCollection<Payment> _payments;
     private readonly IMongoCollection<DiscountCode> _discountCodes;
     private readonly IMongoCollection<FaceLog> _faceLogs;
+    private readonly IMongoCollection<Notification> _notifications;
+    private readonly IMongoCollection<UserConfig> _userConfigs;
 
     public OrderRepository(MongoDbContext context)
     {
@@ -27,6 +29,8 @@ public class OrderRepository : IOrderRepository
         _payments = context.GetCollection<Payment>("Payments");
         _discountCodes = context.GetCollection<DiscountCode>("DiscountCodes");
         _faceLogs = context.GetCollection<FaceLog>("FaceLogs");
+        _notifications = context.GetCollection<Notification>("Notifications");
+        _userConfigs = context.GetCollection<UserConfig>("UserConfigs");
     }
 
     public async Task<TicketOrder?> GetByIdAsync(string id)
@@ -511,5 +515,22 @@ public class OrderRepository : IOrderRepository
             HasNextPage = filter.Page < totalPages,
             HasPreviousPage = filter.Page > 1
         };
+    }
+    public async Task<UserConfig?> GetUserConfigByUserIdAsync(string userId)
+    {
+        var user = await _userConfigs.Find(u => u.UserId.ToString() == userId).FirstOrDefaultAsync();
+        if (user == null) {
+            user = new UserConfig
+            {
+                UserId = userId,
+                Language = Language.Eng,
+                Theme = Theme.Light,
+                ReceiveEmail = true,
+                ReceiveNotify = true,
+                UpdatedAt = DateTime.UtcNow
+            };
+            await _userConfigs.InsertOneAsync(user);
+        }
+        return user;
     }
 } 

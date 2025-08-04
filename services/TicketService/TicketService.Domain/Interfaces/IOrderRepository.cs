@@ -42,4 +42,5 @@ public interface IOrderRepository
     Task<List<TicketOrder>> GetPaidOrdersByUserAndEventAsync(string userId, string eventId);
     Task<TicketOrder?> GetPaidOrderByUserAndDiscountAsync(string userId, string discountCode);
     Task<string> GetUserIdByAccountIdAsync(Guid accountId);
+    Task<UserConfig?> GetUserConfigByUserIdAsync(string userId);
 } 

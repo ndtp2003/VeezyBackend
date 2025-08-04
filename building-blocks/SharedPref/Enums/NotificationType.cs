@@ -24,7 +24,10 @@
         NewsApproved = 20,
         NewsRejected = 21,
         ChatMessage = 22,
-        Other = 18
+        Other = 18,
+        PaymentSuccess = 23,
+        PaymentFailed = 24,
+        GenerateTicket = 25,
     }
 }
 

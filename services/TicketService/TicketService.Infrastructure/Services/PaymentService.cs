@@ -389,26 +389,72 @@ public class PaymentService : IPaymentService
             return false;
         }
     }
-
-    /*public async Task<ApiResponse<PaginatedResponseDto<OrderResponse>>> GetByCustomerIdAsync(string customerId, PaginationRequestDto request)
+    public async Task<bool> CreateNotificationAsync(string customerId, int status, string orderId)
     {
-        try
+        var userConfig = await _orderRepository.GetUserConfigByUserIdAsync(customerId);
+        if (userConfig?.Language == Language.Vie)
         {
-            var orders = await _orderRepository.GetByCustomerIdAsync(customerId, request.PageNumber, request.PageSize);
-            var totalItems = await _orderRepository.GetTotalCountByCustomerIdAsync(customerId);
-
-            var response = new PaginatedResponseDto<OrderResponse>(
-                _mapper.Map<List<OrderResponse>>(orders),
-                request.PageNumber,
-                request.PageSize,
-                int.Parse(totalItems.ToString())
-            );
-
-            return ApiResponse<PaginatedResponseDto<OrderResponse>>.Succeed(response);
+            if(status == 0)
+            {
+                var notification = new Notification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    UserId = customerId,
+                    NotificationTitle = "Thông báo thanh toán",
+                    NotificationMessage = "Bạn vừa thanh toán thành công. Vui lòng kiểm tra Email hoặc trong 'Vé của tôi' để xem chi tiết. Mã Order: " + orderId,
+                    NotificationType = NotificationType.GenerateTicket,
+                    CreatedAt = DateTime.UtcNow,
+                    IsRead = false
+                };
+                await _mongoContext.Notifications.InsertOneAsync(notification);
+            }
+            if (status == 1)
+            {
+                var notification = new Notification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    UserId = customerId,
+                    NotificationTitle = "Thông báo thanh toán",
+                    NotificationMessage = "Thanh toán thành công. Nếu không thấy vé, hãy liên lạc với Quản lý sự kiện hoặc Ban quản trị hệ thống. Mã Order: " + orderId,
+                    NotificationType = NotificationType.GenerateTicket,
+                    CreatedAt = DateTime.UtcNow,
+                    IsRead = false
+                };
+                await _mongoContext.Notifications.InsertOneAsync(notification);
+            }
+            return true;
         }
-        catch (Exception ex)
+        else
         {
-            return ApiResponse<PaginatedResponseDto<OrderResponse>>.Fail(ex.Message);
+            if (status == 0)
+            {
+                var notification = new Notification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    UserId = customerId,
+                    NotificationTitle = "Payment Notification",
+                    NotificationMessage = "You have successfully made a payment. Please check your Email or 'My Tickets' for details. Order Code: " + orderId,
+                    NotificationType = NotificationType.GenerateTicket,
+                    CreatedAt = DateTime.UtcNow,
+                    IsRead = false
+                };
+                await _mongoContext.Notifications.InsertOneAsync(notification);
+            }
+            if (status == 1)
+            {
+                var notification = new Notification
+                {
+                    NotificationId = Guid.NewGuid(),
+                    UserId = customerId,
+                    NotificationTitle = "Payment Notification",
+                    NotificationMessage = "Payment successful. If you do not see your ticket, please contact the Event Manager or System Admin. Order Code: " + orderId,
+                    NotificationType = NotificationType.GenerateTicket,
+                    CreatedAt = DateTime.UtcNow,
+                    IsRead = false
+                };
+                await _mongoContext.Notifications.InsertOneAsync(notification);
+            }
+            return true;
         }
-    }*/
+    }
 }
