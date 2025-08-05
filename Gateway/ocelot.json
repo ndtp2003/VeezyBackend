@@ -2,11 +2,11 @@
     "Routes": [
         {
             "DownstreamPathTemplate": "/api/Account/",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Account/",
@@ -14,11 +14,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Account/refresh-token",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Account/refresh-token",
@@ -26,11 +26,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Account/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Account/{everything}",
@@ -38,11 +38,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/User/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/User/{everything}",
@@ -54,11 +54,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/User/",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/User/",
@@ -70,39 +70,39 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatRoom/eventmanager/rooms",
-            "DownstreamScheme": "http",
-            "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5007 } ],
+            "DownstreamScheme": "https",
+            "DownstreamHostAndPorts": [ { "Host": "chatservice-veezy.onrender.com", "Port": 443 } ],
             "UpstreamPathTemplate": "/api/ChatRoom/eventmanager/rooms",
             "UpstreamHttpMethod": [ "GET" ]
         },
         {
             "DownstreamPathTemplate": "/api/ChatRoom/event/{eventId}",
-            "DownstreamScheme": "http",
-            "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5007 } ],
+            "DownstreamScheme": "https",
+            "DownstreamHostAndPorts": [ { "Host": "chatservice-veezy.onrender.com", "Port": 443 } ],
             "UpstreamPathTemplate": "/api/ChatRoom/event/{eventId}",
             "UpstreamHttpMethod": [ "GET" ]
         },
         {
             "DownstreamPathTemplate": "/api/ChatRoom/message",
-            "DownstreamScheme": "http",
-            "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5007 } ],
+            "DownstreamScheme": "https",
+            "DownstreamHostAndPorts": [ { "Host": "chatservice-veezy.onrender.com", "Port": 443 } ],
             "UpstreamPathTemplate": "/api/ChatRoom/message",
             "UpstreamHttpMethod": [ "POST" ]
         },
         {
             "DownstreamPathTemplate": "/api/ChatRoom/message/{messageId}",
-            "DownstreamScheme": "http",
-            "DownstreamHostAndPorts": [ { "Host": "localhost", "Port": 5007 } ],
+            "DownstreamScheme": "https",
+            "DownstreamHostAndPorts": [ { "Host": "chatservice-veezy.onrender.com", "Port": 443 } ],
             "UpstreamPathTemplate": "/api/ChatRoom/message/{messageId}",
             "UpstreamHttpMethod": [ "PUT", "DELETE" ]
         },
         {
             "DownstreamPathTemplate": "/api/Content/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5002
+                    "Host": "ticketservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Content/{everything}",
@@ -114,11 +114,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Notification/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5003
+                    "Host": "notificationservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Notification/{everything}",
@@ -130,11 +130,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/AdminNotification/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5003
+                    "Host": "notificationservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/AdminNotification/{everything}",
@@ -146,11 +146,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/AdminNotification",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5003
+                    "Host": "notificationservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/AdminNotification",
@@ -162,11 +162,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Event/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Event/{everything}",
@@ -178,11 +178,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Event/",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Event/",
@@ -194,11 +194,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Category/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Category/{everything}",
@@ -210,11 +210,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Category/",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Category/",
@@ -226,11 +226,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Ticket/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Ticket/{everything}",
@@ -242,11 +242,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Ticket/",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Ticket/",
@@ -258,11 +258,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/News",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/News",
@@ -274,11 +274,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/News/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/News/{everything}",
@@ -290,11 +290,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Order/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Order/{everything}",
@@ -306,11 +306,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Order/",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Order/",
@@ -322,11 +322,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Identity/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Identity/{everything}",
@@ -334,11 +334,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Identity/",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Identity/",
@@ -347,12 +347,12 @@
 
         {
             "DownstreamPathTemplate": "/api/Payment/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
 
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Payment/{everything}",
@@ -364,11 +364,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Payment/",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Payment/",
@@ -380,11 +380,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/DiscountCode",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/DiscountCode",
@@ -396,11 +396,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/DiscountCode/{discountId}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/DiscountCode/{discountId}",
@@ -412,11 +412,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/DiscountCode/event/{eventId}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/DiscountCode/event/{eventId}",
@@ -428,11 +428,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/DiscountCode/event/{eventId}/active",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/DiscountCode/event/{eventId}/active",
@@ -444,11 +444,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/DiscountCode/use",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/DiscountCode/use",
@@ -460,11 +460,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Comment",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Comment",
@@ -479,11 +479,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Comment/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Comment/{everything}",
@@ -498,11 +498,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/analytics/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5006
+                    "Host": "analyticsservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/analytics/{everything}",
@@ -517,11 +517,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Report/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5008
+                    "Host": "feedbackservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Report/{everything}",
@@ -533,11 +533,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Report/",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5008
+                    "Host": "feedbackservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Report/",
@@ -549,11 +549,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/TicketIssued/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/TicketIssued/{everything}",
@@ -565,11 +565,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/TicketIssued/",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/TicketIssued/",
@@ -581,11 +581,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/analytics",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5006
+                    "Host": "analyticsservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/analytics",
@@ -597,11 +597,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Fund/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Fund/{everything}",
@@ -613,11 +613,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Fund/",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Fund/TicketIssued/",
@@ -629,11 +629,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatRoom",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatRoom",
@@ -645,11 +645,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatMessage/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatMessage/{everything}",
@@ -660,11 +660,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatMessage",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatMessage",
@@ -675,11 +675,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/UserSync/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/UserSync/{everything}",
@@ -687,11 +687,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/UserSync",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/UserSync",
@@ -699,11 +699,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatRoom/admin-chat",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatRoom/admin-chat",
@@ -718,11 +718,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/admin/rooms",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/admin/rooms",
@@ -734,11 +734,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/admin/online-users",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/admin/online-users",
@@ -750,11 +750,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatMessage/room/{roomId}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/rooms/{roomId}/messages",
@@ -766,11 +766,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/chat/rooms/{roomId}/mark-read",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/rooms/{roomId}/mark-read",
@@ -782,11 +782,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatMessage",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/messages",
@@ -798,11 +798,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatRoom",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/rooms",
@@ -814,11 +814,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatRoom/{roomId}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/rooms/{roomId}",
@@ -830,11 +830,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatMessage/{messageId}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/messages/{messageId}",
@@ -846,11 +846,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/chat/admin/statistics",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/admin/statistics",
@@ -862,11 +862,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/chat/upload",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/upload",
@@ -878,11 +878,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatRoom/User-EventManager",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chatroom/User-EventManager",
@@ -894,11 +894,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatRoom/private",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chatroom/private",
@@ -910,11 +910,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatRoom/user/{userId}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chatroom/user/{userId}",
@@ -926,11 +926,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatRoom/{roomId}/participants",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chatroom/{roomId}/participants",
@@ -942,11 +942,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatRoom/admin/user-admin-rooms",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chatroom/admin/user-admin-rooms",
@@ -958,11 +958,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatMessage/ai-chat",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chatmessage/ai-chat",
@@ -974,11 +974,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatMessage/ai-ingest/{eventId}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chatmessage/ai-ingest/{eventId}",
@@ -990,11 +990,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/AiChat/create-room",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/AiChat/create-room",
@@ -1006,11 +1006,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/AiChat/send-message",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/AiChat/send-message",
@@ -1022,11 +1022,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/AiChat/transfer-to-admin/{roomId}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/AiChat/transfer-to-admin/{roomId}",
@@ -1038,11 +1038,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/AiChat/admin-room/{aiRoomId}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/AiChat/admin-room/{aiRoomId}",
@@ -1054,11 +1054,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/AiChat/simple-chat",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/AiChat/simple-chat",
@@ -1066,11 +1066,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatMessage/ai-chat",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatMessage/ai-chat",
@@ -1082,11 +1082,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatMessage/ai-chat-stream",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatMessage/ai-chat-stream",
@@ -1098,11 +1098,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Admin/users/{userId}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/admin/users/{userId}",
@@ -1114,11 +1114,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Admin/rooms/{roomId}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/admin/rooms/{roomId}",
@@ -1130,11 +1130,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatRoom/ai/create-or-get",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatRoom/ai/create-or-get",
@@ -1146,11 +1146,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatRoom/ai/transfer-to-admin/{aiRoomId}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatRoom/ai/transfer-to-admin/{aiRoomId}",
@@ -1162,11 +1162,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/ChatRoom/ai/linked-admin-room/{aiRoomId}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatRoom/ai/linked-admin-room/{aiRoomId}",
@@ -1178,11 +1178,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Follow/{everything}",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Follow/{everything}",
@@ -1190,11 +1190,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/Follow/",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/Follow/",
@@ -1203,11 +1203,11 @@
 
         {
             "DownstreamPathTemplate": "/api/ChatRoom/{roomId}/mode",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatRoom/{roomId}/mode",
@@ -1219,11 +1219,11 @@
         },
         {
             "DownstreamPathTemplate": "/api/DiscountCode/validate",
-            "DownstreamScheme": "http",
+            "DownstreamScheme": "https",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice-veezy.onrender.com",
+                    "Port": 443
                 }
             ],
             "UpstreamPathTemplate": "/api/DiscountCode/validate",
@@ -1235,6 +1235,6 @@
         }
     ],
   "GlobalConfiguration": {
-    "BaseUrl": "http://localhost:5000"
+    "BaseUrl": "https://gateway-veezy.onrender.com"
   }
 }

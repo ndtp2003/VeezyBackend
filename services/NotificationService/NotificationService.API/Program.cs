@@ -1,4 +1,4 @@
-using Data.Mongo;
+﻿using Data.Mongo;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -15,7 +15,9 @@ using Microsoft.AspNetCore.SignalR;
 var builder = WebApplication.CreateBuilder(args);
 
 // Configure default URLs to accept connections from all interfaces
-builder.WebHost.UseUrls("http://0.0.0.0:5003");
+// Use PORT environment variable for Render deployment
+var port = Environment.GetEnvironmentVariable("PORT") ?? "services/NotificationService/NotificationService.API/Program.cs";
+builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 
 // Add services to the container.
 builder.Services.AddControllers();
@@ -153,3 +155,4 @@ app.MapControllers();
 app.MapHub<NotificationHub>("/hubs/notifications");
 
 app.Run();
+

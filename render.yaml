@@ -1,0 +1,104 @@
+services:
+  # Gateway Service
+  - type: web
+    name: gateway-veezy
+    env: dotnet
+    plan: free
+    buildCommand: dotnet build Gateway/Gateway.csproj -c Release -o out
+    startCommand: dotnet out/Gateway.dll
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: PORT
+        value: 5000
+
+  # Identity Service
+  - type: web
+    name: identityservice-veezy
+    env: dotnet
+    plan: free
+    buildCommand: dotnet build services/IdentityService/IdentityService.API/IdentityService.API.csproj -c Release -o out
+    startCommand: dotnet out/IdentityService.API.dll
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: PORT
+        value: 5001
+
+  # Event Service
+  - type: web
+    name: eventservice-veezy
+    env: dotnet
+    plan: free
+    buildCommand: dotnet build services/EventService/EventService.API/EventService.API.csproj -c Release -o out
+    startCommand: dotnet out/EventService.API.dll
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: PORT
+        value: 5004
+
+  # Ticket Service
+  - type: web
+    name: ticketservice-veezy
+    env: dotnet
+    plan: free
+    buildCommand: dotnet build services/TicketService/TicketService.API/TicketService.API.csproj -c Release -o out
+    startCommand: dotnet out/TicketService.API.dll
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: PORT
+        value: 5005
+
+  # Notification Service
+  - type: web
+    name: notificationservice-veezy
+    env: dotnet
+    plan: free
+    buildCommand: dotnet build services/NotificationService/NotificationService.API/NotificationService.API.csproj -c Release -o out
+    startCommand: dotnet out/NotificationService.API.dll
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: PORT
+        value: 5003
+
+  # Chat Service
+  - type: web
+    name: chatservice-veezy
+    env: dotnet
+    plan: free
+    buildCommand: dotnet build services/ChatService/ChatService.API/ChatService.API.csproj -c Release -o out
+    startCommand: dotnet out/ChatService.API.dll
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: PORT
+        value: 5007
+
+  # Analytics Service
+  - type: web
+    name: analyticsservice-veezy
+    env: dotnet
+    plan: free
+    buildCommand: dotnet build services/AnalyticsService/AnalyticsService.API/AnalyticsService.API.csproj -c Release -o out
+    startCommand: dotnet out/AnalyticsService.API.dll
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: PORT
+        value: 5006
+
+  # Feedback Service
+  - type: web
+    name: feedbackservice-veezy
+    env: dotnet
+    plan: free
+    buildCommand: dotnet build services/FeedbackService/FeedbackService.API/FeedbackService.API.csproj -c Release -o out
+    startCommand: dotnet out/FeedbackService.API.dll
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: PORT
+        value: 5008 

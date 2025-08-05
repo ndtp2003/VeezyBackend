@@ -1,4 +1,4 @@
-using ChatService.Infrastructure;
+﻿using ChatService.Infrastructure;
 using ChatService.Infrastructure.Repositories;
 using ChatService.Infrastructure.Services;
 using ChatService.Application.Interfaces;
@@ -170,3 +170,4 @@ app.MapControllers();
 app.MapHub<ChatService.API.Hubs.ChatHub>("/chatHub").RequireAuthorization();
 
 app.Run();
+

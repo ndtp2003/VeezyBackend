@@ -12,7 +12,9 @@ using Gateway.Hubs;
 var builder = WebApplication.CreateBuilder(args);
 
 // Configure default URLs to accept connections from all interfaces
-builder.WebHost.UseUrls("http://0.0.0.0:5000");
+// Use PORT environment variable for Render deployment
+var port = Environment.GetEnvironmentVariable("PORT") ?? "5000";
+builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 
 // Configure Kestrel server options for longer timeouts and WebSocket support
 builder.Services.Configure<KestrelServerOptions>(options =>
@@ -34,21 +36,19 @@ builder.Services.AddSignalR(hubOptions =>
 // Add Ocelot
 builder.Services.AddOcelot();
 
-
-
 // Add MongoDbContext for MobileNotificationHub
 builder.Services.AddSingleton<Data.Mongo.MongoDbContext>();
 
-// Add CORS with WebSocket support
+// Add CORS with WebSocket support - Production ready
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("Cors", builder =>
     {
-        builder.WithOrigins("http://localhost:5173", "http://localhost:3000", "http://localhost:8081", "http://localhost:19006", "http://192.168.38.5:8081")
+        builder.AllowAnyOrigin()
                .AllowAnyHeader()
                .AllowAnyMethod()
                .AllowCredentials()
-               .SetIsOriginAllowed(origin => true); // Allow all origins for development
+               .SetIsOriginAllowed(origin => true); // Allow all origins for production
     });
 });
 
@@ -61,92 +61,39 @@ builder.Services.AddAuthentication(options =>
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
     options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
 })
-.AddJwtBearer(o =>
+.AddJwtBearer(options =>
 {
-    o.RequireHttpsMetadata = false;
-    o.SaveToken = true;
-    o.TokenValidationParameters = new TokenValidationParameters
+    options.TokenValidationParameters = new TokenValidationParameters
     {
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = new SymmetricSecurityKey(secret),
         ValidateIssuer = true,
         ValidIssuer = jwtSection["Issuer"],
-        ValidAudience = jwtSection["Audience"],
-        ValidateIssuerSigningKey = true,
         ValidateAudience = true,
+        ValidAudience = jwtSection["Audience"],
         ValidateLifetime = true,
-        ClockSkew = TimeSpan.Zero,
-        RequireExpirationTime = true,
-        IssuerSigningKey = new SymmetricSecurityKey(secret),
-        RoleClaimType = ClaimTypes.Role
+        ClockSkew = TimeSpan.Zero
     };
 
-    o.Events = new JwtBearerEvents
+    options.Events = new JwtBearerEvents
     {
-        OnMessageReceived = context =>
-        {
-            var path = context.HttpContext.Request.Path;
-            Console.WriteLine($"[JWT] OnMessageReceived - Path: {path}");
-            Console.WriteLine($"[JWT] Authorization header: {context.Request.Headers.Authorization}");
-            
-            // Handle SignalR authentication
-            if (path.StartsWithSegments("/hubs"))
-            {
-                var accessToken = context.Request.Query["access_token"];
-                if (!string.IsNullOrEmpty(accessToken))
-                {
-                    context.Token = accessToken;
-                    Console.WriteLine($"[JWT] SignalR token from query: {accessToken}");
-                }
-                else if (context.Request.Headers.Authorization.Count > 0)
-                {
-                    var authHeader = context.Request.Headers.Authorization.ToString();
-                    if (authHeader.StartsWith("Bearer "))
-                    {
-                        context.Token = authHeader.Substring("Bearer ".Length);
-                        Console.WriteLine($"[JWT] SignalR token from header: {context.Token}");
-                    }
-                }
-            }
-            else if (path.StartsWithSegments("/api/Account/refresh-token"))
-            {
-                context.Token = null;
-            }
-            return Task.CompletedTask;
-        },
-        OnAuthenticationFailed = context =>
-        {
-            Console.WriteLine($"[JWT] Authentication failed - Path: {context.HttpContext.Request.Path}");
-            Console.WriteLine($"[JWT] Exception: {context.Exception}");
-            
-            if (context.Exception is SecurityTokenExpiredException)
-            {
-                var path = context.HttpContext.Request.Path;
-                if (path.StartsWithSegments("/api/Account/refresh-token"))
-                {
-                    return Task.CompletedTask;
-                }
-
-                context.Response.StatusCode = 401;
-                context.Response.ContentType = "application/json";
-                var result = JsonSerializer.Serialize(new
-                {
-                    message = "Token has expired."
-                });
-                return context.Response.WriteAsync(result);
-            }
-            return Task.CompletedTask;
-        },
         OnTokenValidated = context =>
         {
-            Console.WriteLine($"[JWT] Token validated - Path: {context.HttpContext.Request.Path}");
-            Console.WriteLine($"[JWT] Claims: {string.Join(", ", context.Principal?.Claims.Select(c => $"{c.Type}: {c.Value}"))}");
+            var claims = context.Principal?.Claims;
+            if (claims != null)
+            {
+                var subClaim = claims.FirstOrDefault(c => c.Type == ClaimTypes.NameIdentifier);
+                if (subClaim != null)
+                {
+                    context.HttpContext.Items["UserId"] = subClaim.Value;
+                }
+            }
             return Task.CompletedTask;
         }
     };
 });
 
-// Add Ocelot configuration
-builder.Configuration.SetBasePath(builder.Environment.ContentRootPath)
-    .AddJsonFile("ocelot.json", optional: false, reloadOnChange: true);
+builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
@@ -157,17 +104,18 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseRouting();
+// Use CORS
 app.UseCors("Cors");
+
+// Use authentication and authorization
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Map SignalR hubs BEFORE Ocelot to avoid routing conflicts
-app.MapHub<Gateway.Hubs.NotificationHub>("/notificationHub");
-app.MapHub<Gateway.Hubs.EventHub>("/eventHub");
-app.MapHub<Gateway.Hubs.MobileNotificationHub>("/hubs/mobile-notifications");
+// Configure SignalR
+app.MapHub<NotificationHub>("/notificationHub");
+app.MapHub<MobileNotificationHub>("/mobileNotificationHub");
 
-// Use Ocelot AFTER SignalR mapping
+// Use Ocelot
 await app.UseOcelot();
-// KHÔNG gọi app.Run() nữa, Ocelot sẽ tự chạy server. 
+
 app.Run();

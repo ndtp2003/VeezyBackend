@@ -1,4 +1,4 @@
-using Data.Mongo;
+﻿using Data.Mongo;
 using Data.Postgre;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -14,32 +14,32 @@ using EventService.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Đăng ký cấu hình MongoDbSettings
+// ÄÄƒng kÃ½ cáº¥u hÃ¬nh MongoDbSettings
 builder.Services.Configure<MongoDbSettings>(
 builder.Configuration.GetSection("MongoDbSettings"));
 builder.Services.AddSingleton<MongoDbContext>();
 
-// Đăng ký cấu hình SupabaseSettings (cho Storage)
+// ÄÄƒng kÃ½ cáº¥u hÃ¬nh SupabaseSettings (cho Storage)
 builder.Services.Configure<SupabaseSettings>(
 builder.Configuration.GetSection("Supabase"));
 
-// Đăng ký cấu hình EmailSettings
+// ÄÄƒng kÃ½ cáº¥u hÃ¬nh EmailSettings
 builder.Services.Configure<EventService.Infrastructure.Services.EmailSettings>(
 builder.Configuration.GetSection("EmailSettings"));
 
-// Đăng ký HttpClient và SupabaseStorageService
+// ÄÄƒng kÃ½ HttpClient vÃ  SupabaseStorageService
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<Data.Postgre.SupabaseStorageService>();
 
-// Đăng ký AutoMapper
+// ÄÄƒng kÃ½ AutoMapper
 builder.Services.AddAutoMapper(typeof(Program).Assembly, typeof(EventService.Infrastructure.MappingProfile).Assembly);
 
-// Đăng ký cấu hình JWT
+// ÄÄƒng kÃ½ cáº¥u hÃ¬nh JWT
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSettings"));
 var jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSettings>() 
     ?? throw new InvalidOperationException("JWT Settings not configured");
 
-// Đăng ký JWT Authentication
+// ÄÄƒng kÃ½ JWT Authentication
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -59,10 +59,10 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
-// Đăng ký Infrastructure services (includes IFundRepository)
+// ÄÄƒng kÃ½ Infrastructure services (includes IFundRepository)
 builder.Services.AddInfrastructureServices(builder.Configuration);
 
-// Đăng ký external services
+// ÄÄƒng kÃ½ external services
 builder.Services.AddScoped<INotificationService, NotificationServiceImpl>();
 builder.Services.AddScoped<IdentityService.Application.Interfaces.IFollowRepository, IdentityService.Infrastructure.Repositories.FollowRepository>();
 
@@ -134,3 +134,4 @@ app.MapHub<NewsHub>("/newsHub");
 app.MapHub<CommentHub>("/commentHub");
 
 await app.RunAsync();
+

@@ -1,5 +1,4 @@
 using Data.Mongo;
-using Data.Postgre;
 using IdentityService.API.Middleware;
 using IdentityService.Application.Interfaces;
 using IdentityService.Infrastructure;
@@ -11,73 +10,54 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using SharedPref.Hubs;
 using System.Text;
+using System.Text.Json;
+using System.Security.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Configure default URLs to accept connections from all interfaces
+// Use PORT environment variable for Render deployment
+var port = Environment.GetEnvironmentVariable("PORT") ?? "5001";
+builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+
+// Configure Kestrel server options for longer timeouts and WebSocket support
+builder.Services.Configure<Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerOptions>(options =>
+{
+    options.Limits.KeepAliveTimeout = TimeSpan.FromMinutes(5);
+    options.Limits.RequestHeadersTimeout = TimeSpan.FromMinutes(5);
+    options.AllowSynchronousIO = false;
+});
+
+// Configure SignalR with WebSocket transport
+builder.Services.AddSignalR(hubOptions =>
+{
+    hubOptions.EnableDetailedErrors = true;
+    hubOptions.ClientTimeoutInterval = TimeSpan.FromMinutes(5);
+    hubOptions.KeepAliveInterval = TimeSpan.FromMinutes(2);
+    hubOptions.MaximumReceiveMessageSize = 1024 * 1024; // 1MB
+});
 
 // Add services to the container.
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
 
-// Configure Swagger
-builder.Services.AddSwaggerGen(c =>
-{
-    c.SwaggerDoc("v1", new OpenApiInfo { Title = "Identity Service API", Version = "v1" });
-    
-    c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
-    {
-        Description = "JWT Authorization header using the Bearer scheme. Example: \"Authorization: Bearer {token}\"",
-        Name = "Authorization",
-        In = ParameterLocation.Header,
-        Type = SecuritySchemeType.ApiKey,
-        Scheme = "Bearer"
-    });
-
-    c.AddSecurityRequirement(new OpenApiSecurityRequirement
-    {
-        {
-            new OpenApiSecurityScheme
-            {
-                Reference = new OpenApiReference
-                {
-                    Type = ReferenceType.SecurityScheme,
-                    Id = "Bearer"
-                }
-            },
-            Array.Empty<string>()
-        }
-    });
-});
-
-// Đăng ký cấu hình MongoDbSettings
-builder.Services.Configure<MongoDbSettings>(
-builder.Configuration.GetSection("MongoDbSettings"));
-builder.Services.AddSingleton<MongoDbContext>();
-
-// Đăng ký cấu hình SupabaseSettings (cho Storage)
-builder.Services.Configure<SupabaseSettings>(
-builder.Configuration.GetSection("Supabase"));
-
-// Đăng ký cấu hình JWT
-builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSettings"));
-var jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSettings>() 
-    ?? throw new InvalidOperationException("JWT Settings not configured");
-
-// Đăng ký cấu hình Email
-builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("EmailSettings"));
-
-// Add CORS
+// Add CORS with WebSocket support - Allow all origins for frontend and mobile
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowFrontend", builder =>
+    options.AddPolicy("Cors", policyBuilder =>
     {
-        builder.WithOrigins("http://localhost:5173")
-               .AllowAnyHeader()
-               .AllowAnyMethod()
-               .AllowCredentials();
+        policyBuilder.AllowAnyOrigin()
+                   .AllowAnyHeader()
+                   .AllowAnyMethod()
+                   .AllowCredentials();
     });
 });
 
-// Đăng ký JWT Authentication
+// Add JWT Authentication
+var jwtSection = builder.Configuration.GetSection("JwtSettings");
+var secret = Encoding.ASCII.GetBytes(jwtSection["Secret"] ?? throw new InvalidOperationException("JWT Secret not found"));
+
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -87,20 +67,43 @@ builder.Services.AddAuthentication(options =>
 {
     options.TokenValidationParameters = new TokenValidationParameters
     {
-        ValidateIssuer = true,
-        ValidateAudience = true,
-        ValidateLifetime = true,
         ValidateIssuerSigningKey = true,
-        ValidIssuer = jwtSettings.Issuer,
-        ValidAudience = jwtSettings.Audience,
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.Secret))
+        IssuerSigningKey = new SymmetricSecurityKey(secret),
+        ValidateIssuer = true,
+        ValidIssuer = jwtSection["Issuer"],
+        ValidateAudience = true,
+        ValidAudience = jwtSection["Audience"],
+        ValidateLifetime = true,
+        ClockSkew = TimeSpan.Zero
+    };
+
+    options.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = context =>
+        {
+            var claims = context.Principal?.Claims;
+            if (claims != null)
+            {
+                var subClaim = claims.FirstOrDefault(c => c.Type == ClaimTypes.NameIdentifier);
+                if (subClaim != null)
+                {
+                    context.HttpContext.Items["UserId"] = subClaim.Value;
+                }
+            }
+            return Task.CompletedTask;
+        }
     };
 });
 
-// Đăng ký Infrastructure services
+builder.Services.AddAuthorization();
+
+// Add MongoDB Context
+builder.Services.AddSingleton<MongoDbContext>();
+
+// Add Infrastructure services
 builder.Services.AddInfrastructureServices();
 
-// Đăng ký HttpClient và SupabaseStorageService
+// Add HttpClient and SupabaseStorageService
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<IdentityService.Infrastructure.Services.SupabaseStorageService>();
 
@@ -114,7 +117,7 @@ builder.Services.AddScoped<IFollowService, FollowService>();
 // Add Notification services
 builder.Services.AddScoped<NotificationService.Application.Interfaces.IAdminNotificationService, NotificationService.Infrastructure.Services.AdminNotificationService>();
 
-// ✅ Add Online Status services
+// Add Online Status services
 builder.Services.AddScoped<IOnlineStatusService, OnlineStatusService>();
 builder.Services.AddHostedService<OnlineStatusCleanupService>();
 
@@ -127,18 +130,20 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseRouting();
-app.UseCors("AllowFrontend");
+// Use CORS
+app.UseCors("Cors");
 
+// Use authentication and authorization
 app.UseAuthentication();
 
-// ✅ NEW: Add OnlineStatus middleware to track user activity
+// Add OnlineStatus middleware to track user activity
 app.UseMiddleware<OnlineStatusMiddleware>();
 
 app.UseAuthorization();
-app.MapControllers();
 
-// Add SignalR hub
-app.MapHub<NotificationHub>("/hubs/notifications");
+// Configure SignalR
+app.MapHub<NotificationHub>("/notificationHub");
+
+app.MapControllers();
 
 app.Run();

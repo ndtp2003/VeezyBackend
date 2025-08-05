@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Text;
@@ -119,7 +119,7 @@ builder.Services.AddAuthentication(options =>
         ValidAudience = jwtSettings.Audience,
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.Secret))
     };
-    // Thêm đoạn này để lấy token từ query string cho SignalR
+    // ThÃªm Ä‘oáº¡n nÃ y Ä‘á»ƒ láº¥y token tá»« query string cho SignalR
     options.Events = new JwtBearerEvents
     {
         OnMessageReceived = context =>
@@ -173,3 +173,4 @@ app.MapHub<NotificationHub>("/notificationHub");
 app.MapHub<FundHub>("/fundHub");
 
 app.Run();
+

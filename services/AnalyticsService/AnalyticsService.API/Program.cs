@@ -1,4 +1,4 @@
-using Data.Mongo;
+﻿using Data.Mongo;
 using AnalyticsService.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
