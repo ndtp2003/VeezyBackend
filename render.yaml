@@ -1,0 +1,89 @@
+# Render Blueprint - Deploy All Veezy Services
+services:
+  # API Gateway
+  - type: web
+    name: veezy-gateway
+    env: docker
+    dockerfilePath: ./Gateway/Dockerfile
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_URLS  
+        value: http://+:80
+
+  # Identity Service
+  - type: web
+    name: veezy-identity
+    env: docker
+    dockerfilePath: ./services/IdentityService/IdentityService.API/Dockerfile
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_URLS
+        value: http://+:80
+
+  # Event Service  
+  - type: web
+    name: veezy-event
+    env: docker
+    dockerfilePath: ./services/EventService/EventService.API/Dockerfile
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_URLS
+        value: http://+:80
+
+  # Ticket Service
+  - type: web
+    name: veezy-ticket  
+    env: docker
+    dockerfilePath: ./services/TicketService/TicketService.API/Dockerfile
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_URLS
+        value: http://+:80
+
+  # Chat Service
+  - type: web
+    name: veezy-chat
+    env: docker  
+    dockerfilePath: ./services/ChatService/ChatService.API/Dockerfile
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_URLS
+        value: http://+:80
+
+  # Analytics Service
+  - type: web
+    name: veezy-analytics
+    env: docker
+    dockerfilePath: ./services/AnalyticsService/AnalyticsService.API/Dockerfile  
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_URLS
+        value: http://+:80
+
+  # Notification Service
+  - type: web
+    name: veezy-notification
+    env: docker
+    dockerfilePath: ./services/NotificationService/NotificationService.API/Dockerfile
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production  
+      - key: ASPNETCORE_URLS
+        value: http://+:80
+
+  # Feedback Service
+  - type: web
+    name: veezy-feedback
+    env: docker
+    dockerfilePath: ./services/FeedbackService/FeedbackService.API/Dockerfile
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_URLS
+        value: http://+:80
