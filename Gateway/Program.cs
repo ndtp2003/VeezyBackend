@@ -11,8 +11,17 @@ using Gateway.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Configure default URLs to accept connections from all interfaces
-builder.WebHost.UseUrls("http://0.0.0.0:5000");
+// Configure URLs from environment or default
+if (builder.Environment.IsProduction())
+{
+    // In production, let the hosting provider set the URLs
+    builder.WebHost.UseUrls("http://+:80", "https://+:443");
+}
+else
+{
+    // Development: use localhost with specific port (HTTP + HTTPS)
+    builder.WebHost.UseUrls("http://0.0.0.0:5000", "https://localhost:5443");
+}
 
 // Configure Kestrel server options for longer timeouts and WebSocket support
 builder.Services.Configure<KestrelServerOptions>(options =>
@@ -44,11 +53,10 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("Cors", builder =>
     {
-        builder.WithOrigins("http://localhost:5173", "http://localhost:3000", "http://localhost:8081", "http://localhost:19006", "http://192.168.38.5:8081")
+        builder.SetIsOriginAllowed(origin => true) // Allow all origins for production deployment
                .AllowAnyHeader()
                .AllowAnyMethod()
-               .AllowCredentials()
-               .SetIsOriginAllowed(origin => true); // Allow all origins for development
+               .AllowCredentials();
     });
 });
 
@@ -63,7 +71,7 @@ builder.Services.AddAuthentication(options =>
 })
 .AddJwtBearer(o =>
 {
-    o.RequireHttpsMetadata = false;
+    o.RequireHttpsMetadata = builder.Environment.IsProduction(); // Enable HTTPS requirement in production
     o.SaveToken = true;
     o.TokenValidationParameters = new TokenValidationParameters
     {
@@ -146,16 +154,14 @@ builder.Services.AddAuthentication(options =>
 
 // Add Ocelot configuration
 builder.Configuration.SetBasePath(builder.Environment.ContentRootPath)
-    .AddJsonFile("ocelot.json", optional: false, reloadOnChange: true);
+    .AddJsonFile("ocelot.json", optional: false, reloadOnChange: true)
+    .AddJsonFile($"ocelot.{builder.Environment.EnvironmentName}.json", optional: true, reloadOnChange: true);
 
 var app = builder.Build();
 
 // Configure the HTTP request pipeline
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
+// Gateway không cần Swagger UI vì chỉ là proxy
+// Swagger UI sẽ có trên từng service riêng lẻ
 
 app.UseRouting();
 app.UseCors("Cors");
