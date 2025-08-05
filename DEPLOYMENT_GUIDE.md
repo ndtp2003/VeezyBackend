@@ -20,6 +20,7 @@ Hệ thống Veezy backend bao gồm các microservices sau:
 ✅ **Program.cs files**: Đã cập nhật để hỗ trợ PORT environment variable
 ✅ **CORS**: Đã cấu hình để cho phép tất cả origins cho production
 ✅ **SignalR**: Đã cấu hình WebSocket support
+✅ **Dockerfiles**: Đã tạo Dockerfile cho tất cả services
 
 ### 2. Các bước deploy lên Render
 
@@ -27,120 +28,155 @@ Hệ thống Veezy backend bao gồm các microservices sau:
 ```bash
 # Đảm bảo tất cả code đã được commit
 git add .
-git commit -m "Prepare for Render deployment"
-git push origin main
+git commit -m "Add Dockerfiles for Render deployment"
+git push origin testDeploy
 ```
 
 #### Bước 2: Deploy từng service trên Render
 
-1. **Gateway Service**:
-   - Tạo new Web Service trên Render
-   - Connect GitHub repository
-   - Build Command: `dotnet build Gateway/Gateway.csproj -c Release -o out`
-   - Start Command: `dotnet out/Gateway.dll`
-   - Environment Variables:
-     - `ASPNETCORE_ENVIRONMENT`: Production
-     - `PORT`: 5000
+**Lưu ý quan trọng**: Render không hỗ trợ .NET trực tiếp, nên chúng ta sử dụng **Docker**.
 
-2. **IdentityService**:
-   - Tạo new Web Service trên Render
-   - Connect GitHub repository
-   - Build Command: `dotnet build services/IdentityService/IdentityService.API/IdentityService.API.csproj -c Release -o out`
-   - Start Command: `dotnet out/IdentityService.API.dll`
-   - Environment Variables:
-     - `ASPNETCORE_ENVIRONMENT`: Production
-     - `PORT`: 5001
+### 3. Deploy Gateway Service
 
-3. **EventService**:
-   - Tạo new Web Service trên Render
-   - Connect GitHub repository
-   - Build Command: `dotnet build services/EventService/EventService.API/EventService.API.csproj -c Release -o out`
-   - Start Command: `dotnet out/EventService.API.dll`
-   - Environment Variables:
-     - `ASPNETCORE_ENVIRONMENT`: Production
-     - `PORT`: 5004
+1. **Tạo new Web Service trên Render**
+2. **Connect GitHub repository**
+3. **Cấu hình**:
+   - **Name**: `gateway-veezy`
+   - **Language**: `Docker` (không phải .NET)
+   - **Root Directory**: `Gateway`
+   - **Branch**: `testDeploy`
 
-4. **TicketService**:
-   - Tạo new Web Service trên Render
-   - Connect GitHub repository
-   - Build Command: `dotnet build services/TicketService/TicketService.API/TicketService.API.csproj -c Release -o out`
-   - Start Command: `dotnet out/TicketService.API.dll`
-   - Environment Variables:
-     - `ASPNETCORE_ENVIRONMENT`: Production
-     - `PORT`: 5005
+4. **Environment Variables**:
+   ```
+   ASPNETCORE_ENVIRONMENT=Production
+   PORT=5000
+   ```
 
-5. **NotificationService**:
-   - Tạo new Web Service trên Render
-   - Connect GitHub repository
-   - Build Command: `dotnet build services/NotificationService/NotificationService.API/NotificationService.API.csproj -c Release -o out`
-   - Start Command: `dotnet out/NotificationService.API.dll`
-   - Environment Variables:
-     - `ASPNETCORE_ENVIRONMENT`: Production
-     - `PORT`: 5003
+### 4. Deploy IdentityService
 
-6. **ChatService**:
-   - Tạo new Web Service trên Render
-   - Connect GitHub repository
-   - Build Command: `dotnet build services/ChatService/ChatService.API/ChatService.API.csproj -c Release -o out`
-   - Start Command: `dotnet out/ChatService.API.dll`
-   - Environment Variables:
-     - `ASPNETCORE_ENVIRONMENT`: Production
-     - `PORT`: 5007
+1. **Tạo new Web Service trên Render**
+2. **Cấu hình**:
+   - **Name**: `identityservice-veezy`
+   - **Language**: `Docker`
+   - **Root Directory**: `services/IdentityService/IdentityService.API`
+   - **Branch**: `testDeploy`
 
-7. **AnalyticsService**:
-   - Tạo new Web Service trên Render
-   - Connect GitHub repository
-   - Build Command: `dotnet build services/AnalyticsService/AnalyticsService.API/AnalyticsService.API.csproj -c Release -o out`
-   - Start Command: `dotnet out/AnalyticsService.API.dll`
-   - Environment Variables:
-     - `ASPNETCORE_ENVIRONMENT`: Production
-     - `PORT`: 5006
+3. **Environment Variables**:
+   ```
+   ASPNETCORE_ENVIRONMENT=Production
+   PORT=5001
+   
+   # Database Configuration
+   MongoDbSettings__ConnectionString=mongodb+srv://phuocndtce171602:ndtp%4009082003@cluster0.ajszsll.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0
+   MongoDbSettings__DatabaseName=veezy
+   
+   # JWT Configuration
+   JwtSettings__Secret=thisIsKeyOfVeezyApplicationToPassPermissonAndAuthorizationAndAuthentication
+   JwtSettings__Issuer=VeezyIdentityService
+   JwtSettings__Audience=VeezyClient
+   JwtSettings__AccessTokenExpirationMinutes=180
+   JwtSettings__RefreshTokenExpirationDays=7
+   
+   # Email Configuration
+   EmailSettings__SmtpHost=smtp.gmail.com
+   EmailSettings__SmtpPort=587
+   EmailSettings__SmtpUsername=thanhlpca171336@fpt.edu.vn
+   EmailSettings__SmtpPassword=wmhb pcdt lckx bwus
+   EmailSettings__FromEmail=thanhlpca171336@fpt.edu.vn
+   EmailSettings__FromName=Veezy Website
+   
+   # Supabase Configuration
+   Supabase__ProjectUrl=https://oqijlbtsoeobnditrqxf.supabase.co
+   Supabase__ApiKey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9xaWpsYnRzb2VvYm5kaXRycXhmIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc0NjE2MjQ2NCwiZXhwIjoyMDYxNzM4NDY0fQ.HDW-Pa_rW0OU_bXujMd97rCEy11QtcGb0lM6SVZkhO0
+   ```
 
-8. **FeedbackService**:
-   - Tạo new Web Service trên Render
-   - Connect GitHub repository
-   - Build Command: `dotnet build services/FeedbackService/FeedbackService.API/FeedbackService.API.csproj -c Release -o out`
-   - Start Command: `dotnet out/FeedbackService.API.dll`
-   - Environment Variables:
-     - `ASPNETCORE_ENVIRONMENT`: Production
-     - `PORT`: 5008
+### 5. Deploy EventService
 
-### 3. Cấu hình Environment Variables
+1. **Tạo new Web Service trên Render**
+2. **Cấu hình**:
+   - **Name**: `eventservice-veezy`
+   - **Language**: `Docker`
+   - **Root Directory**: `services/EventService/EventService.API`
+   - **Branch**: `testDeploy`
 
-Mỗi service cần có các environment variables sau:
+3. **Environment Variables**:
+   ```
+   ASPNETCORE_ENVIRONMENT=Production
+   PORT=5004
+   
+   # Database Configuration
+   MongoDbSettings__ConnectionString=mongodb+srv://phuocndtce171602:ndtp%4009082003@cluster0.ajszsll.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0
+   MongoDbSettings__DatabaseName=veezy
+   
+   # JWT Configuration
+   JwtSettings__Secret=thisIsKeyOfVeezyApplicationToPassPermissonAndAuthorizationAndAuthentication
+   JwtSettings__Issuer=VeezyIdentityService
+   JwtSettings__Audience=VeezyClient
+   JwtSettings__AccessTokenExpirationMinutes=180
+   JwtSettings__RefreshTokenExpirationDays=7
+   
+   # Supabase Configuration
+   Supabase__ProjectUrl=https://oqijlbtsoeobnditrqxf.supabase.co
+   Supabase__ApiKey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9xaWpsYnRzb2VvYm5kaXRycXhmIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc0NjE2MjQ2NCwiZXhwIjoyMDYxNzM4NDY0fQ.HDW-Pa_rW0OU_bXujMd97rCEy11QtcGb0lM6SVZkhO0
+   ```
 
-#### Database Configuration
-```
-MongoDbSettings__ConnectionString=mongodb+srv://phuocndtce171602:ndtp%4009082003@cluster0.ajszsll.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0
-MongoDbSettings__DatabaseName=veezy
-```
+### 6. Deploy TicketService
 
-#### JWT Configuration
-```
-JwtSettings__Secret=thisIsKeyOfVeezyApplicationToPassPermissonAndAuthorizationAndAuthentication
-JwtSettings__Issuer=VeezyIdentityService
-JwtSettings__Audience=VeezyClient
-JwtSettings__AccessTokenExpirationMinutes=180
-JwtSettings__RefreshTokenExpirationDays=7
-```
+1. **Tạo new Web Service trên Render**
+2. **Cấu hình**:
+   - **Name**: `ticketservice-veezy`
+   - **Language**: `Docker`
+   - **Root Directory**: `services/TicketService/TicketService.API`
+   - **Branch**: `testDeploy`
 
-#### Email Configuration
-```
-EmailSettings__SmtpHost=smtp.gmail.com
-EmailSettings__SmtpPort=587
-EmailSettings__SmtpUsername=thanhlpca171336@fpt.edu.vn
-EmailSettings__SmtpPassword=wmhb pcdt lckx bwus
-EmailSettings__FromEmail=thanhlpca171336@fpt.edu.vn
-EmailSettings__FromName=Veezy Website
-```
+3. **Environment Variables**:
+   ```
+   ASPNETCORE_ENVIRONMENT=Production
+   PORT=5005
+   
+   # Database Configuration
+   MongoDbSettings__ConnectionString=mongodb+srv://phuocndtce171602:ndtp%4009082003@cluster0.ajszsll.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0
+   MongoDbSettings__DatabaseName=veezy
+   
+   # JWT Configuration
+   JwtSettings__Secret=thisIsKeyOfVeezyApplicationToPassPermissonAndAuthorizationAndAuthentication
+   JwtSettings__Issuer=VeezyIdentityService
+   JwtSettings__Audience=VeezyClient
+   JwtSettings__AccessTokenExpirationMinutes=180
+   JwtSettings__RefreshTokenExpirationDays=7
+   
+   # Supabase Configuration
+   Supabase__ProjectUrl=https://oqijlbtsoeobnditrqxf.supabase.co
+   Supabase__ApiKey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9xaWpsYnRzb2VvYm5kaXRycXhmIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc0NjE2MjQ2NCwiZXhwIjoyMDYxNzM4NDY0fQ.HDW-Pa_rW0OU_bXujMd97rCEy11QtcGb0lM6SVZkhO0
+   ```
 
-#### Supabase Configuration
-```
-Supabase__ProjectUrl=https://oqijlbtsoeobnditrqxf.supabase.co
-Supabase__ApiKey=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9xaWpsYnRzb2VvYm5kaXRycXhmIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc0NjE2MjQ2NCwiZXhwIjoyMDYxNzM4NDY0fQ.HDW-Pa_rW0OU_bXujMd97rCEy11QtcGb0lM6SVZkhO0
-```
+### 7. Deploy các Service còn lại
 
-### 4. Service URLs sau khi deploy
+#### NotificationService
+- **Name**: `notificationservice-veezy`
+- **Language**: `Docker`
+- **Root Directory**: `services/NotificationService/NotificationService.API`
+- **Environment Variables**: Tương tự như trên, PORT=5003
+
+#### ChatService
+- **Name**: `chatservice-veezy`
+- **Language**: `Docker`
+- **Root Directory**: `services/ChatService/ChatService.API`
+- **Environment Variables**: Tương tự như trên, PORT=5007
+
+#### AnalyticsService
+- **Name**: `analyticsservice-veezy`
+- **Language**: `Docker`
+- **Root Directory**: `services/AnalyticsService/AnalyticsService.API`
+- **Environment Variables**: Tương tự như trên, PORT=5006
+
+#### FeedbackService
+- **Name**: `feedbackservice-veezy`
+- **Language**: `Docker`
+- **Root Directory**: `services/FeedbackService/FeedbackService.API`
+- **Environment Variables**: Tương tự như trên, PORT=5008
+
+### 8. Service URLs sau khi deploy
 
 Sau khi deploy thành công, các service sẽ có URLs như sau:
 - Gateway: `https://gateway-veezy.onrender.com`
@@ -152,13 +188,13 @@ Sau khi deploy thành công, các service sẽ có URLs như sau:
 - AnalyticsService: `https://analyticsservice-veezy.onrender.com`
 - FeedbackService: `https://feedbackservice-veezy.onrender.com`
 
-### 5. Testing sau khi deploy
+### 9. Testing sau khi deploy
 
 1. **Test Gateway**: Truy cập `https://gateway-veezy.onrender.com/swagger`
 2. **Test IdentityService**: Truy cập `https://identityservice-veezy.onrender.com/swagger`
 3. **Test các service khác**: Tương tự
 
-### 6. Cấu hình Frontend/Mobile
+### 10. Cấu hình Frontend/Mobile
 
 Cập nhật base URL trong frontend và mobile app:
 ```javascript
@@ -166,7 +202,7 @@ Cập nhật base URL trong frontend và mobile app:
 const API_BASE_URL = 'https://gateway-veezy.onrender.com';
 ```
 
-### 7. Background Jobs (Sau khi deploy thành công)
+### 11. Background Jobs (Sau khi deploy thành công)
 
 Các logic cần tự động hóa:
 - CleanupOfflineUsers
@@ -175,10 +211,10 @@ Các logic cần tự động hóa:
 
 Sẽ được implement sau khi deploy thành công và test API hoạt động.
 
-### 8. Troubleshooting
+### 12. Troubleshooting
 
 #### Lỗi thường gặp:
-1. **Build failed**: Kiểm tra .NET version (8.0)
+1. **Build failed**: Kiểm tra Dockerfile và dependencies
 2. **Port binding**: Đảm bảo sử dụng PORT environment variable
 3. **CORS errors**: Đã cấu hình AllowAnyOrigin
 4. **Database connection**: Kiểm tra MongoDB connection string
@@ -187,7 +223,7 @@ Sẽ được implement sau khi deploy thành công và test API hoạt động.
 - Kiểm tra logs trong Render dashboard
 - Sử dụng `Console.WriteLine()` để debug
 
-### 9. Monitoring
+### 13. Monitoring
 
 - Sử dụng Render dashboard để monitor các service
 - Kiểm tra logs thường xuyên
