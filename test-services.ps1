@@ -2,8 +2,8 @@
 Write-Host "=== Testing All Veezy Services ===" -ForegroundColor Green
 
 $services = @(
-    @{Name="Gateway (HTTP)"; Url="http://localhost:5000/api/Event/home?onlyUpcoming=false"}
-    @{Name="Gateway (HTTPS)"; Url="https://localhost:5443/api/Event/home?onlyUpcoming=false"}
+    @{Name="Gateway (HTTP)"; Url="http://localhost:5000/api/Category"}
+    @{Name="Gateway (HTTPS)"; Url="https://localhost:5443/api/Category"}
     @{Name="IdentityService"; Url="http://localhost:5001/swagger"}
     @{Name="NotificationService"; Url="http://localhost:5003/swagger"}
     @{Name="EventService"; Url="http://localhost:5004/swagger"}

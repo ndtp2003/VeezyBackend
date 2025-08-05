@@ -1,5 +1,9 @@
 version: '3.8'
 
+networks:
+  veezy-network:
+    driver: bridge
+
 services:
   # API Gateway
   gateway:
@@ -124,10 +128,6 @@ services:
       - ASPNETCORE_URLS=http://+:80
     networks:
       - veezy-network
-
-networks:
-  veezy-network:
-    driver: bridge
 
 volumes:
   veezy-data:

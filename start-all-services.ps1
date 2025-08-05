@@ -68,5 +68,5 @@ foreach ($service in $services) {
 
 Write-Host ""
 Write-Host "=== Ready to test! ===" -ForegroundColor Green
-Write-Host "Try HTTP:  http://localhost:5000/api/Event/home?onlyUpcoming=false&sortBy=StartAt&sortDescending=false" -ForegroundColor Cyan
-Write-Host "Try HTTPS: https://localhost:5443/api/Event/home?onlyUpcoming=false&sortBy=StartAt&sortDescending=false" -ForegroundColor Green
+Write-Host "Try HTTP:  http://localhost:5000/api/Category" -ForegroundColor Cyan
+Write-Host "Try HTTPS: https://localhost:5443/api/Category" -ForegroundColor Green
