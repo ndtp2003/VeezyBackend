@@ -388,14 +388,14 @@
                 }
             ],
             "UpstreamPathTemplate": "/api/DiscountCode",
-            "UpstreamHttpMethod": [ "POST" ],
+            "UpstreamHttpMethod": [ "GET", "POST" ],
             "AuthenticationOptions": {
                 "AuthenticationProviderKey": "",
                 "AllowedScopes": []
             }
         },
         {
-            "DownstreamPathTemplate": "/api/DiscountCode/validate",
+            "DownstreamPathTemplate": "/api/DiscountCode/{discountId}",
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
@@ -403,24 +403,8 @@
                     "Port": 5004
                 }
             ],
-            "UpstreamPathTemplate": "/api/DiscountCode/validate",
-            "UpstreamHttpMethod": [ "POST" ],
-            "AuthenticationOptions": {
-                "AuthenticationProviderKey": "",
-                "AllowedScopes": []
-            }
-        },
-        {
-            "DownstreamPathTemplate": "/api/DiscountCode/use",
-            "DownstreamScheme": "http",
-            "DownstreamHostAndPorts": [
-                {
-                    "Host": "localhost",
-                    "Port": 5004
-                }
-            ],
-            "UpstreamPathTemplate": "/api/DiscountCode/use",
-            "UpstreamHttpMethod": [ "POST" ],
+            "UpstreamPathTemplate": "/api/DiscountCode/{discountId}",
+            "UpstreamHttpMethod": [ "GET", "PUT", "DELETE" ],
             "AuthenticationOptions": {
                 "AuthenticationProviderKey": "",
                 "AllowedScopes": []
@@ -459,7 +443,7 @@
             }
         },
         {
-            "DownstreamPathTemplate": "/api/DiscountCode/{discountId}",
+            "DownstreamPathTemplate": "/api/DiscountCode/use",
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
@@ -467,8 +451,8 @@
                     "Port": 5004
                 }
             ],
-            "UpstreamPathTemplate": "/api/DiscountCode/{discountId}",
-            "UpstreamHttpMethod": [ "PUT", "DELETE" ],
+            "UpstreamPathTemplate": "/api/DiscountCode/use",
+            "UpstreamHttpMethod": [ "POST" ],
             "AuthenticationOptions": {
                 "AuthenticationProviderKey": "",
                 "AllowedScopes": []
@@ -1081,6 +1065,22 @@
             "UpstreamHttpMethod": [ "GET" ]
         },
         {
+            "DownstreamPathTemplate": "/api/ChatMessage/ai-chat",
+            "DownstreamScheme": "http",
+            "DownstreamHostAndPorts": [
+                {
+                    "Host": "localhost",
+                    "Port": 5007
+                }
+            ],
+            "UpstreamPathTemplate": "/api/ChatMessage/ai-chat",
+            "UpstreamHttpMethod": [ "POST" ],
+            "AuthenticationOptions": {
+                "AuthenticationProviderKey": "Bearer",
+                "AllowedScopes": []
+            }
+        },
+        {
             "DownstreamPathTemplate": "/api/ChatMessage/ai-chat-stream",
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
@@ -1177,7 +1177,7 @@
             }
         },
         {
-            "DownstreamPathTemplate": "/api/Follow/user/{userId}",
+            "DownstreamPathTemplate": "/api/Follow/{everything}",
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
@@ -1185,11 +1185,11 @@
                     "Port": 5001
                 }
             ],
-            "UpstreamPathTemplate": "/api/Follow/user/{userId}",
-            "UpstreamHttpMethod": [ "POST", "DELETE" ]
+            "UpstreamPathTemplate": "/api/Follow/{everything}",
+            "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ]
         },
         {
-            "DownstreamPathTemplate": "/api/Follow/followers/{userId}",
+            "DownstreamPathTemplate": "/api/Follow/",
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
@@ -1197,20 +1197,8 @@
                     "Port": 5001
                 }
             ],
-            "UpstreamPathTemplate": "/api/Follow/followers/{userId}",
-            "UpstreamHttpMethod": [ "GET" ]
-        },
-        {
-            "DownstreamPathTemplate": "/api/Follow/following/{userId}",
-            "DownstreamScheme": "http",
-            "DownstreamHostAndPorts": [
-                {
-                    "Host": "localhost",
-                    "Port": 5001
-                }
-            ],
-            "UpstreamPathTemplate": "/api/Follow/following/{userId}",
-            "UpstreamHttpMethod": [ "GET" ]
+            "UpstreamPathTemplate": "/api/Follow/",
+            "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ]
         },
 
         {
@@ -1226,6 +1214,22 @@
             "UpstreamHttpMethod": [ "PUT" ],
             "AuthenticationOptions": {
                 "AuthenticationProviderKey": "Bearer",
+                "AllowedScopes": []
+            }
+        },
+        {
+            "DownstreamPathTemplate": "/api/DiscountCode/validate",
+            "DownstreamScheme": "http",
+            "DownstreamHostAndPorts": [
+                {
+                    "Host": "localhost",
+                    "Port": 5004
+                }
+            ],
+            "UpstreamPathTemplate": "/api/DiscountCode/validate",
+            "UpstreamHttpMethod": [ "GET", "POST" ],
+            "AuthenticationOptions": {
+                "AuthenticationProviderKey": "",
                 "AllowedScopes": []
             }
         }

@@ -30,11 +30,8 @@ COPY ["services/NotificationService/NotificationService.Domain/NotificationServi
 # Restore dependencies
 RUN dotnet restore "services/EventService/EventService.API/EventService.API.csproj"
 
-# Copy only necessary source files
-COPY ["services/EventService/", "services/EventService/"]
-COPY ["services/IdentityService/", "services/IdentityService/"]
-COPY ["services/NotificationService/", "services/NotificationService/"]
-COPY ["building-blocks/", "building-blocks/"]
+# Copy everything else
+COPY . .
 
 # Build the project
 WORKDIR "/src/services/EventService/EventService.API"

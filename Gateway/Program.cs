@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
-using Microsoft.AspNetCore.DataProtection;
 using Ocelot.DependencyInjection;
 using Ocelot.Middleware;
 using System.Text;
@@ -16,12 +15,12 @@ var builder = WebApplication.CreateBuilder(args);
 if (builder.Environment.IsProduction())
 {
     // In production, let the hosting provider set the URLs
-    builder.WebHost.UseUrls("http://+:80");
+    builder.WebHost.UseUrls("http://+:80", "https://+:443");
 }
 else
 {
-    // Development: use localhost with specific port (HTTP only)
-    builder.WebHost.UseUrls("http://0.0.0.0:5000");
+    // Development: use localhost with specific port (HTTP + HTTPS)
+    builder.WebHost.UseUrls("http://0.0.0.0:5000", "https://localhost:5443");
 }
 
 // Configure Kestrel server options for longer timeouts and WebSocket support
@@ -41,14 +40,10 @@ builder.Services.AddSignalR(hubOptions =>
     hubOptions.MaximumReceiveMessageSize = 1024 * 1024; // 1MB
 });
 
-// Configure DataProtection to avoid warning in container
-builder.Services.AddDataProtection()
-    .PersistKeysToFileSystem(new DirectoryInfo("/tmp/dataprotection-keys"))
-    .SetApplicationName("VeezyGateway")
-    .SetDefaultKeyLifetime(TimeSpan.FromDays(90));
-
 // Add Ocelot
 builder.Services.AddOcelot();
+
+
 
 // Add MongoDbContext for MobileNotificationHub
 builder.Services.AddSingleton<Data.Mongo.MongoDbContext>();
@@ -151,7 +146,7 @@ builder.Services.AddAuthentication(options =>
         OnTokenValidated = context =>
         {
             Console.WriteLine($"[JWT] Token validated - Path: {context.HttpContext.Request.Path}");
-            Console.WriteLine($"[JWT] Claims: {string.Join(", ", context.Principal?.Claims?.Select(c => $"{c.Type}: {c.Value}") ?? Enumerable.Empty<string>())}");
+            Console.WriteLine($"[JWT] Claims: {string.Join(", ", context.Principal?.Claims.Select(c => $"{c.Type}: {c.Value}"))}");
             return Task.CompletedTask;
         }
     };
