@@ -13,6 +13,7 @@ using Data.Mongo.Entities;
 using Microsoft.AspNetCore.SignalR;
 using SharedPref.Hubs;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Configuration;
 
 
 namespace IdentityService.API.Controllers
@@ -26,14 +27,16 @@ namespace IdentityService.API.Controllers
         private readonly MongoDbContext _mongoDbContext;
         private readonly IHubContext<NotificationHub> _hubContext;
         private readonly ILogger<AccountController> _logger;
+        private readonly IConfiguration _configuration;
 
-        public AccountController(IAccountService accountService, IUserService userService, MongoDbContext mongoDbContext, IHubContext<NotificationHub> hubContext, ILogger<AccountController> logger)
+        public AccountController(IAccountService accountService, IUserService userService, MongoDbContext mongoDbContext, IHubContext<NotificationHub> hubContext, ILogger<AccountController> logger, IConfiguration configuration)
         {
             _accountService = accountService;
             _userService = userService;
             _mongoDbContext = mongoDbContext;
             _hubContext = hubContext;
             _logger = logger;
+            _configuration = configuration;
         }
 
         [HttpPost("register")]
@@ -1357,6 +1360,119 @@ namespace IdentityService.API.Controllers
             }
         }
 
+        // ✅ NEW: Get online users list for frontend
+        [HttpGet("online-users")]
+        [Authorize]
+        public async Task<ActionResult<ApiResponse<List<object>>>> GetOnlineUsers([FromServices] IOnlineStatusService onlineStatusService)
+        {
+            try
+            {
+                var onlineAccounts = await onlineStatusService.GetOnlineUsersAsync();
+                
+                var result = new List<object>();
+                foreach (var account in onlineAccounts)
+                {
+                    var user = await _mongoDbContext.Users
+                        .Find(u => u.AccountId == account.AccountId.ToString())
+                        .FirstOrDefaultAsync();
+                    
+                    if (user != null)
+                    {
+                        result.Add(new
+                        {
+                            userId = user.UserId.ToString(),
+                            accountId = account.AccountId.ToString(),
+                            username = account.Username,
+                            fullName = user.FullName,
+                            email = user.Email,
+                            isOnline = account.IsOnline,
+                            lastActiveAt = account.LastActiveAt
+                        });
+                    }
+                }
+                
+                return Ok(new ApiResponse<List<object>>
+                {
+                    Flag = true,
+                    Code = 200,
+                    Message = $"Retrieved {result.Count} online users",
+                    Data = result
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting online users");
+                return StatusCode(500, new ApiResponse<List<object>>
+                {
+                    Flag = false,
+                    Code = 500,
+                    Message = "An error occurred while getting online users",
+                    Data = new List<object>()
+                });
+            }
+        }
+
+        // ✅ NEW: Check if specific user is online
+        [HttpGet("user/{accountId}/online-status")]
+        [Authorize]
+        public async Task<ActionResult<ApiResponse<object>>> GetUserOnlineStatus(string accountId, [FromServices] IOnlineStatusService onlineStatusService)
+        {
+            try
+            {
+                var isOnline = await onlineStatusService.IsUserOnlineAsync(accountId);
+                
+                // Get user info
+                if (Guid.TryParse(accountId, out var accountGuid))
+                {
+                    var account = await _mongoDbContext.Accounts
+                        .Find(a => a.AccountId == accountGuid)
+                        .FirstOrDefaultAsync();
+                    
+                    if (account != null)
+                    {
+                        var user = await _mongoDbContext.Users
+                            .Find(u => u.AccountId == accountId)
+                            .FirstOrDefaultAsync();
+                        
+                        return Ok(new ApiResponse<object>
+                        {
+                            Flag = true,
+                            Code = 200,
+                            Message = $"User {account.Username} is {(isOnline ? "online" : "offline")}",
+                            Data = new
+                            {
+                                userId = user?.UserId.ToString() ?? accountId,
+                                accountId = accountId,
+                                username = account.Username,
+                                fullName = user?.FullName,
+                                isOnline = isOnline,
+                                lastActiveAt = account.LastActiveAt
+                            }
+                        });
+                    }
+                }
+                
+                return NotFound(new ApiResponse<object>
+                {
+                    Flag = false,
+                    Code = 404,
+                    Message = "User not found",
+                    Data = null
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error checking user online status for {AccountId}", accountId);
+                return StatusCode(500, new ApiResponse<object>
+                {
+                    Flag = false,
+                    Code = 500,
+                    Message = "An error occurred while checking user online status",
+                    Data = null
+                });
+            }
+        }
+
         [HttpPost("resend-verification")]
         public async Task<ActionResult<ApiResponse<bool>>> ResendVerification(ResendVerificationDto resendDto)
         {
@@ -1507,6 +1623,104 @@ namespace IdentityService.API.Controllers
                 return StatusCode(result.Code, result);
             }
             return Ok(result);
+        }
+
+        // ✅ NEW: Manual cleanup endpoint for testing unverified accounts
+        [HttpPost("cleanup-unverified-accounts")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<ApiResponse<int>>> CleanupUnverifiedAccounts()
+        {
+            try
+            {
+                var deletedCount = 0;
+                var cutoffTime = DateTime.UtcNow.Subtract(TimeSpan.FromDays(7));
+                
+                var unverifiedAccountsFilter = Builders<Account>.Filter.And(
+                    Builders<Account>.Filter.Eq(a => a.IsEmailVerified, false),
+                    Builders<Account>.Filter.Lt(a => a.CreatedAt, cutoffTime),
+                    Builders<Account>.Filter.In(a => a.Role, new[] { SharedPref.Enums.Role.Customer, SharedPref.Enums.Role.EventManager })
+                );
+
+                var unverifiedAccounts = await _mongoDbContext.Accounts
+                    .Find(unverifiedAccountsFilter)
+                    .ToListAsync();
+
+                foreach (var account in unverifiedAccounts)
+                {
+                    try
+                    {
+                        await DeleteAccountAndRelatedDataAsync(account);
+                        deletedCount++;
+                        _logger.LogInformation("Manually deleted unverified account: {Email} (AccountId: {AccountId})", 
+                            account.Email, account.AccountId);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Failed to delete unverified account: {Email}", account.Email);
+                    }
+                }
+
+                return Ok(new ApiResponse<int>
+                {
+                    Flag = true,
+                    Code = 200,
+                    Message = $"Successfully deleted {deletedCount} unverified accounts (older than 7 days)",
+                    Data = deletedCount
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error during manual cleanup of unverified accounts");
+                return StatusCode(500, new ApiResponse<int>
+                {
+                    Flag = false,
+                    Code = 500,
+                    Message = "An error occurred while cleaning up unverified accounts",
+                    Data = 0
+                });
+            }
+        }
+
+        private async Task DeleteAccountAndRelatedDataAsync(Account account)
+        {
+            var accountId = account.AccountId;
+            var accountIdString = accountId.ToString();
+
+            // 1. Xóa User data
+            await _mongoDbContext.Users.DeleteOneAsync(u => u.AccountId == accountIdString);
+
+            // 2. Xóa UserConfig
+            await _mongoDbContext.UserConfigs.DeleteOneAsync(c => c.UserId == accountIdString);
+
+            // 3. Xóa AuthSessions
+            await _mongoDbContext.AuthSessions.DeleteManyAsync(s => s.AccountId == accountId);
+
+            // 4. Xóa Notifications
+            await _mongoDbContext.Notifications.DeleteManyAsync(n => n.UserId == accountIdString);
+
+            // 5. Xóa VerificationCodes theo email
+            await _mongoDbContext.VerificationCodes.DeleteManyAsync(v => v.Email == account.Email);
+
+            // 6. Xóa dữ liệu ChatService (simplified version cho manual test)
+            try
+            {
+                var chatConnectionString = _configuration["MongoDbSettings:ConnectionString"];
+                var chatClient = new MongoClient(chatConnectionString);
+                var chatDatabase = chatClient.GetDatabase("veezychat");
+                
+                var chatUsersCollection = chatDatabase.GetCollection<MongoDB.Bson.BsonDocument>("ChatUsers");
+                await chatUsersCollection.DeleteManyAsync(
+                    MongoDB.Driver.Builders<MongoDB.Bson.BsonDocument>.Filter.Eq("AccountId", accountIdString));
+                
+                _logger.LogInformation("Cleaned up ChatService data for account: {AccountId}", accountId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not clean up ChatService data for account: {AccountId}", accountId);
+            }
+
+            // 7. Xóa Account cuối cùng
+            await _mongoDbContext.Accounts.DeleteOneAsync(a => a.AccountId == accountId);
         }
     }
 } 

@@ -118,6 +118,9 @@ builder.Services.AddScoped<NotificationService.Application.Interfaces.IAdminNoti
 builder.Services.AddScoped<IOnlineStatusService, OnlineStatusService>();
 builder.Services.AddHostedService<OnlineStatusCleanupService>();
 
+// ✅ Add Unverified Account Cleanup service
+builder.Services.AddHostedService<UnverifiedAccountCleanupService>();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline

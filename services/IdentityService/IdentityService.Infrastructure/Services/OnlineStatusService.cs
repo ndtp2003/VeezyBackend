@@ -3,6 +3,8 @@ using Data.Mongo.Entities;
 using IdentityService.Application.Interfaces;
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver;
+using Microsoft.AspNetCore.SignalR;
+using SharedPref.Hubs;
 
 namespace IdentityService.Infrastructure.Services;
 
@@ -15,14 +17,17 @@ public class OnlineStatusService : IOnlineStatusService
     private readonly IMongoCollection<Account> _accounts;
     private readonly ILogger<OnlineStatusService> _logger;
     private readonly TimeSpan _offlineThreshold;
+    private readonly IHubContext<NotificationHub> _hubContext;
 
     public OnlineStatusService(
         MongoDbContext mongoContext,
-        ILogger<OnlineStatusService> logger)
+        ILogger<OnlineStatusService> logger,
+        IHubContext<NotificationHub> hubContext)
     {
         _mongoContext = mongoContext;
         _accounts = mongoContext.GetCollection<Account>("Accounts");
         _logger = logger;
+        _hubContext = hubContext;
         _offlineThreshold = TimeSpan.FromMinutes(5); // ✅ Đổi từ 10 phút xuống 5 phút để test
     }
 
@@ -50,6 +55,18 @@ public class OnlineStatusService : IOnlineStatusService
             if (result.ModifiedCount > 0)
             {
                 _logger.LogDebug("Updated last active for account {AccountId}", accountId);
+                
+                // Send SignalR event for user online status
+                try
+                {
+                    await _hubContext.Clients.All.SendAsync("UserOnline", accountId);
+                    _logger.LogDebug("Sent UserOnline event for account {AccountId}", accountId);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to send UserOnline SignalR event for account {AccountId}", accountId);
+                }
+                
                 return true;
             }
 
@@ -83,6 +100,19 @@ public class OnlineStatusService : IOnlineStatusService
             if (account.IsOnline != isOnline)
             {
                 await SetOnlineStatusAsync(accountId, isOnline);
+                
+                // Send SignalR event for status change
+                try
+                {
+                    var eventName = isOnline ? "UserOnline" : "UserOffline";
+                    await _hubContext.Clients.All.SendAsync(eventName, accountId);
+                    _logger.LogDebug("Sent {EventName} event for account {AccountId}", eventName, accountId);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to send {EventName} SignalR event for account {AccountId}", 
+                        isOnline ? "UserOnline" : "UserOffline", accountId);
+                }
             }
 
             return isOnline;
@@ -148,6 +178,31 @@ public class OnlineStatusService : IOnlineStatusService
             {
                 _logger.LogInformation("Set {Count} users to offline (inactive > {Minutes} minutes)", 
                     result.ModifiedCount, _offlineThreshold.TotalMinutes);
+                
+                // Send SignalR events for all users set to offline
+                try
+                {
+                    // Get all accounts that were set to offline
+                    var offlineAccounts = await _accounts
+                        .Find(Builders<Account>.Filter.And(
+                            Builders<Account>.Filter.Eq(a => a.IsOnline, false),
+                            Builders<Account>.Filter.Lt(a => a.LastActiveAt, cutoffTime)
+                        ))
+                        .Project(a => a.AccountId)
+                        .ToListAsync();
+
+                    // Send UserOffline event for each account
+                    foreach (var accountId in offlineAccounts)
+                    {
+                        await _hubContext.Clients.All.SendAsync("UserOffline", accountId.ToString());
+                    }
+                    
+                    _logger.LogDebug("Sent UserOffline events for {Count} accounts", offlineAccounts.Count);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to send UserOffline SignalR events during cleanup");
+                }
             }
 
             return (int)result.ModifiedCount;
@@ -221,6 +276,19 @@ public class OnlineStatusService : IOnlineStatusService
             if (result.ModifiedCount > 0)
             {
                 _logger.LogInformation("Force logout account {AccountId}: {Reason}", accountId, reason);
+                
+                // Send SignalR event for user offline
+                try
+                {
+                    await _hubContext.Clients.All.SendAsync("UserOffline", accountId);
+                    await _hubContext.Clients.User(accountId).SendAsync("UserLoggedOut", accountId);
+                    _logger.LogDebug("Sent UserOffline and UserLoggedOut events for account {AccountId}", accountId);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to send logout SignalR events for account {AccountId}", accountId);
+                }
+                
                 return true;
             }
 
