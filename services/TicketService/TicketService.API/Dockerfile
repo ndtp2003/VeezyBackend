@@ -30,8 +30,11 @@ COPY ["building-blocks/SharedPref/SharedPref.csproj", "building-blocks/SharedPre
 # Restore dependencies
 RUN dotnet restore "services/TicketService/TicketService.API/TicketService.API.csproj"
 
-# Copy everything else
-COPY . .
+# Copy only necessary source files (avoid Gateway appsettings.json conflict)
+COPY ["services/TicketService/", "services/TicketService/"]
+COPY ["services/IdentityService/", "services/IdentityService/"]
+COPY ["services/NotificationService/", "services/NotificationService/"]
+COPY ["building-blocks/", "building-blocks/"]
 
 # Build the project
 WORKDIR "/src/services/TicketService/TicketService.API"
