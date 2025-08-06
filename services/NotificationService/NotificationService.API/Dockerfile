@@ -37,6 +37,8 @@ RUN dotnet build "NotificationService.API.csproj" -c $BUILD_CONFIGURATION -o /ap
 
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
+# Remove conflicting appsettings files before publish
+RUN find /src -name "appsettings*.json" ! -path "*/NotificationService.API/*" -delete || true
 RUN dotnet publish "NotificationService.API.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
 
 FROM base AS final

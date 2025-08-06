@@ -36,6 +36,8 @@ RUN dotnet build "IdentityService.API.csproj" -c $BUILD_CONFIGURATION -o /app/bu
 
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
+# Remove conflicting appsettings files before publish
+RUN find /src -name "appsettings*.json" ! -path "*/IdentityService.API/*" -delete || true
 RUN dotnet publish "IdentityService.API.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
 
 FROM base AS final

@@ -39,6 +39,8 @@ RUN dotnet build "EventService.API.csproj" -c $BUILD_CONFIGURATION -o /app/build
 
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
+# Remove conflicting appsettings files before publish
+RUN find /src -name "appsettings*.json" ! -path "*/EventService.API/*" -delete || true
 RUN dotnet publish "EventService.API.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
 
 FROM base AS final

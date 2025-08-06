@@ -14,8 +14,8 @@ var builder = WebApplication.CreateBuilder(args);
 // Configure URLs from environment or default
 if (builder.Environment.IsProduction())
 {
-    // In production, let the hosting provider set the URLs
-    builder.WebHost.UseUrls("http://+:80", "https://+:443");
+    // In production, use only HTTP for Docker container
+    builder.WebHost.UseUrls("http://+:80");
 }
 else
 {

@@ -14,8 +14,7 @@ using Microsoft.AspNetCore.SignalR;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Configure default URLs to accept connections from all interfaces
-builder.WebHost.UseUrls("http://0.0.0.0:5003");
+// Let Docker environment variables handle URLs completely
 
 // Add services to the container.
 builder.Services.AddControllers();
