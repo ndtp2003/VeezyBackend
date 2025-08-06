@@ -1,0 +1,52 @@
+# Cloudflare Tunnel Configuration for Veezy Backend
+# Replace TUNNEL-ID and YOUR-DOMAIN.com with actual values
+
+tunnel: TUNNEL-ID-HERE
+credentials-file: C:\Users\YOUR-USER\.cloudflared\TUNNEL-ID-HERE.json
+
+ingress:
+  # Main Gateway - Route all API traffic through Gateway
+  - hostname: YOUR-DOMAIN.com
+    service: http://localhost:5000
+    
+  # API subdomain - also to Gateway (for cleaner API URLs)
+  - hostname: api.YOUR-DOMAIN.com
+    service: http://localhost:5000
+    
+  # Individual services (for direct access if needed)
+  - hostname: identity.YOUR-DOMAIN.com
+    service: http://localhost:5001
+    
+  - hostname: notification.YOUR-DOMAIN.com
+    service: http://localhost:5003
+    
+  - hostname: event.YOUR-DOMAIN.com
+    service: http://localhost:5004
+    
+  - hostname: ticket.YOUR-DOMAIN.com
+    service: http://localhost:5005
+    
+  - hostname: analytics.YOUR-DOMAIN.com
+    service: http://localhost:5006
+    
+  - hostname: chat.YOUR-DOMAIN.com
+    service: http://localhost:5007
+    
+  - hostname: feedback.YOUR-DOMAIN.com
+    service: http://localhost:5008
+  
+  # WebSocket support for SignalR Hubs
+  - hostname: ws.YOUR-DOMAIN.com
+    service: http://localhost:5000
+    originRequest:
+      httpHostHeader: YOUR-DOMAIN.com
+      
+  # Catch-all rule (MUST be last)
+  - service: http_status:404
+
+# Optional: Logging
+logDirectory: ./logs
+logLevel: info
+
+# Optional: Metrics
+metrics: localhost:60123
