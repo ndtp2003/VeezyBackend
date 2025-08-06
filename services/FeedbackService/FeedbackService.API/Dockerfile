@@ -24,13 +24,8 @@ COPY ["Gateway/Gateway.csproj", "Gateway/"]
 # Restore dependencies
 RUN dotnet restore "services/FeedbackService/FeedbackService.API/FeedbackService.API.csproj"
 
-# Copy only necessary source files (include Gateway with selective copy to avoid appsettings.json conflict)
-COPY ["services/FeedbackService/", "services/FeedbackService/"]
-COPY ["building-blocks/", "building-blocks/"]
-# Copy Gateway but exclude appsettings.json files
-COPY ["Gateway/", "Gateway/"]
-# Remove conflicting appsettings.json after copy
-RUN rm -f /src/Gateway/appsettings.json /src/Gateway/appsettings.*.json || true
+# Copy everything else
+COPY . .
 
 # Build the project
 WORKDIR "/src/services/FeedbackService/FeedbackService.API"

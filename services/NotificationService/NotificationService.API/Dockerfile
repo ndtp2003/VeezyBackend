@@ -28,13 +28,8 @@ COPY ["building-blocks/Data.Postgre/Data.Postgre.csproj", "building-blocks/Data.
 # Restore dependencies
 RUN dotnet restore "services/NotificationService/NotificationService.API/NotificationService.API.csproj"
 
-# Copy only necessary source files (include Gateway but avoid appsettings.json conflict)
-COPY ["services/NotificationService/", "services/NotificationService/"]
-COPY ["services/IdentityService/", "services/IdentityService/"]
-COPY ["building-blocks/", "building-blocks/"]
-COPY ["Gateway/", "Gateway/"]
-# Remove conflicting appsettings.json after copy
-RUN rm -f /src/Gateway/appsettings.json /src/Gateway/appsettings.*.json || true
+# Copy everything else
+COPY . .
 
 # Build the project
 WORKDIR "/src/services/NotificationService/NotificationService.API"
