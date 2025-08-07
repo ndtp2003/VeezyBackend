@@ -60,7 +60,7 @@ namespace EventService.API.Controllers
             }
             var userId = user.UserId.ToString();
             _logger.LogInformation("[CreateComment] Calling EventService.CreateCommentAsync with userId: {UserId}", userId);
-            var result = await _eventService.CreateCommentAsync(createCommentDto, userId);
+            var result = await _eventService.CreateCommentAsync(createCommentDto, accountId);
             _logger.LogInformation("[CreateComment] Service result: {Result}", JsonSerializer.Serialize(result));
 
                 if (result.Flag)
@@ -100,7 +100,7 @@ namespace EventService.API.Controllers
                 return Unauthorized();
             }
             var userId = user.UserId.ToString();
-            var result = await _eventService.UpdateCommentAsync(commentId, updateCommentDto, userId, User.IsInRole("Admin"));
+            var result = await _eventService.UpdateCommentAsync(commentId, updateCommentDto, accountId, User.IsInRole("Admin"));
             _logger.LogInformation("[UpdateComment] Service result: {Result}", JsonSerializer.Serialize(result));
 
                 if (result.Flag)
@@ -142,7 +142,7 @@ namespace EventService.API.Controllers
             var isAdmin = User.IsInRole("Admin");
             _logger.LogInformation("[DeleteComment] IsAdmin: {IsAdmin}", isAdmin);
             _logger.LogInformation("[DeleteComment] Calling EventService.DeleteCommentAsync");
-            var result = await _eventService.DeleteCommentAsync(commentId, userId, isAdmin);
+            var result = await _eventService.DeleteCommentAsync(commentId, accountId, isAdmin);
             _logger.LogInformation("[DeleteComment] Service result: {Result}", JsonSerializer.Serialize(result));
 
                 // Xóa report liên quan đến comment này

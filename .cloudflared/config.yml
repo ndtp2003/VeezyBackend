@@ -1,0 +1,39 @@
+tunnel: bacf7f71-f7d4-4282-bf74-a8a7c16f1cdf
+credentials-file: /home/nonroot/.cloudflared/bacf7f71-f7d4-4282-bf74-a8a7c16f1cdf.json
+
+ingress:
+  # Main API Gateway - All APIs via Gateway
+  - hostname: api.vezzy.site
+    service: http://host.docker.internal:5000
+    
+  # Individual Microservices - Direct Access
+  - hostname: identity.vezzy.site
+    service: http://host.docker.internal:5001
+    
+  - hostname: event.vezzy.site
+    service: http://host.docker.internal:5004
+    
+  - hostname: notification.vezzy.site
+    service: http://host.docker.internal:5003
+    
+  - hostname: ticket.vezzy.site
+    service: http://host.docker.internal:5005
+    
+  - hostname: analytics.vezzy.site
+    service: http://host.docker.internal:5006
+    
+  - hostname: chat.vezzy.site
+    service: http://host.docker.internal:5007
+    
+  - hostname: feedback.vezzy.site
+    service: http://host.docker.internal:5008
+    
+  # Frontend - Temporary placeholder until frontend deployed
+  - hostname: vezzy.site
+    service: http_status:200
+    
+  - hostname: www.vezzy.site
+    service: http_status:200
+    
+  # Default catch-all
+  - service: http_status:404
