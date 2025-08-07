@@ -1,0 +1,12 @@
+{
+  "apiUrl": "https://api.vezzy.site",
+  "environment": "production",
+  "domain": "vezzy.site",
+  "enableHttps": true,
+  "cors": {
+    "allowedOrigins": [
+      "https://vezzy.site",
+      "https://www.vezzy.site"
+    ]
+  }
+}

@@ -70,7 +70,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", builder =>
     {
-        builder.WithOrigins("http://localhost:5173")
+        builder.SetIsOriginAllowed(origin => true) // Allow all origins for production deployment
                .AllowAnyHeader()
                .AllowAnyMethod()
                .AllowCredentials();
@@ -129,6 +129,23 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+
+// ✅ TEMPORARY: Add request logging for debugging
+app.Use(async (context, next) =>
+{
+    var logger = context.RequestServices.GetRequiredService<ILogger<Program>>();
+    logger.LogInformation("🔄 REQUEST: {Method} {Path}", context.Request.Method, context.Request.Path);
+    try
+    {
+        await next();
+        logger.LogInformation("✅ RESPONSE: {StatusCode}", context.Response.StatusCode);
+    }
+    catch (Exception ex)
+    {
+        logger.LogError(ex, "❌ ERROR in request pipeline");
+        throw;
+    }
+});
 
 app.UseRouting();
 app.UseCors("AllowFrontend");

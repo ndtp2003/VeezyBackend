@@ -5,8 +5,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Account/",
@@ -17,8 +17,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Account/refresh-token",
@@ -29,8 +29,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Account/{everything}",
@@ -41,8 +41,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/User/{everything}",
@@ -57,8 +57,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/User/",
@@ -117,8 +117,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5003
+                    "Host": "notificationservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Notification/{everything}",
@@ -133,8 +133,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5003
+                    "Host": "notificationservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/AdminNotification/{everything}",
@@ -149,8 +149,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5003
+                    "Host": "notificationservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/AdminNotification",
@@ -165,8 +165,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Event/{everything}",
@@ -181,8 +181,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Event/",
@@ -197,8 +197,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Category/{everything}",
@@ -213,8 +213,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Category/",
@@ -229,8 +229,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Ticket/{everything}",
@@ -245,8 +245,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Ticket/",
@@ -261,8 +261,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/News",
@@ -277,8 +277,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/News/{everything}",
@@ -293,8 +293,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Order/{everything}",
@@ -309,8 +309,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Order/",
@@ -325,8 +325,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Identity/{everything}",
@@ -337,8 +337,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Identity/",
@@ -351,8 +351,8 @@
             "DownstreamHostAndPorts": [
                 {
 
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Payment/{everything}",
@@ -367,8 +367,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Payment/",
@@ -383,8 +383,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/DiscountCode",
@@ -399,8 +399,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/DiscountCode/{discountId}",
@@ -415,8 +415,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/DiscountCode/event/{eventId}",
@@ -431,8 +431,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/DiscountCode/event/{eventId}/active",
@@ -447,8 +447,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/DiscountCode/use",
@@ -463,8 +463,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Comment",
@@ -482,8 +482,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Comment/{everything}",
@@ -501,8 +501,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5006
+                    "Host": "analyticsservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/analytics/{everything}",
@@ -520,8 +520,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5008
+                    "Host": "feedbackservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Report/{everything}",
@@ -536,8 +536,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5008
+                    "Host": "feedbackservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Report/",
@@ -552,8 +552,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/TicketIssued/{everything}",
@@ -568,8 +568,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/TicketIssued/",
@@ -584,8 +584,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5006
+                    "Host": "analyticsservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/analytics",
@@ -600,8 +600,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Fund/{everything}",
@@ -616,8 +616,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5005
+                    "Host": "ticketservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Fund/TicketIssued/",
@@ -632,8 +632,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatRoom",
@@ -648,8 +648,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatMessage/{everything}",
@@ -663,8 +663,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatMessage",
@@ -678,8 +678,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/UserSync/{everything}",
@@ -690,8 +690,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/UserSync",
@@ -702,8 +702,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatRoom/admin-chat",
@@ -721,8 +721,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/admin/rooms",
@@ -737,8 +737,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/admin/online-users",
@@ -753,8 +753,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/rooms/{roomId}/messages",
@@ -769,8 +769,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/rooms/{roomId}/mark-read",
@@ -785,8 +785,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/messages",
@@ -801,8 +801,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/rooms",
@@ -817,8 +817,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/rooms/{roomId}",
@@ -833,8 +833,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/messages/{messageId}",
@@ -849,8 +849,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/admin/statistics",
@@ -865,8 +865,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/upload",
@@ -881,8 +881,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chatroom/User-EventManager",
@@ -897,8 +897,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chatroom/private",
@@ -913,8 +913,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chatroom/user/{userId}",
@@ -929,8 +929,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chatroom/{roomId}/participants",
@@ -945,8 +945,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chatroom/admin/user-admin-rooms",
@@ -961,8 +961,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chatmessage/ai-chat",
@@ -977,8 +977,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chatmessage/ai-ingest/{eventId}",
@@ -993,8 +993,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/AiChat/create-room",
@@ -1009,8 +1009,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/AiChat/send-message",
@@ -1025,8 +1025,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/AiChat/transfer-to-admin/{roomId}",
@@ -1041,8 +1041,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/AiChat/admin-room/{aiRoomId}",
@@ -1057,8 +1057,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/AiChat/simple-chat",
@@ -1069,8 +1069,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatMessage/ai-chat",
@@ -1085,8 +1085,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatMessage/ai-chat-stream",
@@ -1101,8 +1101,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/admin/users/{userId}",
@@ -1117,8 +1117,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/chat/admin/rooms/{roomId}",
@@ -1133,8 +1133,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatRoom/ai/create-or-get",
@@ -1149,8 +1149,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatRoom/ai/transfer-to-admin/{aiRoomId}",
@@ -1165,8 +1165,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatRoom/ai/linked-admin-room/{aiRoomId}",
@@ -1181,8 +1181,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Follow/{everything}",
@@ -1193,8 +1193,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5001
+                    "Host": "identityservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/Follow/",
@@ -1206,8 +1206,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5007
+                    "Host": "chatservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/ChatRoom/{roomId}/mode",
@@ -1222,8 +1222,8 @@
             "DownstreamScheme": "http",
             "DownstreamHostAndPorts": [
                 {
-                    "Host": "localhost",
-                    "Port": 5004
+                    "Host": "eventservice",
+                    "Port": 80
                 }
             ],
             "UpstreamPathTemplate": "/api/DiscountCode/validate",

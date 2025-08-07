@@ -78,23 +78,12 @@ builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSet
 var jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSettings>() 
     ?? throw new InvalidOperationException("JWT Settings not configured");
 
-// Add CORS for development - allow all origins/methods/headers
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("AllowAll", builder =>
-    {
-        builder.AllowAnyOrigin()
-               .AllowAnyMethod()
-               .AllowAnyHeader();
-    });
-});
-
-// Add CORS
+// Add CORS - Allow all origins for production deployment
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", builder =>
     {
-        builder.WithOrigins("http://localhost:5173")
+        builder.SetIsOriginAllowed(origin => true) // Allow all origins for production deployment
                .AllowAnyHeader()
                .AllowAnyMethod()
                .AllowCredentials();
@@ -109,6 +98,7 @@ builder.Services.AddAuthentication(options =>
 })
 .AddJwtBearer(options =>
 {
+    options.RequireHttpsMetadata = builder.Environment.IsProduction(); // Enable HTTPS requirement in production
     options.TokenValidationParameters = new TokenValidationParameters
     {
         ValidateIssuer = true,

@@ -14,8 +14,7 @@ using Microsoft.AspNetCore.SignalR;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Configure default URLs to accept connections from all interfaces
-builder.WebHost.UseUrls("http://0.0.0.0:5003");
+// Let Docker environment variables handle URLs completely
 
 // Add services to the container.
 builder.Services.AddControllers();
@@ -96,6 +95,7 @@ builder.Services.AddScoped<NotificationService.Infrastructure.Services.INotifica
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+        options.RequireHttpsMetadata = builder.Environment.IsProduction(); // Enable HTTPS requirement in production
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -128,8 +128,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", builder =>
     {
-        builder.WithOrigins("http://localhost:5173", "http://localhost:3000", "http://localhost:8081", "http://localhost:19006",
-        "http://192.168.38.5:8081","http://localhost:8081")
+        builder.SetIsOriginAllowed(origin => true) // Allow all origins for production deployment
                .AllowAnyHeader()
                .AllowAnyMethod()
                .AllowCredentials();

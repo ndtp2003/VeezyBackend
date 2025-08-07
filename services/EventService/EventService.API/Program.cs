@@ -47,6 +47,7 @@ builder.Services.AddAuthentication(options =>
 })
 .AddJwtBearer(options =>
 {
+    options.RequireHttpsMetadata = builder.Environment.IsProduction(); // Enable HTTPS requirement in production
     options.TokenValidationParameters = new TokenValidationParameters
     {
         ValidateIssuer = true,
@@ -103,7 +104,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", builder =>
     {
-        builder.WithOrigins("http://localhost:5173")
+        builder.SetIsOriginAllowed(origin => true) // Allow all origins for production deployment
                .AllowAnyHeader()
                .AllowAnyMethod()
                .AllowCredentials();

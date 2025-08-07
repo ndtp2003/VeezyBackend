@@ -1030,24 +1030,36 @@ namespace IdentityService.API.Controllers
         {
             try
             {
+                _logger.LogInformation("🔄 Login started for user: {Username}", loginDto.Username);
+                
                 var result = await _accountService.LoginAsync(loginDto);
+                _logger.LogInformation("✅ LoginAsync completed. Flag: {Flag}, Code: {Code}", result.Flag, result.Code);
+                
                 if (result.Flag)
                 {
                     var accountId = result.Data?.Account.AccountId;
+                    _logger.LogInformation("🎯 Login successful, AccountId: {AccountId}", accountId);
+                    
                     if (accountId != null)
                     {
+                        _logger.LogInformation("📡 Sending SignalR notifications...");
                         await _hubContext.Clients.All.SendAsync("UserOnline", accountId);
                         await _hubContext.Clients.User(accountId.ToString()).SendAsync("UserLoggedIn", accountId);
+                        _logger.LogInformation("✅ SignalR notifications sent");
                     }
                 }
                 if (!result.Flag)
                 {
+                    _logger.LogWarning("❌ Login failed: {Message}", result.Message);
                     return StatusCode(result.Code, result);
                 }
+                
+                _logger.LogInformation("✅ Login completed successfully");
                 return Ok(result);
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "💥 EXCEPTION in Login method");
                 return StatusCode(500, new { flag = false, code = 500, data = (object)null, message = ex.Message, detail = ex.ToString() });
             }
         }

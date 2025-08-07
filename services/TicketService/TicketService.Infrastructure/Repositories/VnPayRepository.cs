@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using TicketService.Domain.Interfaces;
 using TicketService.Domain.Libraries;
 using TicketService.Domain.Models;
+using SharedPref.Utils;
 
 namespace TicketService.Infrastructure.Repositories;
 
@@ -21,8 +22,8 @@ public class VnPayRepository : IVnPayRepository
 
     public string CreatePaymentUrl(PaymentInformationModel model, HttpContext context)
     {
-        var timeZoneById = TimeZoneInfo.FindSystemTimeZoneById(_configuration["TimeZoneId"]);
-        var timeNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, timeZoneById);
+        // ✅ Use cross-platform TimeUtils instead of config
+        var timeNow = TimeUtils.ConvertToVietnamTime(DateTime.UtcNow);
         var tick = DateTime.Now.Ticks.ToString();
         var pay = new VnPayLibrary();
         var urlCallBack = _configuration["Vnpay:PaymentBackReturnUrl"];
@@ -48,8 +49,8 @@ public class VnPayRepository : IVnPayRepository
 
     public string CreatePaymentVnPay(PaymentInformationModel model, HttpContext context)
     {
-        var timeZoneById = TimeZoneInfo.FindSystemTimeZoneById(_configuration["TimeZoneId"]);
-        var timeNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, timeZoneById);
+        // ✅ Use cross-platform TimeUtils instead of config
+        var timeNow = TimeUtils.ConvertToVietnamTime(DateTime.UtcNow);
         var tick = DateTime.Now.Ticks.ToString();
         var pay = new VnPayLibrary();
         var urlCallBack = _configuration["Vnpay:PaymentBackReturnUrl"];

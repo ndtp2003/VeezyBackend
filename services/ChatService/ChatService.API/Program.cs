@@ -138,7 +138,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowSpecificOrigins", policy =>
     {
-        policy.WithOrigins("http://localhost:5173", "https://localhost:5173")
+        policy.SetIsOriginAllowed(origin => true) // Allow all origins for production deployment
               .AllowAnyMethod()
               .AllowAnyHeader()
               .AllowCredentials();

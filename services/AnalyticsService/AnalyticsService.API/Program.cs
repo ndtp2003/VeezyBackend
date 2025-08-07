@@ -71,7 +71,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll", policy =>
     {
-        policy.WithOrigins("http://localhost:3000", "http://localhost:5173", "http://localhost:5174")
+        policy.SetIsOriginAllowed(origin => true) // Allow all origins for production deployment
               .AllowAnyMethod()
               .AllowAnyHeader()
               .AllowCredentials()
@@ -101,6 +101,7 @@ builder.Services.AddAuthentication(options =>
 })
 .AddJwtBearer(options =>
 {
+    options.RequireHttpsMetadata = builder.Environment.IsProduction(); // Enable HTTPS requirement in production
     options.TokenValidationParameters = new TokenValidationParameters
     {
         ValidateIssuer = true,
@@ -132,8 +133,11 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-// Disable HTTPS redirect for development
-// app.UseHttpsRedirection();
+// Enable HTTPS redirect for production
+if (app.Environment.IsProduction())
+{
+    app.UseHttpsRedirection();
+}
 
 app.UseRouting();
 app.UseCors("AllowAll");

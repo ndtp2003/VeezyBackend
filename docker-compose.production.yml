@@ -1,0 +1,140 @@
+version: '3.8'
+
+services:
+  # All existing services from docker-compose.yml
+  # Gateway
+  gateway:
+    build:
+      context: .
+      dockerfile: Gateway/Dockerfile
+    ports:
+      - "5000:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:80
+      - DOMAIN=vezzy.site
+    depends_on:
+      - identityservice
+      - eventservice
+      - ticketservice
+      - analyticsservice
+      - chatservice
+      - notificationservice
+      - feedbackservice
+    networks:
+      - veezy-network
+
+  # Identity Service
+  identityservice:
+    build:
+      context: .
+      dockerfile: services/IdentityService/IdentityService.API/Dockerfile
+    ports:
+      - "5001:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:80
+      - ASPNETCORE_HTTP_PORTS=80
+    networks:
+      - veezy-network
+
+  # Event Service
+  eventservice:
+    build:
+      context: .
+      dockerfile: services/EventService/EventService.API/Dockerfile
+    ports:
+      - "5004:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:80
+    networks:
+      - veezy-network
+
+  # Notification Service
+  notificationservice:
+    build:
+      context: .
+      dockerfile: services/NotificationService/NotificationService.API/Dockerfile
+    ports:
+      - "5003:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:80
+      - ASPNETCORE_HTTP_PORTS=80
+    networks:
+      - veezy-network
+
+  # Ticket Service  
+  ticketservice:
+    build:
+      context: .
+      dockerfile: services/TicketService/TicketService.API/Dockerfile
+    ports:
+      - "5005:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:80
+    depends_on:
+      - identityservice
+      - notificationservice
+    networks:
+      - veezy-network
+
+  # Chat Service
+  chatservice:
+    build:
+      context: .
+      dockerfile: services/ChatService/ChatService.API/Dockerfile
+    ports:
+      - "5007:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:80
+      - NotificationService__BaseUrl=http://notificationservice:80
+    networks:
+      - veezy-network
+
+  # Analytics Service
+  analyticsservice:
+    build:
+      context: .
+      dockerfile: services/AnalyticsService/AnalyticsService.API/Dockerfile
+    ports:
+      - "5006:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:80
+    depends_on:
+      - identityservice
+    networks:
+      - veezy-network
+
+  # Feedback Service
+  feedbackservice:
+    build:
+      context: .
+      dockerfile: services/FeedbackService/FeedbackService.API/Dockerfile
+    ports:
+      - "5008:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:80
+    networks:
+      - veezy-network
+
+  # Cloudflare Tunnel
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --config /etc/cloudflared/config.yml run
+    volumes:
+      - ./.cloudflared:/etc/cloudflared:ro
+    depends_on:
+      - gateway
+    networks:
+      - veezy-network
+    restart: unless-stopped
+
+networks:
+  veezy-network:
+    driver: bridge

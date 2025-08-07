@@ -696,39 +696,52 @@ namespace IdentityService.Infrastructure.Services
         {
             try
             {
+                Console.WriteLine($"🔄 LOGIN DEBUG: Starting login for user: {loginDto.Username}");
+                
                 var account = await _accountRepository.GetByUsernameOrEmailAsync(loginDto.Username);
                 if (account == null)
                 {
+                    Console.WriteLine($"❌ LOGIN DEBUG: Account not found for user: {loginDto.Username}");
                     return ApiResponse<AuthResponseDto>.Fail(401, "Invalid username or password");
                 }
+                Console.WriteLine($"✅ LOGIN DEBUG: Account found: {account.AccountId}");
 
                 var passwordValid = BCrypt.Net.BCrypt.Verify(loginDto.Password, account.PasswordHash);
                 if (!passwordValid)
                 {
+                    Console.WriteLine($"❌ LOGIN DEBUG: Invalid password for user: {loginDto.Username}");
                     return ApiResponse<AuthResponseDto>.Fail(401, "Invalid username or password");
                 }
+                Console.WriteLine($"✅ LOGIN DEBUG: Password verified");
 
                 if (!account.IsActive)
                 {
+                    Console.WriteLine($"❌ LOGIN DEBUG: Account is not active: {account.AccountId}");
                     return ApiResponse<AuthResponseDto>.Fail(403, "Account is not active");
                 }
 
                 if (!account.IsEmailVerified)
                 {
+                    Console.WriteLine($"❌ LOGIN DEBUG: Email not verified: {account.AccountId}");
                     return ApiResponse<AuthResponseDto>.Fail(403, "Email is not verified. Please verify your email first.");
                 }
 
                 if (account.Role == Role.Collaborator)
                 {
+                    Console.WriteLine($"❌ LOGIN DEBUG: Collaborator trying to login: {account.AccountId}");
                     return ApiResponse<AuthResponseDto>.Fail(403, "Collaborators can't login here. Please use mobile application");
                 }
+                
+                Console.WriteLine($"🗑️ LOGIN DEBUG: Deleting existing sessions...");
                 // Delete all existing sessions for this account
                 await _mongoDbContext.AuthSessions.DeleteManyAsync(s => s.AccountId == account.AccountId);
 
+                Console.WriteLine($"🔐 LOGIN DEBUG: Generating tokens...");
                 // Generate tokens
                 var accessToken = _jwtService.GenerateAccessToken(account);
                 var refreshToken = _jwtService.GenerateRefreshToken();
 
+                Console.WriteLine($"💾 LOGIN DEBUG: Creating auth session...");
                 // Create new auth session
                 var authSession = new AuthSession
                 {
@@ -745,7 +758,9 @@ namespace IdentityService.Infrastructure.Services
                 };
 
                 await _mongoDbContext.AuthSessions.InsertOneAsync(authSession);
+                Console.WriteLine($"✅ LOGIN DEBUG: Auth session created");
 
+                Console.WriteLine($"🔄 LOGIN DEBUG: Updating account...");
                 // Update account with last login info
                 await _accountRepository.UpdateAsync(account.AccountId, a => 
                 {
@@ -756,16 +771,22 @@ namespace IdentityService.Infrastructure.Services
                     a.IsOnline = true;
                     a.LastActiveAt = DateTime.UtcNow;
                 });
+                Console.WriteLine($"✅ LOGIN DEBUG: Account updated");
 
+                Console.WriteLine($"👤 LOGIN DEBUG: Finding user profile...");
                 var user = await _mongoDbContext.Users.Find(u => u.AccountId == account.AccountId.ToString()).FirstOrDefaultAsync();
                 if (user == null)
                 {
+                    Console.WriteLine($"❌ LOGIN DEBUG: User profile not found for account: {account.AccountId}");
                     return ApiResponse<AuthResponseDto>.Fail(404, "User profile not found");
                 }
+                Console.WriteLine($"✅ LOGIN DEBUG: User profile found: {user.UserId}");
 
+                Console.WriteLine($"⚙️ LOGIN DEBUG: Finding user config...");
                 var userConfig = await _mongoDbContext.UserConfigs.Find(c => c.UserId == user.UserId.ToString()).FirstOrDefaultAsync();
                 if (userConfig == null)
                 {
+                    Console.WriteLine($"📝 LOGIN DEBUG: Creating default user config...");
                     userConfig = new UserConfig
                     {
                         UserConfigId = Guid.NewGuid(),
@@ -777,13 +798,23 @@ namespace IdentityService.Infrastructure.Services
                         UpdatedAt = DateTime.UtcNow
                     };
                     await _mongoDbContext.UserConfigs.InsertOneAsync(userConfig);
+                    Console.WriteLine($"✅ LOGIN DEBUG: User config created");
                 }
+
+                Console.WriteLine($"🎯 LOGIN DEBUG: Mapping response...");
                 var authResponse = IdentityMappingProfile.MapToAuthResponseDto(accessToken, refreshToken, account, user, userConfig);
+                Console.WriteLine($"🎉 LOGIN DEBUG: Login completed successfully!");
                 return ApiResponse<AuthResponseDto>.Success(authResponse);
             }
             catch (Exception ex)
             {
-                return ApiResponse<AuthResponseDto>.Fail(500, "An error occurred during login. Please try again.");
+                // ✅ TEMPORARY: Log detailed exception for debugging
+                Console.WriteLine($"💥 DETAILED LOGIN ERROR: {ex.Message}");
+                Console.WriteLine($"💥 STACK TRACE: {ex.StackTrace}");
+                Console.WriteLine($"💥 INNER EXCEPTION: {ex.InnerException?.Message}");
+                
+                // ✅ TEMPORARY: Return detailed error for debugging (remove in production)
+                return ApiResponse<AuthResponseDto>.Fail(500, $"DEBUG ERROR: {ex.Message} | INNER: {ex.InnerException?.Message}");
             }
         }
 
