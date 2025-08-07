@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
-using ChatService.Infrastructure.Services;
+using ChatService.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
 

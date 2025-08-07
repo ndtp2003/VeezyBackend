@@ -18,17 +18,54 @@ public class OnlineStatusService : IOnlineStatusService
     private readonly ILogger<OnlineStatusService> _logger;
     private readonly TimeSpan _offlineThreshold;
     private readonly IHubContext<NotificationHub> _hubContext;
+    private readonly IHttpClientFactory _httpClientFactory;
 
     public OnlineStatusService(
         MongoDbContext mongoContext,
         ILogger<OnlineStatusService> logger,
-        IHubContext<NotificationHub> hubContext)
+        IHubContext<NotificationHub> hubContext,
+        IHttpClientFactory httpClientFactory)
     {
         _mongoContext = mongoContext;
         _accounts = mongoContext.GetCollection<Account>("Accounts");
         _logger = logger;
         _hubContext = hubContext;
+        _httpClientFactory = httpClientFactory;
         _offlineThreshold = TimeSpan.FromMinutes(5); // ✅ Đổi từ 10 phút xuống 5 phút để test
+    }
+
+    /// <summary>
+    /// Sync online status với ChatService
+    /// </summary>
+    private async Task SyncStatusToChatServiceAsync(string accountId, bool isOnline)
+    {
+        try
+        {
+            using var httpClient = _httpClientFactory.CreateClient();
+            httpClient.Timeout = TimeSpan.FromSeconds(10); // Set timeout để tránh hang
+            
+            var chatServiceUrl = "http://localhost:5007"; // ChatService URL
+            var updateUrl = $"{chatServiceUrl}/api/ChatUsers/update-online-status/{accountId}";
+            
+            var requestData = new { IsOnline = isOnline };
+            var jsonContent = System.Text.Json.JsonSerializer.Serialize(requestData);
+            var content = new StringContent(jsonContent, System.Text.Encoding.UTF8, "application/json");
+            
+            var response = await httpClient.PutAsync(updateUrl, content);
+            
+            if (response.IsSuccessStatusCode)
+            {
+                _logger.LogDebug("Successfully synced online status for account {AccountId} to ChatService: {IsOnline}", accountId, isOnline);
+            }
+            else
+            {
+                _logger.LogWarning("Failed to sync online status for account {AccountId} to ChatService. Status: {StatusCode}", accountId, response.StatusCode);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error syncing online status for account {AccountId} to ChatService", accountId);
+        }
     }
 
     /// <summary>
@@ -55,6 +92,9 @@ public class OnlineStatusService : IOnlineStatusService
             if (result.ModifiedCount > 0)
             {
                 _logger.LogDebug("Updated last active for account {AccountId}", accountId);
+                
+                // ✅ Sync với ChatService
+                await SyncStatusToChatServiceAsync(accountId, true);
                 
                 // Send SignalR event for user online status
                 try
@@ -144,6 +184,10 @@ public class OnlineStatusService : IOnlineStatusService
             if (result.ModifiedCount > 0)
             {
                 _logger.LogDebug("Set online status {IsOnline} for account {AccountId}", isOnline, accountId);
+                
+                // ✅ Sync với ChatService
+                await SyncStatusToChatServiceAsync(accountId, isOnline);
+                
                 return true;
             }
 
@@ -195,6 +239,9 @@ public class OnlineStatusService : IOnlineStatusService
                     foreach (var accountId in offlineAccounts)
                     {
                         await _hubContext.Clients.All.SendAsync("UserOffline", accountId.ToString());
+                        
+                        // ✅ Sync với ChatService for each offline user
+                        await SyncStatusToChatServiceAsync(accountId.ToString(), false);
                     }
                     
                     _logger.LogDebug("Sent UserOffline events for {Count} accounts", offlineAccounts.Count);
