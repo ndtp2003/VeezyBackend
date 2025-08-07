@@ -81,5 +81,9 @@ namespace AnalyticsService.Application.Interfaces
         Task<EventManagerEventsDto> GetEventManagerEventsAsync(string eventManagerId);
         Task<EventStatisticsByEventIdDto> GetEventStatisticsByEventIdAsync(string eventManagerId, Guid eventId);
         Task<List<CollaboratorByEventDto>> GetCollaboratorsByEventIdsAsync(List<string> eventIds);
+        
+        // Export all data
+        Task<Dictionary<string, object>> GetAllDataForExportAsync();
+        Task<Dictionary<string, object>> GetEventManagerDataForExportAsync(string eventManagerId);
     }
 } 

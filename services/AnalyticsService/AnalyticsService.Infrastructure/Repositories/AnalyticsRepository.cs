@@ -2849,13 +2849,223 @@ namespace AnalyticsService.Infrastructure.Repositories
         public async Task<List<CollaboratorByEventDto>> GetCollaboratorsByEventIdsAsync(List<string> eventIds)
         {
             if (eventIds == null || !eventIds.Any()) return new List<CollaboratorByEventDto>();
-            var collaborators = await _context.EventCollaborators.Find(Builders<EventCollaborator>.Filter.In("eventId", eventIds)).ToListAsync();
-            var result = eventIds.Select(eventId => new CollaboratorByEventDto {
-                EventId = eventId,
-                EventName = _context.Events.Find(e => e.EventId.ToString() == eventId).FirstOrDefault()?.EventName ?? string.Empty,
-                CollaboratorCount = collaborators.Count(c => c.EventId != null && c.EventId.Equals(eventId))
-            }).ToList();
+            
+            var collaborators = await _context.EventCollaborators
+                .Find(ec => eventIds.Contains(ec.EventId.FirstOrDefault() ?? ""))
+                .ToListAsync();
+
+            var result = new List<CollaboratorByEventDto>();
+            foreach (var eventId in eventIds)
+            {
+                var collaboratorCount = collaborators.Count(c => c.EventId.Contains(eventId));
+                var eventEntity = await _context.Events.Find(e => e.EventId.ToString() == eventId).FirstOrDefaultAsync();
+                
+                result.Add(new CollaboratorByEventDto
+                {
+                    EventId = eventId,
+                    EventName = eventEntity?.EventName ?? string.Empty,
+                    CollaboratorCount = collaboratorCount
+                });
+            }
+
             return result;
+        }
+
+        public async Task<Dictionary<string, object>> GetAllDataForExportAsync()
+        {
+            var allData = new Dictionary<string, object>();
+
+            try
+            {
+                // Users with join to Accounts and UserConfigs
+                var usersWithAccounts = await _context.Users.Aggregate()
+                    .Lookup<Account, BsonDocument>("Accounts", "accountId", "accountId", "account")
+                    .Lookup<UserConfig, BsonDocument>("UserConfigs", "accountId", "userId", "userConfig")
+                    .Project(new BsonDocument
+                    {
+                        { "_id", 1 },
+                        { "userId", 1 },
+                        { "accountId", 1 },
+                        { "fullName", 1 },
+                        { "phone", 1 },
+                        { "email", 1 },
+                        { "avatarUrl", 1 },
+                        { "gender", 1 },
+                        { "dob", 1 },
+                        { "location", 1 },
+                        { "createdAt", 1 },
+                        { "username", new BsonDocument("$arrayElemAt", new BsonArray { "$account.username", 0 }) },
+                        { "role", new BsonDocument("$arrayElemAt", new BsonArray { "$account.role", 0 }) },
+                        { "isActive", new BsonDocument("$arrayElemAt", new BsonArray { "$account.isActive", 0 }) },
+                        { "isEmailVerified", new BsonDocument("$arrayElemAt", new BsonArray { "$account.isEmailVerified", 0 }) },
+                        { "isOnline", new BsonDocument("$arrayElemAt", new BsonArray { "$account.isOnline", 0 }) },
+                        { "lastActiveAt", new BsonDocument("$arrayElemAt", new BsonArray { "$account.lastActiveAt", 0 }) },
+                        { "lastLogin", new BsonDocument("$arrayElemAt", new BsonArray { "$account.lastLogin", 0 }) },
+                        { "language", new BsonDocument("$arrayElemAt", new BsonArray { "$userConfig.language", 0 }) },
+                        { "theme", new BsonDocument("$arrayElemAt", new BsonArray { "$userConfig.theme", 0 }) },
+                        { "receiveEmail", new BsonDocument("$arrayElemAt", new BsonArray { "$userConfig.receiveEmail", 0 }) },
+                        { "receiveNotify", new BsonDocument("$arrayElemAt", new BsonArray { "$userConfig.receiveNotify", 0 }) }
+                    })
+                    .ToListAsync();
+                allData["Users"] = usersWithAccounts;
+
+                // Events
+                var events = await _context.Events.Find(_ => true).ToListAsync();
+                allData["Events"] = events;
+
+                // Tickets
+                var tickets = await _context.Tickets.Find(_ => true).ToListAsync();
+                allData["Tickets"] = tickets;
+
+                // News
+                var news = await _context.News.Find(_ => true).ToListAsync();
+                allData["News"] = news;
+
+                // TicketOrders
+                var ticketOrders = await _context.TicketOrders.Find(_ => true).ToListAsync();
+                allData["TicketOrders"] = ticketOrders;
+
+                // Payments
+                var payments = await _context.Payments.Find(_ => true).ToListAsync();
+                allData["Payments"] = payments;
+
+                // Reports
+                var reports = await _context.Reports.Find(_ => true).ToListAsync();
+                allData["Reports"] = reports;
+
+                // Categories
+                var categories = await _context.Categories.Find(_ => true).ToListAsync();
+                allData["Categories"] = categories;
+
+                // Comments
+                var comments = await _context.Comments.Find(_ => true).ToListAsync();
+                allData["Comments"] = comments;
+
+                // Notifications
+                var notifications = await _context.Notifications.Find(_ => true).ToListAsync();
+                allData["Notifications"] = notifications;
+
+                // CheckInLogs
+                var checkInLogs = await _context.CheckInLogs.Find(_ => true).ToListAsync();
+                allData["CheckInLogs"] = checkInLogs;
+
+                // Attendances
+                var attendances = await _context.Attendances.Find(_ => true).ToListAsync();
+                allData["Attendances"] = attendances;
+
+                // DiscountCodes
+                var discountCodes = await _context.DiscountCodes.Find(_ => true).ToListAsync();
+                allData["DiscountCodes"] = discountCodes;
+
+                // EventFunds
+                var eventFunds = await _context.EventFunds.Find(_ => true).ToListAsync();
+                allData["EventFunds"] = eventFunds;
+
+                // FaceLogs
+                var faceLogs = await _context.FaceLogs.Find(_ => true).ToListAsync();
+                allData["FaceLogs"] = faceLogs;
+
+                // FundTransactions
+                var fundTransactions = await _context.FundTransactions.Find(_ => true).ToListAsync();
+                allData["FundTransactions"] = fundTransactions;
+
+                // TicketsIssued
+                var ticketsIssued = await _context.TicketsIssued.Find(_ => true).ToListAsync();
+                allData["TicketsIssued"] = ticketsIssued;
+
+                // VerificationCodes
+                var verificationCodes = await _context.VerificationCodes.Find(_ => true).ToListAsync();
+                allData["VerificationCodes"] = verificationCodes;
+
+                // AuthSessions
+                var authSessions = await _context.AuthSessions.Find(_ => true).ToListAsync();
+                allData["AuthSessions"] = authSessions;
+
+                // AdminNotifications
+                var adminNotifications = await _context.AdminNotifications.Find(_ => true).ToListAsync();
+                allData["AdminNotifications"] = adminNotifications;
+
+                return allData;
+            }
+            catch (Exception ex)
+            {
+                throw new Exception($"Error retrieving all data for export: {ex.Message}", ex);
+            }
+        }
+
+        public async Task<Dictionary<string, object>> GetEventManagerDataForExportAsync(string eventManagerId)
+        {
+            var eventManagerData = new Dictionary<string, object>();
+
+            try
+            {
+                // 1. Get events created by this EventManager
+                var events = await _context.Events.Find(e => e.CreatedBy == eventManagerId).ToListAsync();
+                var eventIds = events.Select(e => e.EventId.ToString()).ToList();
+                var eventGuids = events.Select(e => e.EventId).ToList();
+                eventManagerData["Events"] = events;
+
+                // 2. Get EventFunds of events created by this EventManager
+                var eventFunds = await _context.EventFunds.Find(ef => eventGuids.Contains(ef.EventId)).ToListAsync();
+                eventManagerData["EventFunds"] = eventFunds;
+
+                // 3. Get EventCollaborators created by this EventManager (with join to Users and Accounts)
+                var eventCollaboratorsWithUsers = await _context.EventCollaborators.Aggregate()
+                    .Match(ec => ec.AddedBy == eventManagerId)
+                    .Lookup<Account, BsonDocument>("Accounts", "accountId", "accountId", "account")
+                    .Lookup<User, BsonDocument>("Users", "accountId", "accountId", "user")
+                    .Project(new BsonDocument
+                    {
+                        { "_id", 1 },
+                        { "ecId", 1 },
+                        { "eventId", 1 },
+                        { "accountId", 1 },
+                        { "addedBy", 1 },
+                        { "addedAt", 1 },
+                        { "fullName", new BsonDocument("$arrayElemAt", new BsonArray { "$user.fullName", 0 }) },
+                        { "email", new BsonDocument("$arrayElemAt", new BsonArray { "$account.email", 0 }) },
+                        { "username", new BsonDocument("$arrayElemAt", new BsonArray { "$account.username", 0 }) },
+                        { "phone", new BsonDocument("$arrayElemAt", new BsonArray { "$user.phone", 0 }) },
+                        { "avatarUrl", new BsonDocument("$arrayElemAt", new BsonArray { "$user.avatarUrl", 0 }) }
+                    })
+                    .ToListAsync();
+                eventManagerData["EventCollaborators"] = eventCollaboratorsWithUsers;
+
+                // 4. Get News written by this EventManager
+                var news = await _context.News.Find(n => n.AuthorId == eventManagerId).ToListAsync();
+                eventManagerData["News"] = news;
+
+                // 5. Get Tickets of events created by this EventManager
+                var tickets = await _context.Tickets.Find(t => eventIds.Contains(t.EventId)).ToListAsync();
+                eventManagerData["Tickets"] = tickets;
+
+                // 6. Get CheckInLogs of collaborators in events created by this EventManager
+                // First get EventCollaborators created by this EventManager
+                var eventCollaborators = await _context.EventCollaborators.Find(ec => ec.AddedBy == eventManagerId).ToListAsync();
+                var collaboratorAccountIds = eventCollaborators.Select(ec => ec.AccountId).ToList();
+                
+                // Get CheckInLogs where CheckInBy is in collaboratorAccountIds
+                var checkInLogs = await _context.CheckInLogs.Find(c => collaboratorAccountIds.Contains(c.CheckInBy)).ToListAsync();
+                eventManagerData["CheckInLogs"] = checkInLogs;
+
+                // 7. Get Attendances of events created by this EventManager
+                var attendances = await _context.Attendances.Find(a => eventIds.Contains(a.EventId)).ToListAsync();
+                eventManagerData["Attendances"] = attendances;
+
+                // 8. Get Comments in events created by this EventManager
+                var comments = await _context.Comments.Find(c => eventIds.Contains(c.EventId)).ToListAsync();
+                eventManagerData["Comments"] = comments;
+
+                // 9. Get Notifications for this EventManager
+                var notifications = await _context.Notifications.Find(n => n.UserId == eventManagerId).ToListAsync();
+                eventManagerData["Notifications"] = notifications;
+
+                return eventManagerData;
+            }
+            catch (Exception ex)
+            {
+                throw new Exception($"Error retrieving EventManager data for export: {ex.Message}", ex);
+            }
         }
     }
 } 

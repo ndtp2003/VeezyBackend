@@ -508,64 +508,80 @@ namespace AnalyticsService.API.Controllers
 
 
         /// <summary>
-        /// Quick export analytics to Excel with filter only (no need to provide data)
+        /// Export all EventManager data to Excel with multiple sheets
         /// </summary>
         [HttpGet("analytics/export/excel")]
-        public async Task<IActionResult> QuickExportAnalyticsToExcel([FromQuery] string analyticsType, [FromQuery] AnalyticsFilterDto filter, [FromQuery] Language language = Language.Default)
+        public async Task<IActionResult> QuickExportAnalyticsToExcel([FromQuery] Language language = Language.Default)
         {
             var eventManagerId = GetCurrentEventManagerId();
-            object analyticsData;
-            
-            switch (analyticsType.ToLower())
-            {
-                case "revenue":
-                    var revenueFilter = new RevenueFilterDto
-                    {
-                        Period = filter.Period,
-                        CustomStartDate = filter.CustomStartDate,
-                        CustomEndDate = filter.CustomEndDate,
-                        GroupBy = filter.GroupBy
-                    };
-                    var revenueResult = await _analyticsService.GetEventManagerRevenueAsync(eventManagerId, revenueFilter);
-                    if (!revenueResult.IsSuccess)
-                        return StatusCode(revenueResult.StatusCode, revenueResult);
-                    analyticsData = revenueResult.Data!;
-                    break;
-                    
-                case "tickets":
-                    var ticketResult = await _analyticsService.GetEventManagerTicketStatsAsync(eventManagerId, filter);
-                    if (!ticketResult.IsSuccess)
-                        return StatusCode(ticketResult.StatusCode, ticketResult);
-                    analyticsData = ticketResult.Data!;
-                    break;
-                    
-                case "dashboard":
-                    var dashboardFilter = new DashboardFilterDto
-                    {
-                        Period = filter.Period,
-                        CustomStartDate = filter.CustomStartDate,
-                        CustomEndDate = filter.CustomEndDate,
-                        GroupBy = filter.GroupBy
-                    };
-                    var dashboardResult = await _analyticsService.GetEventManagerDashboardAsync(eventManagerId, dashboardFilter);
-                    if (!dashboardResult.IsSuccess)
-                        return StatusCode(dashboardResult.StatusCode, dashboardResult);
-                    analyticsData = dashboardResult.Data!;
-                    break;
-                    
-                default:
-                    return BadRequest(new { Error = $"Unsupported analytics type: {analyticsType}" });
-            }
-            
-            // Use EventManager-specific export method
-            var result = await _analyticsService.ExportEventManagerAnalyticsToExcelAsync(eventManagerId, analyticsType, analyticsData, language);
+            var result = await _analyticsService.ExportAllEventManagerDataToExcelAsync(eventManagerId, language);
             
             if (result.IsSuccess)
-                return File(result.Data!, "text/csv", 
-                    $"eventmanager-analytics-{analyticsType}-{DateTime.Now:yyyyMMdd}.csv");
+                return File(result.Data!, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    $"eventmanager-all-data-{DateTime.Now:yyyyMMdd}.xlsx");
             
             return StatusCode(result.StatusCode, result);
         }
+
+        /// <summary>
+        /// Quick export analytics to Excel with filter only (no need to provide data)
+        /// </summary>
+        //[HttpGet("analytics/export/excel")]
+        //public async Task<IActionResult> QuickExportAnalyticsToExcel([FromQuery] string analyticsType, [FromQuery] AnalyticsFilterDto filter, [FromQuery] Language language = Language.Default)
+        //{
+        //    var eventManagerId = GetCurrentEventManagerId();
+        //    object analyticsData;
+            
+        //    switch (analyticsType.ToLower())
+        //    {
+        //        case "revenue":
+        //            var revenueFilter = new RevenueFilterDto
+        //            {
+        //                Period = filter.Period,
+        //                CustomStartDate = filter.CustomStartDate,
+        //                CustomEndDate = filter.CustomEndDate,
+        //                GroupBy = filter.GroupBy
+        //            };
+        //            var revenueResult = await _analyticsService.GetEventManagerRevenueAsync(eventManagerId, revenueFilter);
+        //            if (!revenueResult.IsSuccess)
+        //                return StatusCode(revenueResult.StatusCode, revenueResult);
+        //            analyticsData = revenueResult.Data!;
+        //            break;
+                    
+        //        case "tickets":
+        //            var ticketResult = await _analyticsService.GetEventManagerTicketStatsAsync(eventManagerId, filter);
+        //            if (!ticketResult.IsSuccess)
+        //                return StatusCode(ticketResult.StatusCode, ticketResult);
+        //            analyticsData = ticketResult.Data!;
+        //            break;
+                    
+        //        case "dashboard":
+        //            var dashboardFilter = new DashboardFilterDto
+        //            {
+        //                Period = filter.Period,
+        //                CustomStartDate = filter.CustomStartDate,
+        //                CustomEndDate = filter.CustomEndDate,
+        //                GroupBy = filter.GroupBy
+        //            };
+        //            var dashboardResult = await _analyticsService.GetEventManagerDashboardAsync(eventManagerId, dashboardFilter);
+        //            if (!dashboardResult.IsSuccess)
+        //                return StatusCode(dashboardResult.StatusCode, dashboardResult);
+        //            analyticsData = dashboardResult.Data!;
+        //            break;
+                    
+        //        default:
+        //            return BadRequest(new { Error = $"Unsupported analytics type: {analyticsType}" });
+        //    }
+            
+        //    // Use EventManager-specific export method
+        //    var result = await _analyticsService.ExportEventManagerAnalyticsToExcelAsync(eventManagerId, analyticsType, analyticsData, language);
+            
+        //    if (result.IsSuccess)
+        //        return File(result.Data!, "text/csv", 
+        //            $"eventmanager-analytics-{analyticsType}-{DateTime.Now:yyyyMMdd}.csv");
+            
+        //    return StatusCode(result.StatusCode, result);
+        //}
 
         #region Helper Methods
 

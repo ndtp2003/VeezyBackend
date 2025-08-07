@@ -43,6 +43,8 @@ namespace AnalyticsService.Application.Interfaces
         // Export and Reporting
         Task<ApiResponse<byte[]>> ExportDashboardToPdfAsync(string dashboardType, object dashboardData); // Deprecated
         Task<ApiResponse<byte[]>> ExportAnalyticsToExcelAsync(string analyticsType, object analyticsData, SharedPref.Enums.Language language = SharedPref.Enums.Language.Default);
+        Task<ApiResponse<byte[]>> ExportAllDataToExcelAsync(SharedPref.Enums.Language language = SharedPref.Enums.Language.Default);
+        Task<ApiResponse<byte[]>> ExportAllEventManagerDataToExcelAsync(string eventManagerId, SharedPref.Enums.Language language = SharedPref.Enums.Language.Default);
         
         // EventManager-specific Export
         Task<ApiResponse<byte[]>> ExportEventManagerAnalyticsToExcelAsync(string eventManagerId, string analyticsType, object analyticsData, SharedPref.Enums.Language language = SharedPref.Enums.Language.Default);

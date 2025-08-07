@@ -204,107 +204,120 @@ namespace AnalyticsService.API.Controllers
             return StatusCode(result.StatusCode, result);
         }
 
-
+        /// <summary>
+        /// Export all analytics data to Excel without any parameters
+        /// </summary>
+        [HttpGet("analytics/export/excel")]
+        public async Task<IActionResult> QuickExportAnalyticsToExcel([FromQuery] Language language = Language.Default)
+        {
+            var result = await _analyticsService.ExportAllDataToExcelAsync(language);
+            
+            if (result.IsSuccess)
+                return File(result.Data!, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    $"admin-all-data-{DateTime.Now:yyyyMMdd}.xlsx");
+            
+            return StatusCode(result.StatusCode, result);
+        }
 
         /// <summary>
         /// Quick export analytics to CSV with filter only (no need to provide data)
         /// </summary>
-        [HttpGet("analytics/export/excel")]
-        public async Task<IActionResult> QuickExportAnalyticsToExcel([FromQuery] string analyticsType, [FromQuery] AnalyticsFilterDto filter, [FromQuery] Language language = Language.Default)
-        {
-            if (string.IsNullOrEmpty(analyticsType) || analyticsType.ToLower() == "all")
-            {
-                var allAnalyticsData = new Dictionary<string, object>();
+        //[HttpGet("analytics/export/excel")]
+        //public async Task<IActionResult> QuickExportAnalyticsToExcel([FromQuery] string analyticsType, [FromQuery] AnalyticsFilterDto filter, [FromQuery] Language language = Language.Default)
+        //{
+        //    if (string.IsNullOrEmpty(analyticsType) || analyticsType.ToLower() == "all")
+        //    {
+        //        var allAnalyticsData = new Dictionary<string, object>();
 
-                var userResult = await _analyticsService.GetUserAnalyticsAsync(filter);
-                if (userResult.IsSuccess)
-                    allAnalyticsData.Add("users", userResult.Data!);
+        //        var userResult = await _analyticsService.GetUserAnalyticsAsync(filter);
+        //        if (userResult.IsSuccess)
+        //            allAnalyticsData.Add("users", userResult.Data!);
 
-                var eventsFilter = new EventAnalyticsFilterDto
-                {
-                    Period = filter.Period,
-                    CustomStartDate = filter.CustomStartDate,
-                    CustomEndDate = filter.CustomEndDate,
-                    GroupBy = filter.GroupBy
-                };
-                var eventResult = await _analyticsService.GetEventAnalyticsAsync(eventsFilter);
-                if (eventResult.IsSuccess)
-                    allAnalyticsData.Add("events", eventResult.Data!);
+        //        var eventsFilter = new EventAnalyticsFilterDto
+        //        {
+        //            Period = filter.Period,
+        //            CustomStartDate = filter.CustomStartDate,
+        //            CustomEndDate = filter.CustomEndDate,
+        //            GroupBy = filter.GroupBy
+        //        };
+        //        var eventResult = await _analyticsService.GetEventAnalyticsAsync(eventsFilter);
+        //        if (eventResult.IsSuccess)
+        //            allAnalyticsData.Add("events", eventResult.Data!);
 
-                var financialFilter = new RevenueFilterDto
-                {
-                    Period = filter.Period,
-                    CustomStartDate = filter.CustomStartDate,
-                    CustomEndDate = filter.CustomEndDate,
-                    GroupBy = filter.GroupBy
-                };
-                var financialResult = await _analyticsService.GetFinancialAnalyticsAsync(financialFilter);
-                if (financialResult.IsSuccess)
-                    allAnalyticsData.Add("financial", financialResult.Data!);
+        //        var financialFilter = new RevenueFilterDto
+        //        {
+        //            Period = filter.Period,
+        //            CustomStartDate = filter.CustomStartDate,
+        //            CustomEndDate = filter.CustomEndDate,
+        //            GroupBy = filter.GroupBy
+        //        };
+        //        var financialResult = await _analyticsService.GetFinancialAnalyticsAsync(financialFilter);
+        //        if (financialResult.IsSuccess)
+        //            allAnalyticsData.Add("financial", financialResult.Data!);
 
-                if (allAnalyticsData.Count == 0)
-                    return BadRequest(new { Error = "No data" });
+        //        if (allAnalyticsData.Count == 0)
+        //            return BadRequest(new { Error = "No data" });
 
-                var result = await _analyticsService.ExportAnalyticsToExcelAsync("all", allAnalyticsData, language);
+        //        var result = await _analyticsService.ExportAnalyticsToExcelAsync("all", allAnalyticsData, language);
 
-                if (result.IsSuccess)
-                    return File(result.Data!, "text/csv",
-                        $"admin-analytics-all-{DateTime.Now:yyyyMMdd}.csv");
+        //        if (result.IsSuccess)
+        //            return File(result.Data!, "text/csv",
+        //                $"admin-analytics-all-{DateTime.Now:yyyyMMdd}.csv");
 
-                return StatusCode(result.StatusCode, result);
-            }
+        //        return StatusCode(result.StatusCode, result);
+        //    }
 
-            object analyticsData;
+        //    object analyticsData;
 
-            switch (analyticsType.ToLower())
-            {
-                case "users":
-                    var userResult = await _analyticsService.GetUserAnalyticsAsync(filter);
-                    if (!userResult.IsSuccess)
-                        return StatusCode(userResult.StatusCode, userResult);
-                    analyticsData = userResult.Data!;
-                    break;
+        //    switch (analyticsType.ToLower())
+        //    {
+        //        case "users":
+        //            var userResult = await _analyticsService.GetUserAnalyticsAsync(filter);
+        //            if (!userResult.IsSuccess)
+        //                return StatusCode(userResult.StatusCode, userResult);
+        //            analyticsData = userResult.Data!;
+        //            break;
 
-                case "events":
-                    var eventsFilter = new EventAnalyticsFilterDto
-                    {
-                        Period = filter.Period,
-                        CustomStartDate = filter.CustomStartDate,
-                        CustomEndDate = filter.CustomEndDate,
-                        GroupBy = filter.GroupBy
-                    };
-                    var eventResult = await _analyticsService.GetEventAnalyticsAsync(eventsFilter);
-                    if (!eventResult.IsSuccess)
-                        return StatusCode(eventResult.StatusCode, eventResult);
-                    analyticsData = eventResult.Data!;
-                    break;
+        //        case "events":
+        //            var eventsFilter = new EventAnalyticsFilterDto
+        //            {
+        //                Period = filter.Period,
+        //                CustomStartDate = filter.CustomStartDate,
+        //                CustomEndDate = filter.CustomEndDate,
+        //                GroupBy = filter.GroupBy
+        //            };
+        //            var eventResult = await _analyticsService.GetEventAnalyticsAsync(eventsFilter);
+        //            if (!eventResult.IsSuccess)
+        //                return StatusCode(eventResult.StatusCode, eventResult);
+        //            analyticsData = eventResult.Data!;
+        //            break;
 
-                case "financial":
-                    var financialFilter = new RevenueFilterDto
-                    {
-                        Period = filter.Period,
-                        CustomStartDate = filter.CustomStartDate,
-                        CustomEndDate = filter.CustomEndDate,
-                        GroupBy = filter.GroupBy
-                    };
-                    var financialResult = await _analyticsService.GetFinancialAnalyticsAsync(financialFilter);
-                    if (!financialResult.IsSuccess)
-                        return StatusCode(financialResult.StatusCode, financialResult);
-                    analyticsData = financialResult.Data!;
-                    break;
+        //        case "financial":
+        //            var financialFilter = new RevenueFilterDto
+        //            {
+        //                Period = filter.Period,
+        //                CustomStartDate = filter.CustomStartDate,
+        //                CustomEndDate = filter.CustomEndDate,
+        //                GroupBy = filter.GroupBy
+        //            };
+        //            var financialResult = await _analyticsService.GetFinancialAnalyticsAsync(financialFilter);
+        //            if (!financialResult.IsSuccess)
+        //                return StatusCode(financialResult.StatusCode, financialResult);
+        //            analyticsData = financialResult.Data!;
+        //            break;
 
-                default:
-                    return BadRequest(new { Error = $"Unsupported analytics type: {analyticsType}. Supported types: users, events, financial, all" });
-            }
+        //        default:
+        //            return BadRequest(new { Error = $"Unsupported analytics type: {analyticsType}. Supported types: users, events, financial, all" });
+        //    }
 
-            var singleResult = await _analyticsService.ExportAnalyticsToExcelAsync(analyticsType, analyticsData, language);
+        //    var singleResult = await _analyticsService.ExportAnalyticsToExcelAsync(analyticsType, analyticsData, language);
 
-            if (singleResult.IsSuccess)
-                return File(singleResult.Data!, "text/csv",
-                    $"admin-analytics-{analyticsType}-{DateTime.Now:yyyyMMdd}.csv");
+        //    if (singleResult.IsSuccess)
+        //        return File(singleResult.Data!, "text/csv",
+        //            $"admin-analytics-{analyticsType}-{DateTime.Now:yyyyMMdd}.csv");
 
-            return StatusCode(singleResult.StatusCode, singleResult);
-        }
+        //    return StatusCode(singleResult.StatusCode, singleResult);
+        //}
 
         /// <summary>
         /// Export analytics data to CSV

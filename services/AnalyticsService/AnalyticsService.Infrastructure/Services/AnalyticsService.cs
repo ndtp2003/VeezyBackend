@@ -7,6 +7,8 @@ using SharedPref.Utils;
 using Data.Mongo;
 using Data.Mongo.Entities;
 using MongoDB.Driver;
+using MongoDB.Bson;
+using OfficeOpenXml;
 
 namespace AnalyticsService.Infrastructure.Services
 {
@@ -2441,6 +2443,133 @@ namespace AnalyticsService.Infrastructure.Services
             catch (Exception ex)
             {
                 return ApiResponse<EventStatisticsByEventIdDto>.Fail(500, "An error occurred while retrieving event statistics.");
+            }
+        }
+
+        public async Task<ApiResponse<byte[]>> ExportAllDataToExcelAsync(Language language = Language.Default)
+        {
+            try
+            {
+                var allData = await _repository.GetAllDataForExportAsync();
+                
+                if (allData == null || allData.Count == 0)
+                {
+                    return ApiResponse<byte[]>.Fail(404, "No data found for export.");
+                }
+
+                // Generate Excel file with multiple sheets
+                var excelBytes = GenerateExcelFile(allData, language);
+                
+                return ApiResponse<byte[]>.Success(excelBytes);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<byte[]>.Fail(500, $"An error occurred while exporting all data: {ex.Message}");
+            }
+        }
+
+        public async Task<ApiResponse<byte[]>> ExportAllEventManagerDataToExcelAsync(string eventManagerId, Language language = Language.Default)
+        {
+            try
+            {
+                var eventManagerData = await _repository.GetEventManagerDataForExportAsync(eventManagerId);
+                
+                if (eventManagerData == null || eventManagerData.Count == 0)
+                {
+                    return ApiResponse<byte[]>.Fail(404, "No data found for this EventManager.");
+                }
+
+                // Generate Excel file with multiple sheets
+                var excelBytes = GenerateExcelFile(eventManagerData, language);
+                
+                return ApiResponse<byte[]>.Success(excelBytes);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<byte[]>.Fail(500, $"An error occurred while exporting EventManager data: {ex.Message}");
+            }
+        }
+
+        private byte[] GenerateExcelFile(Dictionary<string, object> allData, Language language)
+        {
+            // Set EPPlus license context to NonCommercial to avoid license issues
+            OfficeOpenXml.ExcelPackage.LicenseContext = OfficeOpenXml.LicenseContext.NonCommercial;
+            
+            using (var package = new OfficeOpenXml.ExcelPackage())
+            {
+                foreach (var kvp in allData)
+                {
+                    var sheetName = kvp.Key;
+                    var data = kvp.Value;
+
+                    if (data is System.Collections.IEnumerable enumerable)
+                    {
+                        var worksheet = package.Workbook.Worksheets.Add(sheetName);
+                        
+                        // Get the first item to determine columns
+                        var firstItem = enumerable.Cast<object>().FirstOrDefault();
+                        if (firstItem != null)
+                        {
+                            List<string> headers = new List<string>();
+                            List<List<string>> rows = new List<List<string>>();
+
+                            if (firstItem is MongoDB.Bson.BsonDocument bsonDoc)
+                            {
+                                // Handle MongoDB BsonDocument
+                                headers = bsonDoc.Names.ToList();
+                                
+                                foreach (var item in enumerable.Cast<MongoDB.Bson.BsonDocument>())
+                                {
+                                    var row = new List<string>();
+                                    foreach (var header in headers)
+                                    {
+                                        var value = item.Contains(header) ? item[header]?.ToString() ?? "" : "";
+                                        row.Add(value);
+                                    }
+                                    rows.Add(row);
+                                }
+                            }
+                            else
+                            {
+                                // Handle regular objects
+                                var properties = firstItem.GetType().GetProperties();
+                                headers = properties.Select(p => p.Name).ToList();
+                                
+                                foreach (var item in enumerable)
+                                {
+                                    var row = new List<string>();
+                                    foreach (var property in properties)
+                                    {
+                                        var value = property.GetValue(item);
+                                        row.Add(value?.ToString() ?? "");
+                                    }
+                                    rows.Add(row);
+                                }
+                            }
+
+                            // Add headers
+                            for (int i = 0; i < headers.Count; i++)
+                            {
+                                worksheet.Cells[1, i + 1].Value = headers[i];
+                                worksheet.Cells[1, i + 1].Style.Font.Bold = true;
+                            }
+
+                            // Add data
+                            for (int row = 0; row < rows.Count; row++)
+                            {
+                                for (int col = 0; col < rows[row].Count; col++)
+                                {
+                                    worksheet.Cells[row + 2, col + 1].Value = rows[row][col];
+                                }
+                            }
+
+                            // Auto-fit columns
+                            worksheet.Cells.AutoFitColumns();
+                        }
+                    }
+                }
+
+                return package.GetAsByteArray();
             }
         }
     }
