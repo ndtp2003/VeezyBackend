@@ -2239,11 +2239,11 @@ namespace EventService.Infrastructure.Services
                 });
             }
             // 3. Lấy thông tin event để phân loại
-            var now = DateTime.UtcNow;
+            var now = DateTime.UtcNow.Date;
             var events = await _mongoContext.Events.Find(e => eventIds.Contains(e.EventId.ToString())).ToListAsync();
-            int ongoing = events.Count(e => e.StartAt <= now && e.EndAt >= now);
-            int upcoming = events.Count(e => e.StartAt > now);
-            int completed = events.Count(e => e.EndAt < now);
+            int ongoing = events.Count(e => e.StartAt.Date <= now && e.EndAt.Date >= now);
+            int upcoming = events.Count(e => e.StartAt.Date > now);
+            int completed = events.Count(e => e.EndAt.Date < now);
             // 4. Đếm check-in log theo userId
             int totalCheckIns = (int)await _mongoContext.CheckInLogs.CountDocumentsAsync(c => c.CheckInBy == userId);
             // 5. Tổng hợp kết quả

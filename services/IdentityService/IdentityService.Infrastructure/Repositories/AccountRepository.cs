@@ -6,6 +6,7 @@ using IdentityService.Application.DTOs.Responses;
 using IdentityService.Application.Common;
 using IdentityService.Application.Mappings;
 using SharedPref.Enums;
+using System.Text.RegularExpressions;
 
 namespace IdentityService.Infrastructure.Repositories
 {
@@ -42,6 +43,15 @@ namespace IdentityService.Infrastructure.Repositories
         public async Task<Account?> GetByUsernameOrEmailAsync(string usernameOrEmail)
         {
             return await _accounts.Find(x => x.Username == usernameOrEmail || x.Email == usernameOrEmail).FirstOrDefaultAsync();
+        }
+
+        public async Task<Account?> GetVerifiedAccountByEmailIgnoreCaseAsync(string email)
+        {
+            var filter = Builders<Account>.Filter.And(
+                Builders<Account>.Filter.Regex(x => x.Email, new MongoDB.Bson.BsonRegularExpression($"^{Regex.Escape(email)}$", "i")),
+                Builders<Account>.Filter.Eq(x => x.IsEmailVerified, true)
+            );
+            return await _accounts.Find(filter).FirstOrDefaultAsync();
         }
 
         public async Task CreateAsync(Account account)

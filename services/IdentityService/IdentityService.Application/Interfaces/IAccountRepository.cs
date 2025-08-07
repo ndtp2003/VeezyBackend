@@ -12,6 +12,7 @@ namespace IdentityService.Application.Interfaces
         Task<Account?> GetByUsernameAsync(string username);
         Task<Account?> GetByEmailAsync(string email);
         Task<Account?> GetByUsernameOrEmailAsync(string usernameOrEmail);
+        Task<Account?> GetVerifiedAccountByEmailIgnoreCaseAsync(string email);
         Task CreateAsync(Account account);
         Task<bool> UpdateAsync(Guid accountId, Action<Account> updateAction);
         Task<bool> DeleteAsync(Guid accountId);
