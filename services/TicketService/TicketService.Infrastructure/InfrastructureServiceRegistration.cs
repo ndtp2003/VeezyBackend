@@ -47,6 +47,12 @@ namespace TicketService.Infrastructure
                 services.AddHostedService<OrderCleanupHostedService>();
             }
 
+            // ✅ NEW: Register WithdrawalEnableHostedService (enable by default, có thể thêm config nếu muốn)
+            if (configuration.GetValue<bool>("EnableScheduledWithdrawalEnable", true))
+            {
+                services.AddHostedService<WithdrawalEnableHostedService>();
+            }
+
             // Register VnPay services
             services.AddScoped<IVnPayRepository, VnPayRepository>();
             services.AddScoped<IVnPayService, VnPayService>();
