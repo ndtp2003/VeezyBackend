@@ -334,7 +334,7 @@ public class PaymentService : IPaymentService
         try
         {
             var client = _httpClientFactory.CreateClient();
-            var eventServiceUrl = _configuration["EventService:BaseUrl"] ?? "http://localhost:5001";
+            var eventServiceUrl = _configuration["EventService:BaseUrl"] ?? "http://localhost:5004";
             
             var response = await client.PostAsync(
                 $"{eventServiceUrl}/api/event/{eventId}/increment-sold-tickets?incrementAmount={incrementAmount}",

@@ -7,6 +7,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.SignalR;
 using SharedPref.Hubs;
 using ChatService.Application.DTOs;
+using ChatService.Application.Interfaces; // ✅ Sử dụng interface từ Application layer
 
 namespace ChatService.Infrastructure.Services
 {
@@ -268,6 +269,46 @@ namespace ChatService.Infrastructure.Services
             catch (Exception ex)
             {
                 Console.WriteLine($"Error updating user status {userId}: {ex.Message}");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Update online status theo AccountId - được gọi từ IdentityService
+        /// </summary>
+        public async Task<bool> UpdateUserOnlineStatusAsync(string accountId, bool isOnline)
+        {
+            try
+            {
+                var update = Builders<ChatUser>.Update
+                    .Set(u => u.IsOnline, isOnline)
+                    .Set(u => u.UpdatedAt, DateTime.UtcNow);
+
+                if (isOnline)
+                {
+                    update = update.Set(u => u.LastActiveAt, DateTime.UtcNow);
+                }
+                else
+                {
+                    update = update.Set(u => u.LastSeenAt, DateTime.UtcNow);
+                }
+
+                var result = await _chatContext.ChatUsers.UpdateOneAsync(u => u.AccountId == accountId, update);
+                
+                if (result.ModifiedCount > 0)
+                {
+                    Console.WriteLine($"Successfully updated online status for AccountId {accountId} to {isOnline}");
+                }
+                else
+                {
+                    Console.WriteLine($"No ChatUser found with AccountId {accountId}");
+                }
+                
+                return result.ModifiedCount > 0;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error updating online status for AccountId {accountId}: {ex.Message}");
                 return false;
             }
         }

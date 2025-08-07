@@ -22,7 +22,7 @@ namespace ChatService.Infrastructure.Services
         {
             _httpClient = httpClient;
             _logger = logger;
-            _notificationServiceUrl = configuration["NotificationService:BaseUrl"] ?? "http://localhost:5012";
+            _notificationServiceUrl = configuration["NotificationService:BaseUrl"] ?? "http://localhost:5003";
         }
 
         public async Task<bool> SendChatMessageNotificationAsync(

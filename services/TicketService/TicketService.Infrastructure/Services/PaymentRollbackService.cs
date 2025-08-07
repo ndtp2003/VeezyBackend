@@ -421,7 +421,7 @@ public class PaymentRollbackService : IPaymentRollbackService
         try
         {
             var client = _httpClientFactory.CreateClient();
-            var eventServiceUrl = _configuration["EventService:BaseUrl"] ?? "http://localhost:5001";
+            var eventServiceUrl = _configuration["EventService:BaseUrl"] ?? "http://localhost:5004";
             
             // Gọi API để decrement sold tickets count
             var response = await client.PostAsync(
