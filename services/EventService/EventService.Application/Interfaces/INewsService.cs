@@ -10,6 +10,7 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<NewsResponseDto>> CreateNewsAsync(CreateNewsDto news);
         Task<ApiResponse<NewsResponseDto>> GetNewsByIdAsync(Guid newsId);
         Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetNewsByAuthorAsync(PaginationRequestDto pagination, string authorId);
+        Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetNewsByAuthorPublicAsync(PaginationRequestDto pagination, string authorId);
         Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetNewsByEventAsync(PaginationRequestDto pagination, string eventId);
         Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetAllNewsAsync(PaginationRequestDto pagination, NewsFilterDto? filter = null);
         Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetPendingNewsAsync(PaginationRequestDto pagination, NewsFilterDto? filter = null);

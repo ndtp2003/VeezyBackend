@@ -10,6 +10,7 @@ namespace EventService.Application.Interfaces
         Task<News?> GetNewsByIdAsync(Guid newsId);
         Task<List<News>> GetNewsByEventAsync(string eventId);
         Task<List<News>> GetNewsByAuthorAsync(string authorId);
+        Task<List<News>> GetNewsByAuthorPublicAsync(string authorId);
         Task<List<News>> GetAllNewsAsync(NewsFilterDto? filter = null);
         Task<List<News>> GetNewsByIsApproveAsync(NewsStatus isApprove, NewsFilterDto? filter = null);
         Task<List<News>> GetAllNewsHomeAsync(NewsFilterDto? filter = null);

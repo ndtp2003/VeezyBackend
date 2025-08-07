@@ -358,6 +358,17 @@ namespace EventService.API.Controllers
             return Ok(result);
         }
 
+        [HttpGet("byAuthorPublic")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetNewsByAuthorPublicAsync(string authorId, [FromQuery] PaginationRequestDto pagination)
+        {
+            var result = await _newsService.GetNewsByAuthorPublicAsync(pagination, authorId);
+            if (!result.Flag)
+            {
+                return StatusCode(result.Code, result);
+            }
+            return Ok(result);
+        }
+
         [HttpGet("byAuthor")]
         [Authorize(Roles = "Admin")]
         public async Task<ActionResult<ApiResponse<PaginatedResponseDto<NewsResponseDto>>>> GetNewsByAuthorAsync(string authorId, [FromQuery] PaginationRequestDto pagination)

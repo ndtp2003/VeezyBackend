@@ -43,6 +43,10 @@ namespace EventService.Infrastructure.Repositories
         {
             return await _news.Find(n => n.AuthorId == authorId).ToListAsync();
         }
+        public async Task<List<News>> GetNewsByAuthorPublicAsync(string authorId)
+        {
+            return await _news.Find(n => n.AuthorId == authorId && n.IsApprove == NewsStatus.Approved && n.Status == true).ToListAsync();
+        }
         public async Task<List<News>> GetAllNewsAsync(NewsFilterDto? filter = null)
         {
             if (filter == null)

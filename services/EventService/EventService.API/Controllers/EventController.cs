@@ -947,10 +947,10 @@ namespace EventService.API.Controllers
         [AllowAnonymous]
         public async Task<ActionResult<ApiResponse<List<SearchResultDto>>>> GlobalSearch([FromQuery] string searchTerm)
         {
-            if (string.IsNullOrWhiteSpace(searchTerm))
-            {
-                return BadRequest(ApiResponse<List<SearchResultDto>>.Fail(400, "Search term is required"));
-            }
+            //if (string.IsNullOrWhiteSpace(searchTerm))
+            //{
+            //    return BadRequest(ApiResponse<List<SearchResultDto>>.Fail(400, "Search term is required"));
+            //}
 
             var result = await _eventService.GlobalSearchAsync(searchTerm);
             if (!result.Flag)

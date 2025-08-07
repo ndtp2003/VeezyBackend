@@ -198,6 +198,19 @@ namespace EventService.Infrastructure.Services
                 return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Fail(500, "An error occurred while retrieving approved news.");
             }
         }
+        public async Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetNewsByAuthorPublicAsync(PaginationRequestDto pagination, string authorId)
+        {
+            try
+            {
+                var news = await _newsRepository.GetNewsByAuthorPublicAsync(authorId);
+                var paginatedNews = await PaginateNewsAsync(news, pagination);
+                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Success(paginatedNews);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<NewsResponseDto>>.Fail(500, "An error occurred while retrieving approved news.");
+            }
+        }
         public async Task<ApiResponse<PaginatedResponseDto<NewsResponseDto>>> GetNewsByEventAsync(PaginationRequestDto pagination, string eventId)
         {
             try
