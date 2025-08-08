@@ -18,6 +18,7 @@ public class TicketIssuedRepository : ITicketIssuedRepository
     private readonly IMongoCollection<Attendance> _attendances;
     private readonly IMongoCollection<Account> _accounts;
     private readonly IMongoCollection<TicketOrder> _ticketOrders;
+    private readonly IMongoCollection<FaceLog> _faceLogs;
 
     public TicketIssuedRepository(IOptions<MongoDbSettings> settings)
     {
@@ -31,6 +32,7 @@ public class TicketIssuedRepository : ITicketIssuedRepository
         _attendances = database.GetCollection<Attendance>("Attendances");
         _accounts = database.GetCollection<Account>("Accounts");
         _ticketOrders = database.GetCollection<TicketOrder>("TicketOrders");
+        _faceLogs = database.GetCollection<FaceLog>("FaceLogs");
     }
 
     public async Task<TicketIssued> CreateAsync(TicketIssued ticketIssued)
@@ -334,6 +336,21 @@ public class TicketIssuedRepository : ITicketIssuedRepository
             var update = Builders<Attendance>.Update.Set(x => x.CheckedInAt, DateTime.UtcNow);
             var result = await _attendances.UpdateOneAsync(filter, update);
             return result.ModifiedCount > 0;
+        }
+    }
+
+    public async Task<bool> UpdateFaceLogCheckinStatusAsync(string orderId, bool isCheckin)
+    {
+        try
+        {
+            var filter = Builders<FaceLog>.Filter.Eq(x => x.OrderId, orderId);
+            var update = Builders<FaceLog>.Update.Set(x => x.IsCheckin, isCheckin);
+            var result = await _faceLogs.UpdateOneAsync(filter, update);
+            return result.ModifiedCount > 0;
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 } 

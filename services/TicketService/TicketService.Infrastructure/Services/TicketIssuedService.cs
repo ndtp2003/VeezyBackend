@@ -464,6 +464,7 @@ public class TicketIssuedService : ITicketIssuedService
             var checkInDetails = new List<TicketCheckInDetail>();
             int successfulCheckins = 0;
             int alreadyCheckedIn = 0;
+            bool hasSuccessfulCheckin = false; // Track if any ticket was successfully checked in
 
             // Process each ticket
             foreach (var ticket in eventTickets)
@@ -548,6 +549,7 @@ public class TicketIssuedService : ITicketIssuedService
                             ticketDetail.Status = "success";
                             ticketDetail.Message = $"ticket {ticket.QrCode} checkin success";
                             successfulCheckins++;
+                            hasSuccessfulCheckin = true; // Mark that we had at least one successful check-in
                         }
                         else
                         {
@@ -563,6 +565,12 @@ public class TicketIssuedService : ITicketIssuedService
                 }
 
                 checkInDetails.Add(ticketDetail);
+            }
+
+            // Update FaceLog isCheckin status if any ticket was successfully checked in
+            if (hasSuccessfulCheckin)
+            {
+                await _ticketIssuedRepository.UpdateFaceLogCheckinStatusAsync(orderId, true);
             }
 
             var response = new CheckInByFaceResponse

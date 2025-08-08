@@ -26,5 +26,8 @@ namespace Data.Mongo.Entities
         [BsonIgnoreIfNull]
         public float[]? FaceEmbedding { get; set; }
 
+        [BsonElement("isCheckin")]
+        public bool IsCheckin { get; set; } = false;
+
     }
 }

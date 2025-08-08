@@ -30,4 +30,7 @@ public interface ITicketIssuedRepository
     Task<List<AttendanceExportDto>> GetAttendancesByEventIdAsync(string eventId);
     Task<string?>GetCustomerAccountIdFromOrderId(string orderId);
     Task<bool> UpdateAttendanceAsync(string eventId, string accountId);
+    
+    // NEW: Method to update FaceLog isCheckin status
+    Task<bool> UpdateFaceLogCheckinStatusAsync(string orderId, bool isCheckin);
 } 
