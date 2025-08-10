@@ -17,6 +17,9 @@
     <ProjectReference Include="..\ChatService.Application\ChatService.Application.csproj" />
     <ProjectReference Include="..\ChatService.Infrastructure\ChatService.Infrastructure.csproj" />
     <ProjectReference Include="../../../building-blocks/SharedPref/SharedPref.csproj" />
+    <ProjectReference Include="../../../building-blocks/Data.Mongo/Data.Mongo.csproj" />
+    <ProjectReference Include="../../../building-blocks/Data.Postgre/Data.Postgre.csproj" />
+    <ProjectReference Include="../../IdentityService/IdentityService.Infrastructure/IdentityService.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

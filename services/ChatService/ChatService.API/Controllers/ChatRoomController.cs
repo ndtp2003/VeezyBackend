@@ -328,7 +328,17 @@ namespace ChatService.API.Controllers
                     return Unauthorized("AccountId not found in token");
                 }
 
-                var result = await _chatRoomService.GetEventChatRoomsAsync(eventId, accountId);
+                // For development convenience, support a special eventId to return all rooms this EM can access
+                // so the frontend can still show rooms list without a specific event selected
+                var normalizedEventId = eventId?.Trim();
+                if (string.Equals(normalizedEventId, "event-manager-global", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(normalizedEventId, "global", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(normalizedEventId, "all", StringComparison.OrdinalIgnoreCase))
+                {
+                    logger.LogInformation("[GetEventChatRooms] Special eventId '{EventId}' detected - returning global event manager rooms", normalizedEventId);
+                }
+
+                var result = await _chatRoomService.GetEventChatRoomsAsync(normalizedEventId!, accountId);
                 if (result == null || result.Count == 0)
                 {
                     logger.LogWarning("[GetEventChatRooms] No chat rooms found for event {EventId}", eventId);
