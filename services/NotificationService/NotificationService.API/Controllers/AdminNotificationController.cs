@@ -36,8 +36,8 @@ namespace NotificationService.API.Controllers
             
             if (result.Flag)
             {
-                // Send realtime notification to all admins
-                await _hubContext.Clients.Group("AdminGroup").SendAsync("OnAdminNotificationCreated", new
+                // Send realtime notification to all admins (use the same group name as SharedPref.NotificationHub)
+                await _hubContext.Clients.Group("Admins").SendAsync("OnAdminNotificationCreated", new
                 {
                     Title = request.Title,
                     Message = request.Message,
