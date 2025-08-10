@@ -194,6 +194,8 @@ namespace ChatService.Infrastructure.Services
         {
             try
             {
+                Console.WriteLine($"[GetEventManagersFromEventService] Starting - EventId: '{eventId}'");
+                
                 // Validate eventId format before making HTTP call
                 if (string.IsNullOrEmpty(eventId))
                 {
@@ -222,23 +224,37 @@ namespace ChatService.Infrastructure.Services
                               ?? "http://localhost:5004";
 
                 if (baseUrl.EndsWith("/")) baseUrl = baseUrl.TrimEnd('/');
+                
+                var apiUrl = $"{baseUrl}/api/Event/{eventId}/managers";
+                Console.WriteLine($"[GetEventManagersFromEventService] Calling EventService API: {apiUrl}");
 
                 using var httpClient = new HttpClient();
-                var response = await httpClient.GetAsync($"{baseUrl}/api/Event/{eventId}/managers");
+                var response = await httpClient.GetAsync(apiUrl);
+                Console.WriteLine($"[GetEventManagersFromEventService] EventService response status: {response.StatusCode}");
+                
                 if (response.IsSuccessStatusCode)
                 {
                     var json = await response.Content.ReadAsStringAsync();
-                    return System.Text.Json.JsonSerializer.Deserialize<List<EventManagerDto>>(json, new JsonSerializerOptions
+                    Console.WriteLine($"[GetEventManagersFromEventService] EventService response content: {json}");
+                    
+                    var eventManagers = System.Text.Json.JsonSerializer.Deserialize<List<EventManagerDto>>(json, new JsonSerializerOptions
                     {
                         PropertyNameCaseInsensitive = true
                     }) ?? new List<EventManagerDto>();
+                    
+                    Console.WriteLine($"[GetEventManagersFromEventService] Deserialized {eventManagers.Count} event managers");
+                    return eventManagers;
                 }
+                
                 Console.WriteLine($"[GetEventManagersFromEventService] API call failed with status: {response.StatusCode}");
+                var errorContent = await response.Content.ReadAsStringAsync();
+                Console.WriteLine($"[GetEventManagersFromEventService] Error response content: {errorContent}");
                 return new List<EventManagerDto>();
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error fetching event managers: {ex.Message}");
+                Console.WriteLine($"[GetEventManagersFromEventService] Error fetching event managers: {ex.Message}");
+                Console.WriteLine($"[GetEventManagersFromEventService] Stack trace: {ex.StackTrace}");
                 return new List<EventManagerDto>();
             }
         }
@@ -718,6 +734,8 @@ namespace ChatService.Infrastructure.Services
                     
                     // Get all event manager chat rooms and convert to ChatRoomResponseDto
                     var allEventManagerRooms = await GetEventManagerChatRoomsAsync(accountId);
+                    Console.WriteLine($"[GetEventChatRooms] Found {allEventManagerRooms.Count} event manager rooms for global access");
+                    
                     return allEventManagerRooms.Select(room => new ChatRoomResponseDto
                     {
                         Id = room.RoomId,
@@ -762,14 +780,18 @@ namespace ChatService.Infrastructure.Services
                 // Check if user is admin
                 var admins = await _userSyncService.GetAllAdminsAsync();
                 var isAdmin = admins.Any(a => a.UserId == user.UserId);
+                Console.WriteLine($"[GetEventChatRooms] User is admin: {isAdmin}");
                 
                 if (!isAdmin)
                 {
                     // Check if user is event manager for this event
+                    Console.WriteLine($"[GetEventChatRooms] Checking if user {accountId} is event manager for event {eventId}");
                     var eventManagers = await GetEventManagersFromEventService(eventId);
                     Console.WriteLine($"[GetEventChatRooms] Found {eventManagers.Count} event managers for event {eventId}");
+                    Console.WriteLine($"[GetEventChatRooms] Event managers: {string.Join(", ", eventManagers.Select(em => $"{em.AccountId}:{em.UserName}"))}");
                     
                     var isEventManager = eventManagers.Any(em => em.AccountId == accountId);
+                    Console.WriteLine($"[GetEventChatRooms] User {accountId} is event manager for event {eventId}: {isEventManager}");
                     
                     if (!isEventManager)
                     {
@@ -783,11 +805,19 @@ namespace ChatService.Infrastructure.Services
                 // Get all chat rooms for this event
                 var eventRooms = await _chatRoomRepository.GetAllByEventIdAsync(eventId);
                 Console.WriteLine($"[GetEventChatRooms] Found {eventRooms.Count} chat rooms for event {eventId}");
+                
+                if (eventRooms.Count == 0)
+                {
+                    Console.WriteLine($"[GetEventChatRooms] No chat rooms found for event {eventId} - returning empty list");
+                    return new List<ChatRoomResponseDto>();
+                }
 
                 // Convert to response DTOs
                 var result = new List<ChatRoomResponseDto>();
                 foreach (var room in eventRooms)
                 {
+                    Console.WriteLine($"[GetEventChatRooms] Processing room {room.Id}: {room.Name}, EventId: {room.EventId}, Participants: {string.Join(", ", room.ParticipantIds ?? new List<string>())}");
+                    
                     // For event managers, add them to room if not already participant
                     if (!isAdmin && !room.ParticipantIds.Contains(user.UserId))
                     {
@@ -806,6 +836,7 @@ namespace ChatService.Infrastructure.Services
             catch (Exception ex)
             {
                 Console.WriteLine($"[GetEventChatRooms] Error: {ex.Message}");
+                Console.WriteLine($"[GetEventChatRooms] Stack trace: {ex.StackTrace}");
                 throw;
             }
         }
