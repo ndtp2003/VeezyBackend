@@ -817,6 +817,7 @@ namespace EventService.Infrastructure.Repositories
                 filters.Add(builder.Eq(e => e.IsApproved, EventTime.Approved));
                 filters.Add(builder.Eq(e => e.IsActive, true));
                 filters.Add(builder.Eq(e => e.IsCancelled, false));
+                filters.Add(builder.Gt(e => e.EndAt, DateTime.UtcNow)); // Only upcoming events
 
                 if (filter != null)
                 {

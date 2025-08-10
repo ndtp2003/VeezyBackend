@@ -2961,8 +2961,19 @@ namespace AnalyticsService.Infrastructure.Repositories
                 var eventFunds = await _context.EventFunds.Find(_ => true).ToListAsync();
                 allData["EventFunds"] = eventFunds;
 
-                // FaceLogs
-                var faceLogs = await _context.FaceLogs.Find(_ => true).ToListAsync();
+                // FaceLogs - Handle schema change with projection for isCheckin field
+                var faceLogs = await _context.FaceLogs.Find(_ => true)
+                    .Project<BsonDocument>(new BsonDocument
+                    {
+                        { "_id", 1 },
+                        { "faceLogId", 1 },
+                        { "userId", 1 },
+                        { "eventId", 1 },
+                        { "orderId", 1 },
+                        { "faceEmbedding", 1 },
+                        { "isCheckin", new BsonDocument("$ifNull", new BsonArray { "$isCheckin", false }) }
+                    })
+                    .ToListAsync();
                 allData["FaceLogs"] = faceLogs;
 
                 // FundTransactions

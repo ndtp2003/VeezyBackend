@@ -847,9 +847,6 @@ namespace EventService.API.Controllers
             [FromQuery] string? sortBy = "StartAt",
             [FromQuery] bool sortDescending = false)
         {
-            // Debug logging
-            Console.WriteLine($"GetHomeEvents - searchTerm: '{searchTerm}'");
-            Console.WriteLine($"GetHomeEvents - createdByFullName: '{createdByFullName}'");
             
             if (!string.IsNullOrEmpty(searchTerm))
             {
@@ -858,7 +855,6 @@ namespace EventService.API.Controllers
                 if (decodedTerm != searchTerm)
                 {
                     searchTerm = decodedTerm;
-                    Console.WriteLine($"GetHomeEvents - Using decoded searchTerm: '{searchTerm}'");
                 }
             }
             
@@ -869,7 +865,6 @@ namespace EventService.API.Controllers
                 if (decodedFullName != createdByFullName)
                 {
                     createdByFullName = decodedFullName;
-                    Console.WriteLine($"GetHomeEvents - Using decoded createdByFullName: '{createdByFullName}'");
                 }
             }
 

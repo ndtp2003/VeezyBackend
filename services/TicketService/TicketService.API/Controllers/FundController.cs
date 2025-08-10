@@ -108,7 +108,7 @@ public FundController(IFundService fundService, IFundNotificationService fundNot
         }
         var userId = Guid.Parse(userIdResult.Data);
 
-        var result = await _fundService.ProcessWithdrawalRequestAsync(eventId, request.Amount, userId, request.Notes);
+        var result = await _fundService.ProcessWithdrawalRequestAsync(eventId, request.Amount, accountId, request.Notes);
 
         if (result.Success)
         {
@@ -140,7 +140,7 @@ public FundController(IFundService fundService, IFundNotificationService fundNot
         }
         var userId = Guid.Parse(userIdResult.Data);
 
-        var result = await _fundService.ApproveWithdrawalAsync(transactionId, userId, request.Notes);
+        var result = await _fundService.ApproveWithdrawalAsync(transactionId, accountId, request.Notes);
 
         if (result.Success)
         {
@@ -167,7 +167,7 @@ public FundController(IFundService fundService, IFundNotificationService fundNot
         }
         var userId = Guid.Parse(userIdResult.Data);
 
-        var result = await _fundService.ConfirmPaymentAsync(transactionId, userId, request.Notes);
+        var result = await _fundService.ConfirmPaymentAsync(transactionId, accountId, request.Notes);
 
         if (result.Success)
         {
@@ -194,7 +194,7 @@ public FundController(IFundService fundService, IFundNotificationService fundNot
         }
         var userId = Guid.Parse(userIdResult.Data);
 
-        var result = await _fundService.RejectWithdrawalAsync(transactionId, userId, request.Reason);
+        var result = await _fundService.RejectWithdrawalAsync(transactionId, accountId, request.Reason);
 
         if (result.Success)
         {
