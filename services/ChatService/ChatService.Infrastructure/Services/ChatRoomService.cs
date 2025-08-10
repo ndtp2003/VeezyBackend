@@ -5,6 +5,7 @@ using ChatService.Domain.Entities;
 using ChatService.Infrastructure.Repositories;
 using SharedPref.Enums;
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 
 namespace ChatService.Infrastructure.Services
 {
@@ -57,16 +58,19 @@ namespace ChatService.Infrastructure.Services
         private readonly IChatRoomRepository _chatRoomRepository;
         private readonly IChatMessageRepository _messageRepository;
         private readonly IUserSyncService _userSyncService;
+        private readonly IConfiguration _configuration;
         private static readonly SemaphoreSlim _createAdminRoomSemaphore = new SemaphoreSlim(1, 1); // Mutex for admin room creation
 
         public ChatRoomService(
             IChatRoomRepository chatRoomRepository,
             IChatMessageRepository messageRepository,
-            IUserSyncService userSyncService)
+            IUserSyncService userSyncService,
+            IConfiguration configuration)
         {
             _chatRoomRepository = chatRoomRepository;
             _messageRepository = messageRepository;
             _userSyncService = userSyncService;
+            _configuration = configuration;
         }
 
         public async Task<ChatRoomResponseDto> CreateChatRoomAsync(CreateChatRoomDto createDto)
@@ -211,8 +215,16 @@ namespace ChatService.Infrastructure.Services
                     return new List<EventManagerDto>();
                 }
 
+                // Build base URL from configuration/env with sensible fallbacks
+                var baseUrl = _configuration["EventService:BaseUrl"]
+                              ?? _configuration["Gateway:BaseUrl"]
+                              ?? Environment.GetEnvironmentVariable("EVENT_SERVICE_BASE_URL")
+                              ?? "http://localhost:5004";
+
+                if (baseUrl.EndsWith("/")) baseUrl = baseUrl.TrimEnd('/');
+
                 using var httpClient = new HttpClient();
-                var response = await httpClient.GetAsync($"http://localhost:5004/api/Event/{eventId}/managers");
+                var response = await httpClient.GetAsync($"{baseUrl}/api/Event/{eventId}/managers");
                 if (response.IsSuccessStatusCode)
                 {
                     var json = await response.Content.ReadAsStringAsync();

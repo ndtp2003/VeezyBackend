@@ -5,6 +5,9 @@ using ChatService.Application.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using Data.Mongo;
+using Data.Postgre;
+using IdentityService.Infrastructure.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -59,18 +62,22 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
+// Đăng ký cấu hình MongoDbSettings (theo chuẩn chung)
+builder.Services.Configure<MongoDbSettings>(
+    builder.Configuration.GetSection("MongoDbSettings"));
+builder.Services.AddSingleton<MongoDbContext>();
+
+// Đăng ký cấu hình SupabaseSettings (cho Storage nếu cần)
+builder.Services.Configure<SupabaseSettings>(
+    builder.Configuration.GetSection("Supabase"));
+
 // Configure Chat Database Context
 builder.Services.AddSingleton<ChatDbContext>();
 
-// Configure Repositories
-builder.Services.AddScoped<IChatRoomRepository, ChatRoomRepository>();
-builder.Services.AddScoped<IChatMessageRepository, ChatMessageRepository>();
+// Đăng ký Infrastructure services (theo chuẩn chung)
+builder.Services.AddInfrastructureServices(builder.Configuration);
 
-// Configure Services
-builder.Services.AddScoped<IUserSyncService, UserSyncService>();
-builder.Services.AddScoped<IChatRoomService, ChatRoomService>();
-builder.Services.AddScoped<IChatMessageService, ChatMessageService>();
-builder.Services.AddScoped<IAIService, AIService>();
+// Configure additional services that are not in Infrastructure
 builder.Services.AddScoped<ChatService.Application.Interfaces.IChatNotificationService, ChatService.API.Services.ChatNotificationService>();
 
 // Add HttpClient for NotificationService
@@ -87,56 +94,66 @@ builder.Services.AddHttpClient<IAIService, AIService>(client =>
 builder.Services.AddHostedService<UserSyncBackgroundService>();
 builder.Services.AddHostedService<EventManagerChatSyncService>();
 
-// Configure Authentication
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
-    {
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
-            ValidIssuer = builder.Configuration["JwtSettings:Issuer"],
-            ValidAudience = builder.Configuration["JwtSettings:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["JwtSettings:Secret"] ?? "your-secret-key"))
-        };
-        options.Events = new JwtBearerEvents
-        {
-            OnAuthenticationFailed = context =>
-            {
-                var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("JWT");
-                logger.LogError(context.Exception, "[JWT][OnAuthenticationFailed] {Message}", context.Exception.Message);
-                context.Response.Headers.Append("X-Auth-Error", context.Exception.Message);
-                return Task.CompletedTask;
-            },
-            OnChallenge = context =>
-            {
-                var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("JWT");
-                logger.LogWarning("[JWT][OnChallenge] Error: {Error}, Desc: {Desc}", context.Error, context.ErrorDescription);
-                context.Response.Headers.Append("X-Auth-Challenge-Error", context.Error ?? "");
-                context.Response.Headers.Append("X-Auth-Challenge-Desc", context.ErrorDescription ?? "");
-                return Task.CompletedTask;
-            },
-            OnMessageReceived = context =>
-            {
-                var accessToken = context.Request.Query["access_token"];
-                var path = context.HttpContext.Request.Path;
-                
-                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/chatHub"))
-                {
-                    context.Token = accessToken;
-                }
-                
-                return Task.CompletedTask;
-            }
-        };
-    });
+// Đăng ký cấu hình JWT (theo chuẩn chung)
+builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSettings"));
+var jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSettings>() 
+    ?? throw new InvalidOperationException("JWT Settings not configured");
 
-// Configure CORS
+// Configure Authentication
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+.AddJwtBearer(options =>
+{
+    options.RequireHttpsMetadata = builder.Environment.IsProduction(); // Enable HTTPS requirement in production
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidateAudience = true,
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        ValidIssuer = jwtSettings.Issuer,
+        ValidAudience = jwtSettings.Audience,
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.Secret))
+    };
+    options.Events = new JwtBearerEvents
+    {
+        OnAuthenticationFailed = context =>
+        {
+            var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("JWT");
+            logger.LogError(context.Exception, "[JWT][OnAuthenticationFailed] {Message}", context.Exception.Message);
+            context.Response.Headers.Append("X-Auth-Error", context.Exception.Message);
+            return Task.CompletedTask;
+        },
+        OnChallenge = context =>
+        {
+            var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("JWT");
+            logger.LogWarning("[JWT][OnChallenge] Error: {Error}, Desc: {Desc}", context.Error, context.ErrorDescription);
+            context.Response.Headers.Append("X-Auth-Challenge-Error", context.Error ?? "");
+            context.Response.Headers.Append("X-Auth-Challenge-Desc", context.ErrorDescription ?? "");
+            return Task.CompletedTask;
+        },
+        OnMessageReceived = context =>
+        {
+            var accessToken = context.Request.Query["access_token"];
+            var path = context.HttpContext.Request.Path;
+            
+            if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/chatHub"))
+            {
+                context.Token = accessToken;
+            }
+            
+            return Task.CompletedTask;
+        }
+    };
+});
+
+// Configure CORS (theo chuẩn chung - đổi tên policy)
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowSpecificOrigins", policy =>
+    options.AddPolicy("AllowFrontend", policy =>
     {
         policy.SetIsOriginAllowed(origin => true) // Allow all origins for production deployment
               .AllowAnyMethod()
@@ -156,10 +173,12 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+else
+{
+    app.UseHttpsRedirection(); // Enable HTTPS redirect for production
+}
 
-app.UseHttpsRedirection();
-
-app.UseCors("AllowSpecificOrigins");
+app.UseCors("AllowFrontend");
 
 app.UseAuthentication();
 app.UseAuthorization();
