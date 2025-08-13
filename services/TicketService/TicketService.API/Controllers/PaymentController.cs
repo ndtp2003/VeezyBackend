@@ -381,7 +381,7 @@ public class PaymentController : ControllerBase
         }
 
         // Build frontend URL for fallback navigation
-        var frontendBaseUrl = _configuration["Frontend:BaseUrl"] ?? _configuration["FRONTEND_BASE_URL"] ?? "http://localhost:5173";
+        var frontendBaseUrl = _configuration["Frontend:BaseUrl"] ?? _configuration["FRONTEND_BASE_URL"] ?? "https://www.vezzy.site";
         if (frontendBaseUrl.EndsWith("/")) frontendBaseUrl = frontendBaseUrl.TrimEnd('/');
         var successUrl = $"{frontendBaseUrl}/payment-success";
         var failedUrl = $"{frontendBaseUrl}/payment-failed";
@@ -401,7 +401,7 @@ public class PaymentController : ControllerBase
                 setTimeout(function() {{ window.close(); }}, 150);
             }} else {{
                 // Fallback: navigate this window to frontend page
-                window.location.href = '{(status == "success" ? "" : "").Replace("", "")}' || '{(status == "success" ? successUrl : failedUrl)}';
+                window.location.href = '{(status == "success" ? successUrl : failedUrl)}';
             }}
         }} catch (e) {{
             window.location.href = '{(status == "success" ? successUrl : failedUrl)}';
