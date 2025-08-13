@@ -194,6 +194,8 @@ namespace ChatService.Infrastructure.Services
         {
             try
             {
+                Console.WriteLine($"[GetEventManagersFromEventService] Starting - EventId: '{eventId}'");
+                
                 // Validate eventId format before making HTTP call
                 if (string.IsNullOrEmpty(eventId))
                 {
@@ -222,23 +224,37 @@ namespace ChatService.Infrastructure.Services
                               ?? "http://localhost:5004";
 
                 if (baseUrl.EndsWith("/")) baseUrl = baseUrl.TrimEnd('/');
+                
+                var apiUrl = $"{baseUrl}/api/Event/{eventId}/managers";
+                Console.WriteLine($"[GetEventManagersFromEventService] Calling EventService API: {apiUrl}");
 
                 using var httpClient = new HttpClient();
-                var response = await httpClient.GetAsync($"{baseUrl}/api/Event/{eventId}/managers");
+                var response = await httpClient.GetAsync(apiUrl);
+                Console.WriteLine($"[GetEventManagersFromEventService] EventService response status: {response.StatusCode}");
+                
                 if (response.IsSuccessStatusCode)
                 {
                     var json = await response.Content.ReadAsStringAsync();
-                    return System.Text.Json.JsonSerializer.Deserialize<List<EventManagerDto>>(json, new JsonSerializerOptions
+                    Console.WriteLine($"[GetEventManagersFromEventService] EventService response content: {json}");
+                    
+                    var eventManagers = System.Text.Json.JsonSerializer.Deserialize<List<EventManagerDto>>(json, new JsonSerializerOptions
                     {
                         PropertyNameCaseInsensitive = true
                     }) ?? new List<EventManagerDto>();
+                    
+                    Console.WriteLine($"[GetEventManagersFromEventService] Deserialized {eventManagers.Count} event managers");
+                    return eventManagers;
                 }
+                
                 Console.WriteLine($"[GetEventManagersFromEventService] API call failed with status: {response.StatusCode}");
+                var errorContent = await response.Content.ReadAsStringAsync();
+                Console.WriteLine($"[GetEventManagersFromEventService] Error response content: {errorContent}");
                 return new List<EventManagerDto>();
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error fetching event managers: {ex.Message}");
+                Console.WriteLine($"[GetEventManagersFromEventService] Error fetching event managers: {ex.Message}");
+                Console.WriteLine($"[GetEventManagersFromEventService] Stack trace: {ex.StackTrace}");
                 return new List<EventManagerDto>();
             }
         }
@@ -359,34 +375,68 @@ namespace ChatService.Infrastructure.Services
 
         public async Task<List<ChatParticipantDto>> GetRoomParticipantsAsync(string roomId)
         {
-            var participants = await _chatRoomRepository.GetRoomParticipantsAsync(roomId);
-            var participantDtos = new List<ChatParticipantDto>();
-            var room = await _chatRoomRepository.GetByIdAsync(roomId);
-            if (room == null) return participantDtos;
-
-            foreach (var participant in participants)
+            try
             {
-                var chatUser = await _userSyncService.GetChatUserAsync(participant.UserId);
-                if (chatUser != null)
+                var participants = await _chatRoomRepository.GetRoomParticipantsAsync(roomId);
+                var participantDtos = new List<ChatParticipantDto>();
+                var room = await _chatRoomRepository.GetByIdAsync(roomId);
+                if (room == null) 
                 {
-                    string role = "member";
-                    if (participant.UserId == room.CreatedByUserId)
-                        role = "owner";
-                    else if (room.CoLeaderIds.Contains(participant.UserId))
-                        role = "co-leader";
-                    participantDtos.Add(new ChatParticipantDto
-                    {
-                        UserId = participant.UserId,
-                        UserName = chatUser.UserName,
-                        AvatarUrl = chatUser.AvatarUrl,
-                        JoinedAt = participant.JoinedAt,
-                        IsOnline = false, // TODO: Implement online status tracking
-                        Role = role
-                    });
+                    Console.WriteLine($"[GetRoomParticipantsAsync] Room not found for roomId: {roomId}");
+                    return participantDtos;
                 }
-            }
 
-            return participantDtos;
+                if (participants == null)
+                {
+                    Console.WriteLine($"[GetRoomParticipantsAsync] No participants found for roomId: {roomId}");
+                    return participantDtos;
+                }
+
+                foreach (var participant in participants)
+                {
+                    try
+                    {
+                        if (participant == null) continue;
+                        
+                        var chatUser = await _userSyncService.GetChatUserAsync(participant.UserId);
+                        if (chatUser != null)
+                        {
+                            string role = "member";
+                            if (participant.UserId == room.CreatedByUserId)
+                                role = "owner";
+                            else if (room.CoLeaderIds != null && room.CoLeaderIds.Contains(participant.UserId))
+                                role = "co-leader";
+                            
+                            participantDtos.Add(new ChatParticipantDto
+                            {
+                                UserId = participant.UserId,
+                                UserName = chatUser.UserName ?? string.Empty,
+                                AvatarUrl = chatUser.AvatarUrl ?? string.Empty,
+                                JoinedAt = participant.JoinedAt,
+                                IsOnline = false, // TODO: Implement online status tracking
+                                Role = role
+                            });
+                        }
+                        else
+                        {
+                            Console.WriteLine($"[GetRoomParticipantsAsync] Chat user not found for userId: {participant.UserId}");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[GetRoomParticipantsAsync] Error processing participant {participant?.UserId}: {ex.Message}");
+                        continue;
+                    }
+                }
+
+                Console.WriteLine($"[GetRoomParticipantsAsync] Successfully processed {participantDtos.Count} participants for room {roomId}");
+                return participantDtos;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[GetRoomParticipantsAsync] Error getting participants for room {roomId}: {ex.Message}");
+                return new List<ChatParticipantDto>();
+            }
         }
 
         public async Task<bool> IsUserInRoomAsync(string roomId, string userId)
@@ -410,7 +460,23 @@ namespace ChatService.Infrastructure.Services
 
         public async Task<int> GetUnreadCountAsync(string roomId, string userId)
         {
-            return await _messageRepository.GetUnreadCountAsync(roomId, userId);
+            try
+            {
+                if (string.IsNullOrEmpty(roomId) || string.IsNullOrEmpty(userId))
+                {
+                    Console.WriteLine($"[GetUnreadCountAsync] Invalid parameters - roomId: {roomId}, userId: {userId}");
+                    return 0;
+                }
+                
+                var count = await _messageRepository.GetUnreadCountAsync(roomId, userId);
+                Console.WriteLine($"[GetUnreadCountAsync] Unread count for room {roomId}, user {userId}: {count}");
+                return count;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[GetUnreadCountAsync] Error getting unread count for room {roomId}, user {userId}: {ex.Message}");
+                return 0;
+            }
         }
 
         public async Task<string?> GetUserIdByAccountIdAsync(string accountId)
@@ -554,70 +620,108 @@ namespace ChatService.Infrastructure.Services
         {
             try
             {
+                Console.WriteLine($"[GetEventManagerChatRoomsAsync] Starting for accountId: {accountId}");
+                
                 // Get Event Manager UserId from AccountId
                 var eventManager = await _userSyncService.GetChatUserByAccountIdAsync(accountId);
                 if (eventManager == null)
                 {
+                    Console.WriteLine($"[GetEventManagerChatRoomsAsync] Event manager not found for accountId: {accountId}");
                     return new List<ChatRoomWithUserRoleDto>();
                 }
+
+                Console.WriteLine($"[GetEventManagerChatRoomsAsync] Found event manager: {eventManager.UserId}, Role: {eventManager.Role}");
 
                 // Get all admins for role identification
                 var admins = await _userSyncService.GetAllAdminsAsync();
                 var adminIds = admins.Select(a => a.UserId).ToHashSet();
+                Console.WriteLine($"[GetEventManagerChatRoomsAsync] Found {adminIds.Count} admins");
 
                 // Get all rooms where this event manager is a participant
                 var allRooms = await _chatRoomRepository.GetByUserIdAsync(eventManager.UserId);
+                Console.WriteLine($"[GetEventManagerChatRoomsAsync] Found {allRooms.Count} rooms for user {eventManager.UserId}");
+                
                 var result = new List<ChatRoomWithUserRoleDto>();
 
                 foreach (var room in allRooms)
                 {
-                    var participants = new List<ChatParticipantWithRoleDto>();
-                    
-                    foreach (var userId in room.ParticipantIds)
+                    try
                     {
-                        var user = await _userSyncService.GetChatUserAsync(userId);
-                        if (user == null) continue;
-
-                        string role = "user";
-                        if (adminIds.Contains(userId))
-                        {
-                            role = "admin";
-                        }
-                        else if (user.Role == "EventManager")
-                        {
-                            role = "eventmanager";
-                        }
+                        Console.WriteLine($"[GetEventManagerChatRoomsAsync] Processing room {room.Id}: {room.Name}, Type: {room.Type}");
                         
-                        if (userId == room.CreatedByUserId) 
+                        var participants = new List<ChatParticipantWithRoleDto>();
+                        
+                        if (room.ParticipantIds != null)
                         {
-                            role = "owner";
+                            foreach (var userId in room.ParticipantIds)
+                            {
+                                try
+                                {
+                                    var user = await _userSyncService.GetChatUserAsync(userId);
+                                    if (user == null) 
+                                    {
+                                        Console.WriteLine($"[GetEventManagerChatRoomsAsync] User not found for userId: {userId}");
+                                        continue;
+                                    }
+
+                                    string role = "user";
+                                    if (adminIds.Contains(userId))
+                                    {
+                                        role = "admin";
+                                    }
+                                    else if (user.Role == "EventManager")
+                                    {
+                                        role = "eventmanager";
+                                    }
+                                    
+                                    if (userId == room.CreatedByUserId) 
+                                    {
+                                        role = "owner";
+                                    }
+
+                                    participants.Add(new ChatParticipantWithRoleDto
+                                    {
+                                        UserId = userId,
+                                        UserName = user.UserName ?? string.Empty,
+                                        AvatarUrl = user.AvatarUrl ?? string.Empty,
+                                        Role = role
+                                    });
+                                }
+                                catch (Exception ex)
+                                {
+                                    Console.WriteLine($"[GetEventManagerChatRoomsAsync] Error processing participant {userId}: {ex.Message}");
+                                    continue;
+                                }
+                            }
                         }
 
-                        participants.Add(new ChatParticipantWithRoleDto
+                        result.Add(new ChatRoomWithUserRoleDto
                         {
-                            UserId = userId,
-                            UserName = user.UserName,
-                            AvatarUrl = user.AvatarUrl,
-                            Role = role
+                            RoomId = room.Id.ToString(),
+                            RoomName = room.Name ?? string.Empty,
+                            Description = room.Description ?? string.Empty,
+                            CreatedAt = room.CreatedAt,
+                            UpdatedAt = room.UpdatedAt,
+                            Participants = participants,
+                            Mode = room.Mode
                         });
+                        
+                        Console.WriteLine($"[GetEventManagerChatRoomsAsync] Successfully processed room {room.Id} with {participants.Count} participants");
                     }
-
-                    result.Add(new ChatRoomWithUserRoleDto
+                    catch (Exception ex)
                     {
-                        RoomId = room.Id.ToString(),
-                        RoomName = room.Name,
-                        Description = room.Description,
-                        CreatedAt = room.CreatedAt,
-                        UpdatedAt = room.UpdatedAt,
-                        Participants = participants
-                    });
+                        Console.WriteLine($"[GetEventManagerChatRoomsAsync] Error processing room {room.Id}: {ex.Message}");
+                        continue;
+                    }
                 }
 
+                Console.WriteLine($"[GetEventManagerChatRoomsAsync] Successfully processed {result.Count} rooms");
                 return result;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[EventManagerChatRooms] Error: {ex.Message}");
+                Console.WriteLine($"[GetEventManagerChatRoomsAsync] Error: {ex.Message}");
+                Console.WriteLine($"[GetEventManagerChatRoomsAsync] Stack trace: {ex.StackTrace}");
                 return new List<ChatRoomWithUserRoleDto>();
             }
         }
@@ -716,30 +820,46 @@ namespace ChatService.Infrastructure.Services
                 {
                     Console.WriteLine($"[GetEventChatRooms] Special eventId '{eventId}' detected - returning all event manager chat rooms");
                     
-                    // Get all event manager chat rooms and convert to ChatRoomResponseDto
-                    var allEventManagerRooms = await GetEventManagerChatRoomsAsync(accountId);
-                    return allEventManagerRooms.Select(room => new ChatRoomResponseDto
+                    try
                     {
-                        Id = room.RoomId,
-                        Name = room.RoomName,
-                        Description = room.Description,
-                        CreatedByUserId = room.Participants.FirstOrDefault(p => p.Role.Contains("owner") || p.Role.Contains("admin"))?.UserId ?? "",
-                        CreatedByUserName = room.Participants.FirstOrDefault(p => p.Role.Contains("owner") || p.Role.Contains("admin"))?.UserName ?? "",
-                        Type = ChatRoomType.Event, // Use enum value
-                        CreatedAt = room.CreatedAt,
-                        UpdatedAt = room.UpdatedAt,
-                        Participants = room.Participants.Select(p => new ChatParticipantDto
+                        // Get all event manager chat rooms and convert to ChatRoomResponseDto
+                        var allEventManagerRooms = await GetEventManagerChatRoomsAsync(accountId);
+                        Console.WriteLine($"[GetEventChatRooms] Found {allEventManagerRooms.Count} event manager rooms for global access");
+                        
+                        var result = allEventManagerRooms.Select(room => new ChatRoomResponseDto
                         {
-                            UserId = p.UserId,
-                            UserName = p.UserName,
-                            AvatarUrl = p.AvatarUrl // Use correct property name
-                        }).ToList(),
-                        LastMessage = null, // EventManagerChatRooms không có LastMessage
-                        UnreadCount = 0,    // EventManagerChatRooms không có UnreadCount
-                        CoLeaderIds = new List<string>(), // Default empty list
-                        LastMessageId = null,
-                        EventId = "event-manager-global" // Special event ID for global access
-                    }).ToList();
+                            Id = room.RoomId,
+                            Name = room.RoomName ?? string.Empty,
+                            Description = room.Description ?? string.Empty,
+                            CreatedByUserId = room.Participants?.FirstOrDefault(p => p.Role.Contains("owner") || p.Role.Contains("admin"))?.UserId ?? "",
+                            CreatedByUserName = room.Participants?.FirstOrDefault(p => p.Role.Contains("admin"))?.UserName ?? "",
+                            Type = ChatRoomType.Event, // Use enum value
+                            CreatedAt = room.CreatedAt,
+                            UpdatedAt = room.UpdatedAt,
+                            Participants = room.Participants?.Select(p => new ChatParticipantDto
+                            {
+                                UserId = p.UserId,
+                                UserName = p.UserName ?? string.Empty,
+                                AvatarUrl = p.AvatarUrl ?? string.Empty // Use correct property name
+                            }).ToList() ?? new List<ChatParticipantDto>(),
+                            LastMessage = null, // EventManagerChatRooms không có LastMessage
+                            UnreadCount = 0,    // EventManagerChatRooms không có UnreadCount
+                            CoLeaderIds = new List<string>(), // Default empty list
+                            LastMessageId = null,
+                            EventId = "event-manager-global", // Special event ID for global access
+                            Mode = room.Mode // Add Mode property
+                        }).ToList();
+                        
+                        Console.WriteLine($"[GetEventChatRooms] Successfully converted {result.Count} event manager rooms to response DTOs");
+                        return result;
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[GetEventChatRooms] Error in global event manager rooms conversion: {ex.Message}");
+                        Console.WriteLine($"[GetEventChatRooms] Stack trace: {ex.StackTrace}");
+                        // Return empty list instead of throwing to prevent 500 error
+                        return new List<ChatRoomResponseDto>();
+                    }
                 }
 
                 // Validate GUID format for real event IDs
@@ -762,14 +882,18 @@ namespace ChatService.Infrastructure.Services
                 // Check if user is admin
                 var admins = await _userSyncService.GetAllAdminsAsync();
                 var isAdmin = admins.Any(a => a.UserId == user.UserId);
+                Console.WriteLine($"[GetEventChatRooms] User is admin: {isAdmin}");
                 
                 if (!isAdmin)
                 {
                     // Check if user is event manager for this event
+                    Console.WriteLine($"[GetEventChatRooms] Checking if user {accountId} is event manager for event {eventId}");
                     var eventManagers = await GetEventManagersFromEventService(eventId);
                     Console.WriteLine($"[GetEventChatRooms] Found {eventManagers.Count} event managers for event {eventId}");
+                    Console.WriteLine($"[GetEventChatRooms] Event managers: {string.Join(", ", eventManagers.Select(em => $"{em.AccountId}:{em.UserName}"))}");
                     
                     var isEventManager = eventManagers.Any(em => em.AccountId == accountId);
+                    Console.WriteLine($"[GetEventChatRooms] User {accountId} is event manager for event {eventId}: {isEventManager}");
                     
                     if (!isEventManager)
                     {
@@ -783,21 +907,38 @@ namespace ChatService.Infrastructure.Services
                 // Get all chat rooms for this event
                 var eventRooms = await _chatRoomRepository.GetAllByEventIdAsync(eventId);
                 Console.WriteLine($"[GetEventChatRooms] Found {eventRooms.Count} chat rooms for event {eventId}");
+                
+                if (eventRooms.Count == 0)
+                {
+                    Console.WriteLine($"[GetEventChatRooms] No chat rooms found for event {eventId} - returning empty list");
+                    return new List<ChatRoomResponseDto>();
+                }
 
                 // Convert to response DTOs
                 var result = new List<ChatRoomResponseDto>();
                 foreach (var room in eventRooms)
                 {
-                    // For event managers, add them to room if not already participant
-                    if (!isAdmin && !room.ParticipantIds.Contains(user.UserId))
+                    try
                     {
-                        Console.WriteLine($"[GetEventChatRooms] Adding event manager {user.UserId} to room {room.Id}");
-                        await _chatRoomRepository.AddParticipantAsync(room.Id.ToString(), user.UserId);
-                        room.ParticipantIds.Add(user.UserId);
-                    }
+                        Console.WriteLine($"[GetEventChatRooms] Processing room {room.Id}: {room.Name}, EventId: {room.EventId}, Participants: {string.Join(", ", room.ParticipantIds ?? new List<string>())}");
+                        
+                        // For event managers, add them to room if not already participant
+                        if (!isAdmin && room.ParticipantIds != null && !room.ParticipantIds.Contains(user.UserId))
+                        {
+                            Console.WriteLine($"[GetEventChatRooms] Adding event manager {user.UserId} to room {room.Id}");
+                            await _chatRoomRepository.AddParticipantAsync(room.Id.ToString(), user.UserId);
+                            room.ParticipantIds.Add(user.UserId);
+                        }
 
-                    var roomDto = await MapToResponseDto(room, user.UserId);
-                    result.Add(roomDto);
+                        var roomDto = await MapToResponseDto(room, user.UserId);
+                        result.Add(roomDto);
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[GetEventChatRooms] Error processing room {room.Id}: {ex.Message}");
+                        // Continue with other rooms instead of failing completely
+                        continue;
+                    }
                 }
 
                 Console.WriteLine($"[GetEventChatRooms] Successfully mapped {result.Count} chat rooms");
@@ -806,6 +947,7 @@ namespace ChatService.Infrastructure.Services
             catch (Exception ex)
             {
                 Console.WriteLine($"[GetEventChatRooms] Error: {ex.Message}");
+                Console.WriteLine($"[GetEventChatRooms] Stack trace: {ex.StackTrace}");
                 throw;
             }
         }
@@ -845,60 +987,82 @@ namespace ChatService.Infrastructure.Services
 
         private async Task<ChatRoomResponseDto> MapToResponseDto(ChatRoom room, string? currentUserId = null)
         {
-            var participants = await GetRoomParticipantsAsync(room.Id.ToString());
-            var lastMessage = room.LastMessageId.HasValue ? await _messageRepository.GetByIdAsync(room.LastMessageId.Value.ToString()) : null;
-            
-            // Calculate unread count for current user if provided, otherwise use room creator
-            var userIdForUnreadCount = currentUserId ?? room.CreatedByUserId;
-            var unreadCount = await GetUnreadCountAsync(room.Id.ToString(), userIdForUnreadCount);
-
-            var createdByUser = await _userSyncService.GetChatUserAsync(room.CreatedByUserId);
-
-            return new ChatRoomResponseDto
+            try
             {
-                Id = room.Id.ToString(),
-                Name = room.Name,
-                Description = room.Description,
-                CreatedByUserId = room.CreatedByUserId,
-                CreatedByUserName = createdByUser?.UserName ?? "Unknown User",
-                Type = room.Type,
-                CreatedAt = room.CreatedAt,
-                UpdatedAt = room.UpdatedAt,
-                Participants = participants,
-                LastMessage = lastMessage != null ? MapToMessageDto(lastMessage) : null,
-                LastMessageAt = room.LastMessageAt, // Thêm LastMessageAt để sắp xếp
-                UnreadCount = unreadCount,
-                CoLeaderIds = room.CoLeaderIds,
-                LastMessageId = room.LastMessageId?.ToString(),
-                EventId = room.EventId, // Thêm EventId
-                Mode = room.Mode // Thêm Mode
-            };
+                var participants = await GetRoomParticipantsAsync(room.Id.ToString());
+                var lastMessage = room.LastMessageId.HasValue ? await _messageRepository.GetByIdAsync(room.LastMessageId.Value.ToString()) : null;
+                
+                // Calculate unread count for current user if provided, otherwise use room creator
+                var userIdForUnreadCount = currentUserId ?? room.CreatedByUserId;
+                var unreadCount = await GetUnreadCountAsync(room.Id.ToString(), userIdForUnreadCount);
+
+                var createdByUser = await _userSyncService.GetChatUserAsync(room.CreatedByUserId);
+
+                return new ChatRoomResponseDto
+                {
+                    Id = room.Id.ToString(),
+                    Name = room.Name ?? string.Empty,
+                    Description = room.Description ?? string.Empty,
+                    CreatedByUserId = room.CreatedByUserId ?? string.Empty,
+                    CreatedByUserName = createdByUser?.UserName ?? "Unknown User",
+                    Type = room.Type,
+                    CreatedAt = room.CreatedAt,
+                    UpdatedAt = room.UpdatedAt,
+                    Participants = participants ?? new List<ChatParticipantDto>(),
+                    LastMessage = lastMessage != null ? MapToMessageDto(lastMessage) : null,
+                    LastMessageAt = room.LastMessageAt, // Thêm LastMessageAt để sắp xếp
+                    UnreadCount = unreadCount,
+                    CoLeaderIds = room.CoLeaderIds ?? new List<string>(),
+                    LastMessageId = room.LastMessageId?.ToString(),
+                    EventId = room.EventId ?? string.Empty, // Thêm EventId
+                    Mode = room.Mode // Thêm Mode
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[MapToResponseDto] Error mapping room {room.Id}: {ex.Message}");
+                throw;
+            }
         }
 
         private ChatMessageDto MapToMessageDto(ChatMessage message)
         {
-            return new ChatMessageDto
+            try
             {
-                Id = message.Id.ToString(),
-                RoomId = message.RoomId.ToString(),
-                SenderUserId = message.SenderUserId,
-                Content = message.Content,
-                Type = message.Type,
-                Attachments = message.Attachments.Select(a => new MessageAttachmentDto
+                if (message == null)
                 {
-                    Id = a.Id,
-                    FileName = a.FileName,
-                    FileUrl = a.FileUrl,
-                    FileType = a.FileType,
-                    FileSize = a.FileSize
-                }).ToList(),
-                ReplyToMessageId = message.ReplyToMessageId?.ToString(),
-                CreatedAt = message.CreatedAt,
-                UpdatedAt = message.UpdatedAt,
-                IsEdited = message.IsEdited,
-                IsDeleted = message.IsDeleted,
-                ReadByUserIds = message.ReadByUserIds
-            };
+                    Console.WriteLine("[MapToMessageDto] Message is null");
+                    return new ChatMessageDto();
+                }
+
+                return new ChatMessageDto
+                {
+                    Id = message.Id.ToString(),
+                    RoomId = message.RoomId.ToString(),
+                    SenderUserId = message.SenderUserId ?? string.Empty,
+                    Content = message.Content ?? string.Empty,
+                    Type = message.Type,
+                    Attachments = message.Attachments?.Select(a => new MessageAttachmentDto
+                    {
+                        Id = a.Id ?? string.Empty,
+                        FileName = a.FileName ?? string.Empty,
+                        FileUrl = a.FileUrl ?? string.Empty,
+                        FileType = a.FileType ?? string.Empty,
+                        FileSize = a.FileSize
+                    }).ToList() ?? new List<MessageAttachmentDto>(),
+                    ReplyToMessageId = message.ReplyToMessageId?.ToString(),
+                    CreatedAt = message.CreatedAt,
+                    UpdatedAt = message.UpdatedAt,
+                    IsEdited = message.IsEdited,
+                    IsDeleted = message.IsDeleted,
+                    ReadByUserIds = message.ReadByUserIds ?? new List<string>()
+                };
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[MapToMessageDto] Error mapping message {message?.Id}: {ex.Message}");
+                return new ChatMessageDto();
+            }
         }
 
         public async Task<List<ChatRoomResponseDto>> GetAllChatRoomsAsync(string? currentUserId = null)
