@@ -154,7 +154,8 @@ namespace ChatService.Infrastructure.Services
                 }
 
                 using var httpClient = new HttpClient();
-                var response = await httpClient.GetAsync($"http://localhost:5004/api/Event/{eventId}/managers");
+                var eventServiceUrl = Environment.GetEnvironmentVariable("EVENT_SERVICE_URL") ?? "http://eventservice:5004";
+                var response = await httpClient.GetAsync($"{eventServiceUrl}/api/Event/{eventId}/managers");
                 if (response.IsSuccessStatusCode)
                 {
                     var json = await response.Content.ReadAsStringAsync();

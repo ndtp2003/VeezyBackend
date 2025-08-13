@@ -898,7 +898,7 @@ namespace ChatService.Infrastructure.Services
                     if (!isEventManager)
                     {
                         Console.WriteLine($"[GetEventChatRooms] User {accountId} is not an event manager for event {eventId} - access denied");
-                        throw new UnauthorizedAccessException($"You are not authorized to access this event's chat rooms. You must be an event manager for event {eventId} or an admin.");
+                        return new List<ChatRoomResponseDto>(); // Return empty list instead of throwing exception
                     }
                 }
 

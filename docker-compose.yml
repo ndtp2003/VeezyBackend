@@ -86,6 +86,7 @@ services:
       - ASPNETCORE_ENVIRONMENT=Production
       - ASPNETCORE_URLS=http://+:80
       - NotificationService__BaseUrl=http://notificationservice:80
+      - EVENT_SERVICE_URL=http://eventservice:80
     networks:
       - veezy-network
 
