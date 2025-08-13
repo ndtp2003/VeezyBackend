@@ -826,7 +826,7 @@ namespace ChatService.Infrastructure.Services
                         var allEventManagerRooms = await GetEventManagerChatRoomsAsync(accountId);
                         Console.WriteLine($"[GetEventChatRooms] Found {allEventManagerRooms.Count} event manager rooms for global access");
                         
-                        var result = allEventManagerRooms.Select(room => new ChatRoomResponseDto
+                        var managerRooms = allEventManagerRooms.Select(room => new ChatRoomResponseDto
                         {
                             Id = room.RoomId,
                             Name = room.RoomName ?? string.Empty,
@@ -850,8 +850,8 @@ namespace ChatService.Infrastructure.Services
                             Mode = room.Mode // Add Mode property
                         }).ToList();
                         
-                        Console.WriteLine($"[GetEventChatRooms] Successfully converted {result.Count} event manager rooms to response DTOs");
-                        return result;
+                        Console.WriteLine($"[GetEventChatRooms] Successfully converted {managerRooms.Count()} event manager rooms to response DTOs");
+                        return managerRooms.ToList();
                     }
                     catch (Exception ex)
                     {
