@@ -36,7 +36,7 @@ public class TicketIssuedService : ITicketIssuedService
         {
             // Get order details
             var order = await _orderRepository.GetByIdAsync(orderId);
-            if (order == null || order.OrderStatus != OrderStatus.Paid)
+            if (order == null || order.OrderStatus != TicketOrderStatus.Paid)
             {
                 return ApiResponse<List<TicketIssuedResponse>>.Fail("Order not found");
             }
