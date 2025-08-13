@@ -88,6 +88,26 @@ namespace EventService.API.Controllers
             var result = await _eventService.GetEventsByCreatorAsync(userId, pagination);
             return Ok(result);
         }
+        [HttpGet("creatorApproved")]
+        [Authorize(Roles = "Admin,EventManager")]
+        public async Task<ActionResult<ApiResponse<PaginatedResponseDto<EventResponseDto>>>> GetEventsByCreatorApprove([FromQuery] PaginationRequestDto pagination)
+        {
+            var accountId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(accountId))
+            {
+                return BadRequest(ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(400, "Invalid token: missing user id"));
+            }
+
+            var user = await _eventService.GetUserByAccountId(accountId);
+            if (user == null)
+            {
+                return BadRequest(ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(400, "User not found"));
+            }
+
+            var userId = user.UserId.ToString();
+            var result = await _eventService.GetEventsByCreatorApprovedAsync(userId, pagination);
+            return Ok(result);
+        }
 
         [HttpGet("managed")]
         [Authorize(Roles = "Admin,EventManager")]

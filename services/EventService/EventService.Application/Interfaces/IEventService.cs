@@ -11,6 +11,7 @@ namespace EventService.Application.Interfaces
         Task<ApiResponse<EventResponseDto>> CreateEventAsync(CreateEventDto createEventDto, string createdBy);
         Task<ApiResponse<EventResponseDto>> GetEventByIdAsync(Guid eventId);
         Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetEventsByCreatorAsync(string creatorId, PaginationRequestDto pagination);
+        Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetEventsByCreatorApprovedAsync(string creatorId, PaginationRequestDto pagination);
         Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetManagedEventsAsync(string managerId, PaginationRequestDto pagination);
         Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetPendingEventsAsync(PaginationRequestDto pagination, EventStatusFilterDto? filter = null);
         Task<ApiResponse<EventResponseDto>> ApproveEventAsync(Guid eventId, ApproveEventDto approveEventDto, string adminId);

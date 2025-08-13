@@ -167,6 +167,12 @@ namespace EventService.Infrastructure.Repositories
                 .SortByDescending(e => e.CreatedAt)
                 .ToListAsync();
         }
+        public async Task<List<Event>> GetEventsByCreatorApprovedAsync(string creatorId)
+        {
+            return await _events.Find(e => e.CreatedBy == creatorId && e.IsApproved == EventTime.Approved)
+                .SortByDescending(e => e.CreatedAt)
+                .ToListAsync();
+        }
 
         public async Task<List<Event>> GetPendingEventsAsync(EventStatusFilterDto? filter = null)
         {

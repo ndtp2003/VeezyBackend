@@ -186,6 +186,19 @@ namespace EventService.Infrastructure.Services
                 return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while retrieving events by creator.");
             }
         }
+        public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetEventsByCreatorApprovedAsync(string creatorId, PaginationRequestDto pagination)
+        {
+            try
+            {
+                var events = await _eventRepository.GetEventsByCreatorApprovedAsync(creatorId);
+                var paginatedEvents = await PaginateEventsWithDetailsAsync(events, pagination);
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Success(paginatedEvents);
+            }
+            catch (Exception ex)
+            {
+                return ApiResponse<PaginatedResponseDto<EventResponseDto>>.Fail(500, "An error occurred while retrieving events by creator.");
+            }
+        }
 
         public async Task<ApiResponse<PaginatedResponseDto<EventResponseDto>>> GetManagedEventsAsync(string managerId, PaginationRequestDto pagination)
         {

@@ -122,6 +122,10 @@ namespace TicketService.Infrastructure.Services
                     return ApiResponse<TicketResponse>.Fail(
                         $"You must provide complete bank account information to sell paid tickets. Missing: {string.Join(", ", missingFields)}");
                 }
+                if (request.Price > 0 && request.Price < 10000)
+                {
+                    return ApiResponse<TicketResponse>.Fail("Ticket price must be at least 10,000 VND for paid tickets.");
+                }
                 var ticket = new Ticket
                 {
                     EventId = request.EventId,
@@ -154,6 +158,22 @@ namespace TicketService.Infrastructure.Services
                 var existingTicket = await _ticketRepository.GetByIdAsync(id);
                 if (existingTicket == null)
                     return ApiResponse<TicketResponse>.Fail("Ticket not found");
+
+                var eventDetails = await _ticketRepository.GetEventByIdAsync(request.EventId);
+                if (eventDetails == null)
+                {
+                    return ApiResponse<TicketResponse>.Fail("Event not found");
+                }
+                if (request.Price > 0 && !eventDetails.CanSellPaidTickets())
+                {
+                    var missingFields = eventDetails.GetMissingBankInfoFields();
+                    return ApiResponse<TicketResponse>.Fail(
+                        $"You must provide complete bank account information to sell paid tickets. Missing: {string.Join(", ", missingFields)}");
+                }
+                if (request.Price > 0 && request.Price < 10000)
+                {
+                    return ApiResponse<TicketResponse>.Fail("Ticket price must be at least 10,000 VND for paid tickets.");
+                }
 
                 existingTicket.TicketName = request.Name;
                 existingTicket.TicketDescription = request.Description;

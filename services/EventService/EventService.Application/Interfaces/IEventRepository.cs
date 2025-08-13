@@ -27,6 +27,7 @@ namespace EventService.Application.Interfaces
         Task<Account?> GetAccountByAccountId(string accountId);
         Task<Category?> GetCategoryByIdAsync(Guid categoryId);
         Task<List<Event>> GetEventsByCreatorAsync(string creatorId);
+        Task<List<Event>> GetEventsByCreatorApprovedAsync(string creatorId);
         Task<List<Event>> GetPendingEventsAsync(EventStatusFilterDto? filter = null);
         Task<Event> UpdateEventAsync(Event @event);
         Task<List<Event>> GetApprovedEventsAsync(EventStatusFilterDto? filter = null);
